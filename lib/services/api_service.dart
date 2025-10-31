@@ -1,0 +1,410 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+import '../config/constants.dart';
+import 'auth_service.dart';
+
+class ApiService {
+  static const String baseUrl = 'http://localhost:8000';
+
+  // Keys for SharedPreferences
+  static const String _tokenKey = 'auth_token';
+  static const String _userKey = 'user_data';
+
+  /// Get detailed calibration information
+  static Future<Map<String, dynamic>> getCalibrationInfo() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/calibration/info'),
+    );
+
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    } else {
+      throw Exception('Failed to get calibration info: ${response.body}');
+    }
+  }
+
+  /// Cancel ongoing calibration
+  static Future<Map<String, dynamic>> cancelCalibration() async {
+    final token = await AuthService.getToken();
+
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/calibration/cancel'),
+      headers: {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      },
+    );
+
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    } else {
+      throw Exception('Failed to cancel calibration: ${response.body}');
+    }
+  }
+
+  /// Get stored authentication token
+  static Future<String?> getToken() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.getString(_tokenKey);
+    } catch (e) {
+      print('Error getting token: $e');
+      return null;
+    }
+  }
+
+  /// Save authentication token
+  static Future<bool> saveToken(String token) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return await prefs.setString(_tokenKey, token);
+    } catch (e) {
+      print('Error saving token: $e');
+      return false;
+    }
+  }
+
+  /// Get headers with authentication token
+  static Future<Map<String, String>> _getHeaders() async {
+    final token = await AuthService.getToken();
+    return {
+      'Content-Type': 'application/json',
+      if (token != null) 'Authorization': 'Bearer $token',
+    };
+  }
+
+  /// Handle 401 responses (token expired)
+  static Future<void> _handleUnauthorized() async {
+    await AuthService.logout();
+    // Navigation will be handled by the app
+  }
+
+  // ==================== CALIBRATION ====================
+
+  static Future<Map<String, dynamic>> startCalibration(String mode) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/calibration/start'),
+        headers: headers,
+        body: jsonEncode({'mode': mode}),
+      );
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        throw Exception('Session expired. Please login again.');
+      }
+
+      return jsonDecode(response.body);
+    } catch (e) {
+      print('Start calibration error: $e');
+      rethrow;
+    }
+  }
+
+  static Future<Map<String, dynamic>> captureBuffer(int step, double bufferPh) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/calibration/capture'),
+        headers: headers,
+        body: jsonEncode({
+          'buffer_index': step,
+          'buffer_ph': bufferPh,
+        }),
+      );
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        throw Exception('Session expired. Please login again.');
+      }
+
+      return jsonDecode(response.body);
+    } catch (e) {
+      print('Capture buffer error: $e');
+      rethrow;
+    }
+  }
+
+  static Future<Map<String, dynamic>> finalizeCalibration() async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/calibration/finalize'),
+        headers: headers,
+      );
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        throw Exception('Session expired. Please login again.');
+      }
+
+      return jsonDecode(response.body);
+    } catch (e) {
+      print('Finalize calibration error: $e');
+      rethrow;
+    }
+  }
+
+  // ==================== CALIBRATION HISTORY ====================
+
+  static Future<void> saveCalibrationHistory({
+    required String deviceId,
+    required String mode,
+    required double temperature,
+    required double slopeAverage,
+    required List<Map<String, dynamic>> points,
+    String? notes,
+  }) async {
+    try {
+      final headers = await _getHeaders();
+
+      print('📤 Saving calibration history...');
+      print('📤 URL: $baseUrl/api/calibration/history');
+      print('📤 Headers: $headers');
+      print('📤 Body: ${jsonEncode({
+        'device_id': deviceId,
+        'mode': mode,
+        'temperature': temperature,
+        'slope_average': slopeAverage,
+        'points': points,
+        'notes': notes,
+      })}');
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/calibration/history'),
+        headers: headers,
+        body: jsonEncode({
+          'device_id': deviceId,
+          'mode': mode,
+          'temperature': temperature,
+          'slope_average': slopeAverage,
+          'points': points,
+          'notes': notes,
+        }),
+      );
+
+      print('📥 Response status: ${response.statusCode}');
+      print('📥 Response body: ${response.body}');
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        throw Exception('Session expired. Please login again.');
+      }
+
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        throw Exception('Failed to save calibration history: ${response.statusCode}');
+      }
+    } catch (e) {
+      print('❌ Save calibration history error: $e');
+      rethrow;
+    }
+  }
+
+  static Future<List<dynamic>> getCalibrationHistory({String? deviceId}) async {
+    try {
+      final headers = await _getHeaders();
+      var url = '$baseUrl/api/calibration/history';
+      if (deviceId != null) {
+        url += '?device_id=$deviceId';
+      }
+
+      print('📡 Fetching calibration history: $url');
+
+      final response = await http.get(
+        Uri.parse(url),
+        headers: headers,
+      );
+
+      print('📥 History response status: ${response.statusCode}');
+      print('📥 History response body: ${response.body}');
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        return [];
+      }
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+
+        // Handle response properly - backend returns {"calibrations": [...]}
+        if (data is Map && data.containsKey('calibrations')) {
+          final calibrations = data['calibrations'];
+          if (calibrations is List) {
+            return calibrations;
+          }
+        }
+
+        return [];
+      }
+      return [];
+    } catch (e) {
+      print('❌ Get calibration history error: $e');
+      return [];
+    }
+  }
+
+  static Future<Map<String, dynamic>?> getLastCalibration({String? deviceId}) async {
+    try {
+      final headers = await _getHeaders();
+      var url = '$baseUrl/api/calibration/history/last';
+      if (deviceId != null) {
+        url += '?device_id=$deviceId';
+      }
+
+      final response = await http.get(
+        Uri.parse(url),
+        headers: headers,
+      );
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        return null;
+      }
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return data['calibration'];
+      }
+      return null;
+    } catch (e) {
+      print('Get last calibration error: $e');
+      return null;
+    }
+  }
+
+  static Future<void> deleteCalibration(int calibrationId) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.delete(
+        Uri.parse('$baseUrl/api/calibration/history/$calibrationId'),
+        headers: headers,
+      );
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        throw Exception('Session expired. Please login again.');
+      }
+
+      if (response.statusCode != 200) {
+        throw Exception('Failed to delete calibration');
+      }
+    } catch (e) {
+      print('Delete calibration error: $e');
+      rethrow;
+    }
+  }
+
+  // ==================== AUDIT LOGS ====================
+
+  static Future<List<dynamic>> getAuditLogs({
+    int? userId,
+    String? action,
+    int limit = 50,
+  }) async {
+    try {
+      final headers = await _getHeaders();
+      var url = '$baseUrl/api/audit/logs?limit=$limit';
+      if (userId != null) url += '&user_id=$userId';
+      if (action != null) url += '&action=$action';
+
+      final response = await http.get(
+        Uri.parse(url),
+        headers: headers,
+      );
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        return [];
+      }
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return data['logs'] ?? [];
+      }
+      return [];
+    } catch (e) {
+      print('Get audit logs error: $e');
+      return [];
+    }
+  }
+
+  static Future<Map<String, dynamic>?> getMyActivity({int days = 7}) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.get(
+        Uri.parse('$baseUrl/api/audit/my-activity?days=$days'),
+        headers: headers,
+      );
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        return null;
+      }
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      }
+      return null;
+    } catch (e) {
+      print('Get my activity error: $e');
+      return null;
+    }
+  }
+
+  // ==================== SENSOR MODE ====================
+
+  /// Set sensor mode (dummy data or real sensor)
+  /// Returns: {'message': String, 'use_dummy_data': bool, 'data_source': String}
+  static Future<Map<String, dynamic>> setSensorMode(bool useDummyData) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/sensor/mode'),
+        headers: headers,
+        body: jsonEncode({'use_dummy_data': useDummyData}),
+      );
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        throw Exception('Session expired. Please login again.');
+      }
+
+      if (response.statusCode != 200) {
+        throw Exception('Failed to set sensor mode: ${response.statusCode}');
+      }
+
+      return jsonDecode(response.body);
+    } catch (e) {
+      print('Set sensor mode error: $e');
+      rethrow;
+    }
+  }
+
+  /// Get current sensor mode
+  /// Returns: {'use_dummy_data': bool, 'data_source': String}
+  static Future<Map<String, dynamic>> getSensorMode() async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.get(
+        Uri.parse('$baseUrl/api/sensor/mode'),
+        headers: headers,
+      );
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        throw Exception('Session expired. Please login again.');
+      }
+
+      if (response.statusCode != 200) {
+        throw Exception('Failed to get sensor mode: ${response.statusCode}');
+      }
+
+      return jsonDecode(response.body);
+    } catch (e) {
+      print('Get sensor mode error: $e');
+      rethrow;
+    }
+  }
+}
