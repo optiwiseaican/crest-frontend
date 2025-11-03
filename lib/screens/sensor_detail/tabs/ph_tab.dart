@@ -9,29 +9,36 @@ class PhTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenHeight = MediaQuery.of(context).size.height;
+    final availableHeight = screenHeight - 200; // Account for header/tabs
+
     return Container(
       color: Colors.grey.shade50,
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(10),
       child: Column(
         children: [
-          DataSourceBanner(dataSource: data.dataSource),
+          SizedBox(
+            height: 35,
+            child: DataSourceBanner(dataSource: data.dataSource),
+          ),
           const SizedBox(height: 8),
 
-          Expanded(
+          SizedBox(
+            height: availableHeight,
             child: Row(
               children: [
                 // Left side - Main pH Display
                 Expanded(
                   flex: 3,
                   child: Container(
-                    padding: const EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(10),
                       boxShadow: [
                         BoxShadow(
                           color: Colors.black.withOpacity(0.05),
-                          blurRadius: 8,
+                          blurRadius: 6,
                           offset: const Offset(0, 2),
                         ),
                       ],
@@ -39,10 +46,10 @@ class PhTab extends StatelessWidget {
                     child: Row(
                       children: [
                         Container(
-                          width: 35,
-                          height: 80,
+                          width: 30,
+                          height: 70,
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(6),
+                            borderRadius: BorderRadius.circular(5),
                             gradient: const LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
@@ -58,7 +65,7 @@ class PhTab extends StatelessWidget {
                             ),
                           ),
                         ),
-                        const SizedBox(width: 16),
+                        const SizedBox(width: 14),
                         Expanded(
                           child: data.calibrationActive
                               ? _buildCalibrationDisplay()
@@ -69,7 +76,7 @@ class PhTab extends StatelessWidget {
                   ),
                 ),
 
-                const SizedBox(width: 12),
+                const SizedBox(width: 10),
 
                 // Right side - Info Cards
                 Expanded(
@@ -78,100 +85,114 @@ class PhTab extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Container(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(10),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withOpacity(0.05),
-                                blurRadius: 8,
+                                blurRadius: 6,
                                 offset: const Offset(0, 2),
                               ),
                             ],
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               const Text(
                                 'Device Status',
                                 style: TextStyle(
-                                  fontSize: 14,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              _detailRow(
-                                'Temperature',
-                                '${data.temperature.toStringAsFixed(1)}°C',
-                                Icons.thermostat,
-                                Colors.orange,
+                              const SizedBox(height: 6),
+                              Flexible(
+                                child: _detailRow(
+                                  'Temperature',
+                                  '${data.temperature.toStringAsFixed(1)}°C',
+                                  Icons.thermostat,
+                                  Colors.orange,
+                                ),
                               ),
-                              const Divider(height: 16),
-                              _detailRow(
-                                'Voltage',
-                                data.calibrationActive
-                                    ? '${data.voltageMv.toStringAsFixed(1)} mV'
-                                    : '${(data.voltage * 1000).toStringAsFixed(1)} mV',
-                                Icons.bolt,
-                                Colors.blue,
+                              const Divider(height: 12),
+                              Flexible(
+                                child: _detailRow(
+                                  'Voltage',
+                                  data.calibrationActive
+                                      ? '${data.voltageMv.toStringAsFixed(1)} mV'
+                                      : '${(data.voltage * 1000).toStringAsFixed(1)} mV',
+                                  Icons.bolt,
+                                  Colors.blue,
+                                ),
                               ),
-                              const Divider(height: 16),
-                              _detailRow(
-                                'Battery',
-                                '${data.battery.toStringAsFixed(0)}%',
-                                Icons.battery_full,
-                                _getBatteryColor(data.battery),
+                              const Divider(height: 12),
+                              Flexible(
+                                child: _detailRow(
+                                  'Battery',
+                                  '${data.battery.toStringAsFixed(0)}%',
+                                  Icons.battery_full,
+                                  _getBatteryColor(data.battery),
+                                ),
                               ),
                             ],
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       Expanded(
                         child: Container(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
                             color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(10),
                             boxShadow: [
                               BoxShadow(
                                 color: Colors.black.withOpacity(0.05),
-                                blurRadius: 8,
+                                blurRadius: 6,
                                 offset: const Offset(0, 2),
                               ),
                             ],
                           ),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               const Text(
                                 'Calibration',
                                 style: TextStyle(
-                                  fontSize: 14,
+                                  fontSize: 13,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
-                              const SizedBox(height: 8),
-                              _detailRow(
-                                'Slope',
-                                '${data.slope.toStringAsFixed(1)}%',
-                                Icons.trending_up,
-                                _getSlopeColor(data.slope),
+                              const SizedBox(height: 6),
+                              Flexible(
+                                child: _detailRow(
+                                  'Slope',
+                                  '${data.slope.toStringAsFixed(1)}%',
+                                  Icons.trending_up,
+                                  _getSlopeColor(data.slope),
+                                ),
                               ),
-                              const Divider(height: 16),
-                              _detailRow(
-                                'Status',
-                                data.calibrationActive ? 'Calibrating' : 'Ready',
-                                data.calibrationActive ? Icons.science : Icons.check_circle,
-                                data.calibrationActive ? Colors.orange : Colors.green,
+                              const Divider(height: 12),
+                              Flexible(
+                                child: _detailRow(
+                                  'Status',
+                                  data.calibrationActive ? 'Calibrating' : 'Ready',
+                                  data.calibrationActive ? Icons.science : Icons.check_circle,
+                                  data.calibrationActive ? Colors.orange : Colors.green,
+                                ),
                               ),
-                              const Divider(height: 16),
-                              _detailRow(
-                                'Device',
-                                data.deviceId,
-                                Icons.memory,
-                                Colors.blue,
+                              const Divider(height: 12),
+                              Flexible(
+                                child: _detailRow(
+                                  'Device',
+                                  data.deviceId,
+                                  Icons.memory,
+                                  Colors.blue,
+                                ),
                               ),
                             ],
                           ),
@@ -192,21 +213,22 @@ class PhTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Row(
           children: [
             const Text(
               'pH',
               style: TextStyle(
-                fontSize: 18,
+                fontSize: 16,
                 color: Colors.black54,
                 fontWeight: FontWeight.w500,
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Container(
-              width: 8,
-              height: 8,
+              width: 7,
+              height: 7,
               decoration: BoxDecoration(
                 color: data.isConnected ? Colors.green : Colors.grey,
                 shape: BoxShape.circle,
@@ -216,7 +238,7 @@ class PhTab extends StatelessWidget {
             Text(
               data.isConnected ? 'LIVE' : 'OFF',
               style: TextStyle(
-                fontSize: 10,
+                fontSize: 9,
                 color: data.isConnected ? Colors.green : Colors.grey,
                 fontWeight: FontWeight.bold,
               ),
@@ -227,7 +249,7 @@ class PhTab extends StatelessWidget {
         Text(
           data.ph.toStringAsFixed(2),
           style: const TextStyle(
-            fontSize: 48,
+            fontSize: 42,
             fontWeight: FontWeight.bold,
             height: 1.0,
           ),
@@ -240,53 +262,57 @@ class PhTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.center,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
           decoration: BoxDecoration(
             color: Colors.orange.shade100,
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(5),
           ),
           child: const Text(
             'CALIBRATING',
             style: TextStyle(
-              fontSize: 11,
+              fontSize: 10,
               color: Colors.orange,
               fontWeight: FontWeight.bold,
             ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         if (data.expectedBufferPh != null) ...[
           Text(
             'Expected: pH ${data.expectedBufferPh!.toStringAsFixed(2)}',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 11,
               color: Colors.grey.shade600,
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
         ],
         Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            const Icon(Icons.bolt, color: Colors.blue, size: 24),
-            const SizedBox(width: 6),
-            Text(
-              '${data.voltageMv.toStringAsFixed(1)}',
-              style: const TextStyle(
-                fontSize: 40,
-                fontWeight: FontWeight.bold,
-                height: 1.0,
+            const Icon(Icons.bolt, color: Colors.blue, size: 20),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                '${data.voltageMv.toStringAsFixed(1)}',
+                style: const TextStyle(
+                  fontSize: 36,
+                  fontWeight: FontWeight.bold,
+                  height: 1.0,
+                ),
+                overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 3),
             const Padding(
-              padding: EdgeInsets.only(bottom: 6),
+              padding: EdgeInsets.only(bottom: 5),
               child: Text(
                 'mV',
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.w500,
                   color: Colors.black54,
                 ),
@@ -302,26 +328,28 @@ class PhTab extends StatelessWidget {
     return Row(
       children: [
         Container(
-          padding: const EdgeInsets.all(6),
+          padding: const EdgeInsets.all(5),
           decoration: BoxDecoration(
             color: color.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(5),
           ),
-          child: Icon(icon, color: color, size: 16),
+          child: Icon(icon, color: color, size: 14),
         ),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
             children: [
               Text(
                 label,
-                style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                style: TextStyle(fontSize: 9, color: Colors.grey.shade600),
+                overflow: TextOverflow.ellipsis,
               ),
               Text(
                 value,
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: Colors.black87,
                 ),
