@@ -25,7 +25,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
 
   Timer? _captureTimer;
   int _captureCountdown = 30;
-  int _captureDelaySeconds = 30; // Default 30 seconds, can be edited
+  int _captureDelaySeconds = 30;
   bool _timerRunning = false;
 
   final List<double> buffers5Point = [4.01, 6.86, 7.00, 9.18, 10.01];
@@ -57,15 +57,15 @@ class _CalibrateTabState extends State<CalibrateTab> {
 
       if (lastCal != null && lastCal.points.length == 5 && mounted) {
         setState(() {
-          rows = lastCal.points.map((point) =>
-              CalibrationRow(
-                index: point.step,
-                bufferPh: point.bufferPh,
-                capturedVoltage: point.capturedVoltage,
-                dateTime: point.datetime,
-                phAfterCal: point.capturedVoltage,
-              )
-          ).toList();
+          rows = lastCal.points
+              .map((point) => CalibrationRow(
+            index: point.step,
+            bufferPh: point.bufferPh,
+            capturedVoltage: point.capturedVoltage,
+            dateTime: point.datetime,
+            phAfterCal: point.capturedVoltage,
+          ))
+              .toList();
           statusMessage = 'Previous calibration loaded from ${lastCal.timestamp.substring(0, 16)}';
         });
 
@@ -95,11 +95,6 @@ class _CalibrateTabState extends State<CalibrateTab> {
                 fontWeight: FontWeight.bold,
                 color: _getSlopeColor(data.slopeAverage),
               ),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'This calibration is still active.',
-              style: TextStyle(fontSize: 12, color: Colors.grey),
             ),
           ],
         ),
@@ -257,8 +252,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
               Text('Mode: ${cal.mode}', style: const TextStyle(fontSize: 14)),
               Text('Timestamp: ${cal.timestamp}', style: const TextStyle(fontSize: 14)),
               Text('Temperature: ${cal.temperature.toStringAsFixed(1)}°C', style: const TextStyle(fontSize: 14)),
-              Text('Slope: ${cal.slopeAverage.toStringAsFixed(1)}%',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: _getSlopeColor(cal.slopeAverage))),
+              Text('Slope: ${cal.slopeAverage.toStringAsFixed(1)}%', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: _getSlopeColor(cal.slopeAverage))),
               const SizedBox(height: 16),
               const Text('Calibration Points:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
               const SizedBox(height: 8),
@@ -304,7 +298,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
       isCalibrating = true;
       currentStep = 0;
       _initializeRows();
-      statusMessage = 'Calibration started. Click "Start Step 1" to begin capturing ${bufferNames5Point[0]}';
+      statusMessage = 'Calibration started. Click "Start Step 1"';
     });
 
     try {
@@ -329,7 +323,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
     setState(() {
       currentStep = stepIndex;
       _timerRunning = true;
-      statusMessage = 'Timer started for ${bufferNames5Point[stepIndex]}. Immerse probe now!';
+      statusMessage = 'Timer started for ${bufferNames5Point[stepIndex]}';
     });
 
     _startCaptureTimer();
@@ -338,7 +332,6 @@ class _CalibrateTabState extends State<CalibrateTab> {
   Future<void> _captureBuffer() async {
     if (currentStep >= rows.length) return;
 
-    // Check if already captured
     if (rows[currentStep].isCaptured) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Step ${currentStep + 1} already captured!')),
@@ -360,7 +353,6 @@ class _CalibrateTabState extends State<CalibrateTab> {
         rows[currentStep].bufferPh,
       );
 
-      // Check for error
       if (response['error'] != null) {
         throw Exception(response['error']);
       }
@@ -373,13 +365,12 @@ class _CalibrateTabState extends State<CalibrateTab> {
         isCapturing = false;
       });
 
-      // Check if last step
       if (currentStep == rows.length - 1) {
         await Future.delayed(const Duration(milliseconds: 500));
         await _finalizeCalibration();
       } else {
         setState(() {
-          statusMessage = 'Step ${currentStep + 1} captured! Click "Start Step ${currentStep + 2}" to continue.';
+          statusMessage = 'Step ${currentStep + 1} captured! Click "Start Step ${currentStep + 2}"';
         });
       }
     } catch (e) {
@@ -401,26 +392,18 @@ class _CalibrateTabState extends State<CalibrateTab> {
 
   Future<void> _finalizeCalibration() async {
     setState(() {
-      statusMessage = 'Auto-finalizing calibration...';
+      statusMessage = 'Finalizing calibration...';
     });
 
     try {
-      print('📤 Calling finalize calibration...');
       final response = await ApiService.finalizeCalibration();
 
-      print('📥 Finalize response: $response');
-
-      // Check if finalize returned an error
       if (response['error'] != null) {
         throw Exception(response['error']);
       }
 
       final slopeAverage = response['slope_average']?.toDouble() ?? 0.0;
 
-      print('✅ Slope average: $slopeAverage%');
-
-      // Save to backend history
-      print('💾 Saving to calibration history...');
       final saved = await CalibrationHistoryService.saveCalibration(
         deviceId: widget.data.deviceId,
         mode: calibrationMode,
@@ -429,17 +412,11 @@ class _CalibrateTabState extends State<CalibrateTab> {
         points: rows,
       );
 
-      if (!saved) {
-        print('⚠️ Warning: Failed to save calibration history');
-      }
-
       setState(() {
         isCalibrating = false;
         currentStep = 0;
         statusMessage = 'Calibration complete! Slope: ${slopeAverage.toStringAsFixed(1)}%';
       });
-
-      print('✅ Calibration finalized successfully!');
 
       if (mounted) {
         showDialog(
@@ -459,11 +436,6 @@ class _CalibrateTabState extends State<CalibrateTab> {
                 ),
                 const SizedBox(height: 8),
                 const Text('Coefficients saved successfully!'),
-                const SizedBox(height: 8),
-                Text(
-                  'Saved to backend database.',
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
-                ),
               ],
             ),
             actions: [
@@ -483,14 +455,11 @@ class _CalibrateTabState extends State<CalibrateTab> {
         );
       }
     } catch (e) {
-      print('❌ Finalize error: $e');
-
       setState(() {
         statusMessage = 'Error finalizing: $e';
-        isCalibrating = false;  // CRITICAL: Still exit calibration mode even on error
+        isCalibrating = false;
       });
 
-      // Show error dialog to user
       if (mounted) {
         showDialog(
           context: context,
@@ -502,26 +471,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
                 const Text('Finalization Error'),
               ],
             ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Calibration could not be finalized properly:',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  '$e',
-                  style: TextStyle(color: Colors.red.shade700, fontSize: 13),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Calibration data may not be saved. You may need to restart calibration.',
-                  style: TextStyle(color: Colors.grey.shade700, fontSize: 13),
-                ),
-              ],
-            ),
+            content: Text('$e'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),
@@ -593,472 +543,339 @@ class _CalibrateTabState extends State<CalibrateTab> {
   Widget build(BuildContext context) {
     return Container(
       color: Colors.grey.shade50,
-      padding: const EdgeInsets.all(20),
-      child: Column(
+      padding: const EdgeInsets.all(10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header with VOLTAGE display
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
-                      blurRadius: 10,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    if (isCalibrating) ...[
-                      const Icon(Icons.bolt, color: Colors.blue, size: 32),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Live Voltage',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.black54,
-                            ),
-                          ),
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                widget.data.voltageMv.toStringAsFixed(2),
-                                style: const TextStyle(
-                                  fontSize: 48,
-                                  fontWeight: FontWeight.bold,
+          // Left Side - Readings & Controls
+          SizedBox(
+            width: 320,
+            child: Column(
+              children: [
+                // Live Reading Card
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(10),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.05),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    children: [
+                      if (isCalibrating) ...[
+                        Row(
+                          children: [
+                            const Icon(Icons.bolt, color: Colors.blue, size: 24),
+                            const SizedBox(width: 8),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Live Voltage',
+                                  style: TextStyle(fontSize: 11, color: Colors.black54),
                                 ),
-                              ),
-                              const SizedBox(width: 8),
-                              const Padding(
-                                padding: EdgeInsets.only(bottom: 8),
-                                child: Text(
-                                  'mV',
-                                  style: TextStyle(
-                                    fontSize: 20,
-                                    color: Colors.black54,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Row(
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: Colors.orange,
-                                  shape: BoxShape.circle,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.orange.withOpacity(0.5),
-                                      blurRadius: 8,
-                                      spreadRadius: 2,
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Text(
+                                      widget.data.voltageMv.toStringAsFixed(1),
+                                      style: const TextStyle(
+                                        fontSize: 32,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    const Padding(
+                                      padding: EdgeInsets.only(bottom: 4),
+                                      child: Text(
+                                        ' mV',
+                                        style: TextStyle(fontSize: 14, color: Colors.black54),
+                                      ),
                                     ),
                                   ],
                                 ),
-                              ),
-                              const SizedBox(width: 6),
-                              const Text(
-                                'LIVE',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: Colors.orange,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.5,
+                              ],
+                            ),
+                          ],
+                        ),
+                      ] else ...[
+                        Row(
+                          children: [
+                            const Icon(Icons.science, color: Colors.blue, size: 24),
+                            const SizedBox(width: 8),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Current pH',
+                                  style: TextStyle(fontSize: 11, color: Colors.black54),
                                 ),
+                                Text(
+                                  widget.data.ph.toStringAsFixed(2),
+                                  style: const TextStyle(
+                                    fontSize: 32,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ],
+                      if (isCalibrating && currentStep < rows.length) ...[
+                        const Divider(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.shade50,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                'Step ${currentStep + 1}/5',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.orange,
+                                ),
+                              ),
+                              Text(
+                                'pH ${rows[currentStep].bufferPh.toStringAsFixed(2)}',
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.orange,
+                                ),
+                              ),
+                              Text(
+                                bufferNames5Point[currentStep],
+                                style: TextStyle(fontSize: 9, color: Colors.grey.shade600),
+                                textAlign: TextAlign.center,
                               ),
                             ],
                           ),
-                        ],
-                      ),
-                    ] else ...[
-                      const Icon(Icons.science, color: Colors.blue, size: 32),
-                      const SizedBox(width: 12),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Current pH',
-                            style: TextStyle(
-                              fontSize: 14,
-                              color: Colors.black54,
-                            ),
+                        ),
+                      ],
+                      if (_timerRunning && !isCapturing) ...[
+                        const Divider(height: 16),
+                        Container(
+                          padding: const EdgeInsets.all(10),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.shade100,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.orange, width: 2),
                           ),
-                          Text(
-                            widget.data.ph.toStringAsFixed(2),
-                            style: const TextStyle(
-                              fontSize: 48,
-                              fontWeight: FontWeight.bold,
-                            ),
+                          child: Column(
+                            children: [
+                              const Icon(Icons.timer, color: Colors.orange, size: 20),
+                              const SizedBox(height: 4),
+                              Text(
+                                '$_captureCountdown',
+                                style: const TextStyle(
+                                  fontSize: 28,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.orange,
+                                ),
+                              ),
+                              const Text(
+                                'seconds',
+                                style: TextStyle(fontSize: 10, color: Colors.orange, fontWeight: FontWeight.w600),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ],
-
-                    const SizedBox(width: 32),
-
-                    if (isCalibrating && currentStep < rows.length)
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.orange.shade50,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.orange.shade200),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Current Step',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'pH ${rows[currentStep].bufferPh.toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                fontSize: 24,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.orange,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              bufferNames5Point[currentStep],
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: Colors.grey.shade600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    // ADD THIS CODE - Place it after line 654 (after the Current Step container closes)
-// Right before the closing bracket ] at line 656
-
-                    // Timer Countdown Display
-                    if (_timerRunning && !isCapturing)
-                      Container(
-                        margin: const EdgeInsets.only(left: 16),
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: Colors.orange.shade100,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.orange, width: 2),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            const Icon(
-                              Icons.timer,
-                              color: Colors.orange,
-                              size: 28,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              '$_captureCountdown',
-                              style: const TextStyle(
-                                fontSize: 42,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.orange,
-                              ),
-                            ),
-                            const Text(
-                              'seconds',
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: Colors.orange,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // Info Cards
+                Row(
+                  children: [
+                    Expanded(
+                      child: _infoCard('Temp', '${widget.data.temperature.toStringAsFixed(0)}°C', Icons.thermostat, Colors.orange),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _infoCard('Battery', '${widget.data.battery.toStringAsFixed(0)}%', Icons.battery_full, Colors.green),
+                    ),
                   ],
                 ),
-              ),
-
-              const Spacer(),
-
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.orange.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.thermostat,
-                          size: 20,
-                          color: Colors.orange,
+                const SizedBox(height: 10),
+                // Status Message
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: isCalibrating ? Colors.blue.shade50 : Colors.grey.shade200,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        isCalibrating ? Icons.info_outline : Icons.check_circle_outline,
+                        color: isCalibrating ? Colors.blue : Colors.grey.shade700,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          statusMessage,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: isCalibrating ? Colors.blue.shade900 : Colors.grey.shade700,
+                          ),
                         ),
-                        const SizedBox(width: 8),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // Action Buttons
+                Row(
+                  children: [
+                    if (!isCalibrating)
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: _startCalibration,
+                          icon: const Icon(Icons.play_arrow, size: 16),
+                          label: const Text('Start', style: TextStyle(fontSize: 13)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.green.shade700,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                          ),
+                        ),
+                      ),
+                    if (!isCalibrating) const SizedBox(width: 8),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _resetCalibration,
+                        icon: const Icon(Icons.refresh, size: 16),
+                        label: const Text('Reset', style: TextStyle(fontSize: 13)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.red.shade700,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        IconButton(
+                          onPressed: _showEditTimerDialog,
+                          icon: const Icon(Icons.edit, size: 18),
+                          tooltip: 'Edit Timer',
+                          color: Colors.blue.shade700,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 4),
                         Text(
-                          '${widget.data.temperature.toStringAsFixed(1)} °C',
-                          style: const TextStyle(
-                            fontSize: 16,
+                          '⏱️ ${_captureDelaySeconds}s',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.blue.shade700,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.green.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Row(
+                    Row(
                       children: [
-                        const Icon(
-                          Icons.battery_full,
-                          size: 20,
-                          color: Colors.green,
+                        IconButton(
+                          onPressed: _viewCalibrationHistory,
+                          icon: const Icon(Icons.history, size: 18),
+                          tooltip: 'History',
+                          color: Colors.purple.shade700,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 4),
                         Text(
-                          '${widget.data.battery.toStringAsFixed(0)}%',
-                          style: const TextStyle(
-                            fontSize: 16,
+                          '5-Point',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.purple.shade700,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 24),
-
-          // Status Message & Countdown
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: isCalibrating ? Colors.blue.shade50 : Colors.grey.shade200,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  isCalibrating ? Icons.info_outline : Icons.check_circle_outline,
-                  color: isCalibrating ? Colors.blue : Colors.grey.shade700,
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    statusMessage,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w500,
-                      color: isCalibrating ? Colors.blue.shade900 : Colors.grey.shade700,
-                    ),
-                  ),
-                ),
-                if (_timerRunning && !isCapturing)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.orange.shade100,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.timer,
-                          size: 16,
-                          color: Colors.orange,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Auto-capture in ${_captureCountdown}s',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.orange,
+                const SizedBox(height: 10),
+                // Progress Indicator
+                if (isCalibrating)
+                  Row(
+                    children: List.generate(
+                      rows.length,
+                          (index) => Expanded(
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                          height: 6,
+                          decoration: BoxDecoration(
+                            color: rows[index].isCaptured
+                                ? Colors.green
+                                : (index == currentStep && _timerRunning ? Colors.orange : Colors.grey.shade300),
+                            borderRadius: BorderRadius.circular(3),
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ),
               ],
             ),
           ),
-
-          const SizedBox(height: 24),
-
-          // Action Buttons
-          Row(
-            children: [
-              if (!isCalibrating)
-                ElevatedButton.icon(
-                  onPressed: _startCalibration,
-                  icon: const Icon(Icons.play_arrow),
-                  label: const Text(
-                    'Start Calibration',
-                    style: TextStyle(fontSize: 16),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.green.shade700,
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 32,
-                      vertical: 16,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                  ),
-                ),
-              const SizedBox(width: 16),
-              ElevatedButton.icon(
-                onPressed: _resetCalibration,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reset', style: TextStyle(fontSize: 16)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.red.shade700,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 32,
-                    vertical: 16,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(24),
-                  ),
-                ),
-              ),
-              const Spacer(),
-
-              // Timer edit button
-              IconButton(
-                onPressed: _showEditTimerDialog,
-                icon: const Icon(Icons.edit),
-                tooltip: 'Edit Timer ($_captureDelaySeconds s)',
-                iconSize: 28,
-                color: Colors.blue.shade700,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '⏱️ ${_captureDelaySeconds}s',
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.blue.shade700,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(width: 24),
-
-              IconButton(
-                onPressed: _viewCalibrationHistory,
-                icon: const Icon(Icons.history),
-                tooltip: 'View Calibration History',
-                iconSize: 28,
-                color: Colors.purple.shade700,
-              ),
-              const SizedBox(width: 16),
-
-              Text(
-                'Mode: ${calibrationMode == "5_point" ? "5 Point" : "3 Point"}',
-                style: TextStyle(
-                  fontSize: 18,
-                  color: Colors.purple.shade700,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 24),
-
-          // Progress Indicator
-          if (isCalibrating)
-            Row(
-              children: List.generate(
-                rows.length,
-                    (index) => Expanded(
-                  child: Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 4),
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: rows[index].isCaptured
-                          ? Colors.green
-                          : (index == currentStep && _timerRunning
-                          ? Colors.orange
-                          : Colors.grey.shade300),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-          if (isCalibrating) const SizedBox(height: 16),
-
-          // Calibration Table
+          const SizedBox(width: 10),
+          // Right Side - Calibration Table
           Expanded(
             child: Container(
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: BorderRadius.circular(10),
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.05),
-                    blurRadius: 10,
+                    blurRadius: 6,
                     offset: const Offset(0, 2),
                   ),
                 ],
               ),
               child: Column(
                 children: [
+                  // Table Header
                   Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
                     decoration: BoxDecoration(
                       color: Colors.grey.shade200,
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(12),
-                      ),
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
                     ),
                     child: Row(
                       children: [
                         _tableHeader('Step', flex: 1),
-                        _tableHeader('Expected pH', flex: 2),
-                        _tableHeader('Live Voltage (mV)', flex: 2),
-                        _tableHeader('Buffer Name', flex: 3),
-                        _tableHeader('Captured Voltage (mV)', flex: 2),
-                        _tableHeader('Date & Time', flex: 3),
+                        _tableHeader('pH', flex: 1),
+                        _tableHeader('Live (mV)', flex: 2),
+                        _tableHeader('Buffer', flex: 2),
+                        _tableHeader('Captured', flex: 2),
+                        _tableHeader('Date/Time', flex: 2),
                         _tableHeader('Action', flex: 2),
                       ],
                     ),
                   ),
+                  // Table Body
                   Expanded(
                     child: ListView.builder(
                       itemCount: rows.length,
@@ -1069,46 +886,24 @@ class _CalibrateTabState extends State<CalibrateTab> {
                         final canStart = isCalibrating && !isCaptured && !_timerRunning && !isCapturing;
 
                         return Container(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
                           decoration: BoxDecoration(
-                            color: isCurrentStep
-                                ? Colors.orange.shade50
-                                : (isCaptured
-                                ? Colors.green.shade50
-                                : Colors.white),
-                            border: Border(
-                              bottom: BorderSide(color: Colors.grey.shade200),
-                            ),
+                            color: isCurrentStep ? Colors.orange.shade50 : (isCaptured ? Colors.green.shade50 : Colors.white),
+                            border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
                           ),
                           child: Row(
                             children: [
                               _tableCell('${index + 1}', flex: 1),
+                              _tableCell(row.bufferPh.toStringAsFixed(2), flex: 1),
                               _tableCell(
-                                row.bufferPh.toStringAsFixed(2),
-                                flex: 2,
-                              ),
-                              _tableCell(
-                                isCaptured
-                                    ? (row.phAfterCal?.toStringAsFixed(2) ?? '--')
-                                    : (isCurrentStep && row.livePhReading != null
-                                    ? row.livePhReading!.toStringAsFixed(2)
-                                    : '--'),
+                                isCaptured ? (row.phAfterCal?.toStringAsFixed(1) ?? '--') : (isCurrentStep && row.livePhReading != null ? row.livePhReading!.toStringAsFixed(1) : '--'),
                                 flex: 2,
                                 isLive: isCurrentStep && !isCaptured,
                               ),
-                              _tableCell(bufferNames5Point[index], flex: 3),
-                              _tableCell(
-                                row.capturedVoltage?.toStringAsFixed(2) ?? '--',
-                                flex: 2,
-                              ),
-                              _tableCell(row.dateTime ?? '--', flex: 3),
-                              _tableAction(
-                                isCaptured,
-                                isCurrentStep,
-                                canStart,
-                                index,
-                                flex: 2,
-                              ),
+                              _tableCell(bufferNames5Point[index], flex: 2, small: true),
+                              _tableCell(row.capturedVoltage?.toStringAsFixed(1) ?? '--', flex: 2),
+                              _tableCell(row.dateTime?.substring(11, 16) ?? '--', flex: 2, small: true),
+                              _tableAction(isCaptured, isCurrentStep, canStart, index, flex: 2),
                             ],
                           ),
                         );
@@ -1124,18 +919,43 @@ class _CalibrateTabState extends State<CalibrateTab> {
     );
   }
 
+  Widget _infoCard(String label, String value, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: TextStyle(fontSize: 9, color: Colors.grey.shade700)),
+              Text(value, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _tableHeader(String text, {int flex = 1}) {
     return Expanded(
       flex: flex,
       child: Text(
         text,
         textAlign: TextAlign.center,
-        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 10),
       ),
     );
   }
 
-  Widget _tableCell(String text, {int flex = 1, bool isLive = false}) {
+  Widget _tableCell(String text, {int flex = 1, bool isLive = false, bool small = false}) {
     return Expanded(
       flex: flex,
       child: Row(
@@ -1143,21 +963,24 @@ class _CalibrateTabState extends State<CalibrateTab> {
         children: [
           if (isLive)
             Container(
-              width: 8,
-              height: 8,
-              margin: const EdgeInsets.only(right: 6),
+              width: 6,
+              height: 6,
+              margin: const EdgeInsets.only(right: 4),
               decoration: const BoxDecoration(
                 color: Colors.orange,
                 shape: BoxShape.circle,
               ),
             ),
-          Text(
-            text,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: isLive ? FontWeight.bold : FontWeight.normal,
-              color: isLive ? Colors.orange.shade700 : Colors.black87,
+          Flexible(
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: small ? 9 : 11,
+                fontWeight: isLive ? FontWeight.bold : FontWeight.normal,
+                color: isLive ? Colors.orange.shade700 : Colors.black87,
+              ),
+              overflow: TextOverflow.ellipsis,
             ),
           ),
         ],
@@ -1171,16 +994,16 @@ class _CalibrateTabState extends State<CalibrateTab> {
       child: Center(
         child: isCaptured
             ? Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: Colors.green.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: Colors.green),
           ),
           child: const Text(
-            '✓ Captured',
+            '✓',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 10,
               fontWeight: FontWeight.w600,
               color: Colors.green,
             ),
@@ -1188,16 +1011,16 @@ class _CalibrateTabState extends State<CalibrateTab> {
         )
             : isCurrentStep
             ? Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: Colors.orange.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: Colors.orange),
           ),
           child: const Text(
-            '⏱️ Timer Running',
+            '⏱️',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 10,
               fontWeight: FontWeight.w600,
               color: Colors.orange,
             ),
@@ -1209,24 +1032,23 @@ class _CalibrateTabState extends State<CalibrateTab> {
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.blue.shade700,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           ),
-          child: Text('Start Step ${stepIndex + 1}'),
+          child: Text('Start ${stepIndex + 1}', style: const TextStyle(fontSize: 10)),
         )
             : Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
           decoration: BoxDecoration(
             color: Colors.grey.withOpacity(0.1),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(color: Colors.grey),
           ),
           child: const Text(
-            'Pending',
+            '--',
             style: TextStyle(
-              fontSize: 12,
+              fontSize: 10,
               fontWeight: FontWeight.w600,
               color: Colors.grey,
             ),
@@ -1235,5 +1057,4 @@ class _CalibrateTabState extends State<CalibrateTab> {
       ),
     );
   }
-
 }
