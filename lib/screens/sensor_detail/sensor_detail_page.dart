@@ -1,4 +1,4 @@
-/* -------------------- Sensor Detail Page (Complete) -------------------- */
+/* -------------------- Sensor Detail Page (Compact Top Bar) -------------------- */
 
 import 'dart:async';
 
@@ -37,49 +37,40 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
     super.initState();
     deviceData = widget.deviceData;
 
-    // Connect to WebSocket for live updates
     _ws = WSService(AppConstants.wsUrl)..connect();
     _sub = _ws.stream.listen((data) {
-      if (mounted) {
-        setState(() {
-          // Parse sensors_connected map
-          Map<SensorType, bool> sensorsMap = {
-            SensorType.ph: false,
-            SensorType.ec: false,
+      if (!mounted) return;
+      setState(() {
+        Map<SensorType, bool> sensorsMap = {
+          SensorType.ph: false,
+          SensorType.ec: false,
+        };
+        if (data['sensors_connected'] != null) {
+          final sc = data['sensors_connected'];
+          sensorsMap = {
+            SensorType.ph: sc['ph'] ?? false,
+            SensorType.ec: sc['ec'] ?? false,
           };
+        }
 
-          if (data['sensors_connected'] != null) {
-            final sc = data['sensors_connected'];
-            sensorsMap = {
-              SensorType.ph: sc['ph'] ?? false,
-              SensorType.ec: sc['ec'] ?? false,
-            };
-          }
-
-          deviceData = deviceData.copyWith(
-            ph: _parseDouble(data['pH']) ?? deviceData.ph,
-            temperature: _parseDouble(data['temp']) ?? deviceData.temperature,
-            voltage: _parseDouble(data['adc']?['volt']) ?? deviceData.voltage,
-            voltageMv: _parseDouble(data['voltage_mv']) ?? deviceData.voltageMv,
-            // NEW
-            battery: _parseDouble(data['bat']) ?? deviceData.battery,
-            slope: _parseDouble(data['slope_total']) ?? deviceData.slope,
-            isConnected: true,
-            calibrationActive: data['calibration_active'] ?? false,
-            status: data['status']?.toString() ?? deviceData.status,
-            // NEW
-            calibrationStep: data['calibration_step'] != null
-                ? _parseCalibrationStep(data['calibration_step'])
-                : null,
-            // NEW
-            expectedBufferPh: _parseDouble(data['expected_buffer_ph']),
-            // NEW
-            sensorsConnected: sensorsMap,
-            dataSource:
-                data['data_source']?.toString() ?? deviceData.dataSource, // NEW
-          );
-        });
-      }
+        deviceData = deviceData.copyWith(
+          ph: _parseDouble(data['pH']) ?? deviceData.ph,
+          temperature: _parseDouble(data['temp']) ?? deviceData.temperature,
+          voltage: _parseDouble(data['adc']?['volt']) ?? deviceData.voltage,
+          voltageMv: _parseDouble(data['voltage_mv']) ?? deviceData.voltageMv,
+          battery: _parseDouble(data['bat']) ?? deviceData.battery,
+          slope: _parseDouble(data['slope_total']) ?? deviceData.slope,
+          isConnected: true,
+          calibrationActive: data['calibration_active'] ?? false,
+          status: data['status']?.toString() ?? deviceData.status,
+          calibrationStep: data['calibration_step'] != null
+              ? _parseCalibrationStep(data['calibration_step'])
+              : null,
+          expectedBufferPh: _parseDouble(data['expected_buffer_ph']),
+          sensorsConnected: sensorsMap,
+          dataSource: data['data_source']?.toString() ?? deviceData.dataSource,
+        );
+      });
     });
   }
 
@@ -87,10 +78,7 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
     if (value == null) return null;
     if (value is num) return value.toDouble();
     if (value is String) {
-      // Handle special values during calibration
-      if (value == 'CAL' ||
-          value == '---' ||
-          value.toLowerCase() == 'calibrating') {
+      if (value == 'CAL' || value == '---' || value.toLowerCase() == 'calibrating') {
         return null;
       }
       return double.tryParse(value);
@@ -102,11 +90,8 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
     if (value == null) return null;
     if (value is int) return value;
     if (value is String) {
-      // Parse "1/5" format
       final parts = value.split('/');
-      if (parts.isNotEmpty) {
-        return int.tryParse(parts[0]);
-      }
+      if (parts.isNotEmpty) return int.tryParse(parts[0]);
     }
     return null;
   }
@@ -120,86 +105,109 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final double topInset = MediaQuery.of(context).padding.top;
+
     return Scaffold(
       body: Column(
         children: [
-          // Top Status Bar
+          // -------- Compact Top Status Bar --------
           Container(
+            height: topInset + 44, // fixed compact height (status bar + 44)
+            padding: EdgeInsets.only(top: topInset),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [Colors.red.shade500, Colors.red.shade600],
               ),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: SafeArea(
-              bottom: false,
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.arrow_back, color: Colors.white),
+            child: Row(
+              children: [
+                // Compact back button
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6.0),
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(width: 36, height: 36),
                     onPressed: () => Navigator.pop(context),
                   ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Socket ${deviceData.isConnected ? "Connected" : "Disconnected"}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
+                ),
+
+                // Socket status
+                const SizedBox(width: 2),
+                Text(
+                  'Socket ${deviceData.isConnected ? "Connected" : "Disconnected"}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 12.5,
+                  ),
+                ),
+
+                // Compact Connect button
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: () => _ws.connect(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6),
+                      side: BorderSide(color: Colors.white.withOpacity(0.6)),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  ElevatedButton(
-                    onPressed: () => _ws.connect(),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white.withOpacity(0.2),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
-                      ),
-                      minimumSize: Size.zero,
-                    ),
-                    child: const Text('Connect'),
-                  ),
-                  const SizedBox(width: 16),
-                  Text(
+                  child: const Text('Connect', style: TextStyle(fontSize: 12)),
+                ),
+
+                // Device ID
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
                     'Device ID: ${deviceData.deviceId}',
-                    style: const TextStyle(color: Colors.white, fontSize: 13),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
                   ),
-                  const Spacer(),
-                  if (deviceData.calibrationActive)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.orange,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        deviceData.calibrationStep != null
-                            ? 'CALIBRATING (${deviceData.calibrationStep}/5)'
-                            : 'CALIBRATING',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
+                ),
+
+                const Spacer(),
+
+                // Calibrating pill (compact)
+                if (deviceData.calibrationActive)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.orange,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      deviceData.calibrationStep != null
+                          ? 'CAL ${deviceData.calibrationStep}/5'
+                          : 'CALIBRATING',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
                       ),
                     ),
-                  const SizedBox(width: 8),
-                  Icon(
+                  ),
+                const SizedBox(width: 8),
+
+                // WiFi icon (compact)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8.0),
+                  child: Icon(
                     deviceData.isConnected ? Icons.wifi : Icons.wifi_off,
                     color: Colors.white,
-                    size: 20,
+                    size: 18,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
 
-          // Tab Bar
+          // -------- Tab Bar (unchanged; still fairly compact) --------
           Container(
             color: Colors.white,
             child: Row(
@@ -212,7 +220,7 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
             ),
           ),
 
-          // Tab Content
+          // -------- Tab Content --------
           Expanded(
             child: IndexedStack(
               index: _currentTab,
@@ -235,7 +243,7 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
       child: GestureDetector(
         onTap: () => setState(() => _currentTab = index),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
+          padding: const EdgeInsets.symmetric(vertical: 10), // slightly smaller
           decoration: BoxDecoration(
             color: isActive ? const Color(0xFF4A148C) : Colors.white,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
@@ -246,7 +254,7 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
             style: TextStyle(
               color: isActive ? Colors.white : Colors.grey.shade700,
               fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-              fontSize: 15,
+              fontSize: 14, // a bit smaller
             ),
           ),
         ),
