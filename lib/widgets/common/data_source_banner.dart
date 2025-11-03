@@ -37,39 +37,40 @@ class DataSourceBanner extends StatelessWidget {
     }
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: bannerColor.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: bannerColor, width: 2),
+        color: bannerColor.withOpacity(0.08),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: bannerColor.withOpacity(0.6), width: 1),
       ),
       child: Row(
         children: [
-          Icon(bannerIcon, color: bannerColor, size: 24),
-          const SizedBox(width: 12),
+          Icon(bannerIcon, color: bannerColor, size: 18),
+          const SizedBox(width: 8),
           Expanded(
             child: Text(
               bannerText,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w600,
                 color: bannerColor,
               ),
+              overflow: TextOverflow.ellipsis,
             ),
           ),
           if (dataSource == 'fallback_dummy')
             Container(
-              width: 12,
-              height: 12,
+              width: 8,
+              height: 8,
               decoration: BoxDecoration(
                 color: bannerColor,
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: bannerColor.withOpacity(0.5),
-                    blurRadius: 8,
-                    spreadRadius: 2,
+                    color: bannerColor.withOpacity(0.4),
+                    blurRadius: 6,
+                    spreadRadius: 1,
                   ),
                 ],
               ),
