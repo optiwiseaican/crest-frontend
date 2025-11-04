@@ -34,7 +34,48 @@ class CrestApp extends StatelessWidget {
     return MaterialApp(
       title: 'CREST Multi-Sensor System',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.blueGrey),
+      theme: ThemeData(
+        useMaterial3: true,
+        colorSchemeSeed: const Color(0xFF3A5A7F),
+        brightness: Brightness.light,
+        visualDensity: VisualDensity.compact,
+
+        // Cleaner, enterprise-like defaults
+        scaffoldBackgroundColor: const Color(0xFFF6F8FB),
+        appBarTheme: const AppBarTheme(
+          elevation: 0,
+          centerTitle: false,
+          surfaceTintColor: Colors.transparent,
+          backgroundColor: Colors.white,
+          titleTextStyle: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w800,
+            letterSpacing: .2,
+            color: Color(0xFF0E1A24),
+          ),
+        ),
+        cardTheme: CardThemeData(
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: Colors.black12),
+          ),
+        ),
+        chipTheme: ChipThemeData(
+          labelStyle: const TextStyle(fontWeight: FontWeight.w700),
+          side: BorderSide(color: Colors.black.withOpacity(.08)),
+          selectedColor: const Color(0xFFEFF6FF),
+          backgroundColor: const Color(0xFFF7F9FC),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        ),
+        dividerTheme: DividerThemeData(
+          color: Colors.black.withOpacity(.06),
+          thickness: 1,
+          space: 1,
+        ),
+      ),
       initialRoute: '/',
       routes: {
         '/': (context) => const SplashScreen(),
@@ -58,7 +99,8 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _fadeAnimation;
 
@@ -67,12 +109,13 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     super.initState();
 
     _controller = AnimationController(
-      duration: const Duration(milliseconds: 1000),
+      duration: const Duration(milliseconds: 900),
       vsync: this,
     );
 
-    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeIn),
+    _fadeAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeIn,
     );
 
     _controller.forward();
@@ -86,38 +129,33 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   }
 
   Future<void> _checkAuth() async {
-    await Future.delayed(const Duration(milliseconds: 1500));
-
+    await Future.delayed(const Duration(milliseconds: 1200));
     if (!mounted) return;
 
     final isLoggedIn = await AuthService.isLoggedIn();
-
     if (isLoggedIn) {
-      // Verify token is still valid
       final user = await AuthService.getCurrentUser();
-
       if (user != null && mounted) {
         Navigator.of(context).pushReplacementNamed('/home');
-      } else if (mounted) {
-        Navigator.of(context).pushReplacementNamed('/login');
+      } else {
+        if (mounted) Navigator.of(context).pushReplacementNamed('/login');
       }
-    } else if (mounted) {
-      Navigator.of(context).pushReplacementNamed('/login');
+    } else {
+      if (mounted) Navigator.of(context).pushReplacementNamed('/login');
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [
-              Colors.blue.shade50,
-              Colors.purple.shade50,
-            ],
+            colors: [cs.primary.withOpacity(.04), cs.secondary.withOpacity(.04)],
           ),
         ),
         child: Center(
@@ -127,56 +165,48 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 ScaleTransition(
-                  scale: Tween<double>(begin: 0.8, end: 1.0).animate(
-                    CurvedAnimation(parent: _controller, curve: Curves.easeOut),
-                  ),
+                  scale: Tween<double>(begin: .9, end: 1.0)
+                      .animate(CurvedAnimation(parent: _controller, curve: Curves.easeOutBack)),
                   child: Container(
-                    width: 120,
-                    height: 120,
+                    width: 118,
+                    height: 118,
                     decoration: BoxDecoration(
-                      color: Colors.blue.shade700,
+                      color: cs.primary,
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.blue.withOpacity(0.3),
-                          blurRadius: 20,
-                          spreadRadius: 5,
+                          color: cs.primary.withOpacity(.22),
+                          blurRadius: 26,
+                          spreadRadius: 4,
                         ),
                       ],
                     ),
-                    child: const Icon(
-                      Icons.science,
-                      size: 60,
-                      color: Colors.white,
-                    ),
+                    child: const Icon(Icons.science, size: 58, color: Colors.white),
                   ),
                 ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 28),
                 Text(
                   'CREST',
                   style: TextStyle(
-                    fontSize: 48,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.blue.shade700,
-                    letterSpacing: 4,
+                    fontSize: 42,
+                    fontWeight: FontWeight.w900,
+                    color: cs.primary,
+                    letterSpacing: 3,
                   ),
                 ),
                 Text(
                   'Multi-Sensor System',
                   style: TextStyle(
-                    fontSize: 20,
-                    color: Colors.grey.shade600,
-                    letterSpacing: 2,
+                    fontSize: 18,
+                    color: Colors.black.withOpacity(.55),
+                    letterSpacing: 1.4,
                   ),
                 ),
-                const SizedBox(height: 48),
+                const SizedBox(height: 40),
                 SizedBox(
                   width: 40,
                   height: 40,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 3,
-                    valueColor: AlwaysStoppedAnimation<Color>(Colors.blue.shade700),
-                  ),
+                  child: CircularProgressIndicator(strokeWidth: 3, color: cs.primary),
                 ),
               ],
             ),
@@ -209,6 +239,50 @@ String label(SensorType t) => switch (t) {
   SensorType.ec => 'EC',
 };
 
+/// A consistent status pill used in AppBar and device bar
+class StatusPill extends StatelessWidget {
+  const StatusPill({
+    super.key,
+    required this.icon,
+    required this.text,
+    required this.color,
+    this.bold = false,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color color;
+  final bool bold;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withOpacity(.12),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color, width: 1.2),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: color),
+          const SizedBox(width: 6),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+              color: color,
+              letterSpacing: .2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /* -------------------- Focus Stack Home -------------------- */
 
 class FocusStackHome extends StatefulWidget {
@@ -222,9 +296,9 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   final items = [SensorType.ec, SensorType.ph];
   int focused = 1; // start with pH focused
 
-  WSService? _ws;  // Make nullable
+  WSService? _ws;
   StreamSubscription<Map<String, dynamic>>? _sub;
-  bool _isInitialized = false;  // Track initialization state
+  bool _isInitialized = false;
 
   @override
   void initState() {
@@ -233,23 +307,18 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   }
 
   Future<void> _checkAuthAndInit() async {
-    // Check if user is logged in
     final isLoggedIn = await AuthService.isLoggedIn();
     if (!isLoggedIn && mounted) {
       Navigator.of(context).pushReplacementNamed('/login');
       return;
     }
 
-    // Initialize WebSocket connection
     _ws = WSService(AppConstants.wsUrl)..connect();
     _attachToWebSocket();
     _seedFromStatus();
 
-    // Mark as initialized
     if (mounted) {
-      setState(() {
-        _isInitialized = true;
-      });
+      setState(() => _isInitialized = true);
     }
   }
 
@@ -293,7 +362,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     }
   }
 
-
   void _attachToWebSocket() {
     if (_ws == null) return;
 
@@ -301,7 +369,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     _sub?.cancel();
 
     _sub = _ws!.stream.listen((data) {
-      // Resolve data source
       String nextSource = (data['data_source'] as String?) ?? '';
       if (nextSource.isEmpty) {
         final bool useDummy = data['use_dummy_data'] == true;
@@ -309,7 +376,8 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         if (useDummy) {
           nextSource = 'dummy';
         } else {
-          final anyConnected = (m?['ph'] == true) || (m?['ec'] == true) || (m?['do'] == true);
+          final anyConnected =
+              (m?['ph'] == true) || (m?['ec'] == true) || (m?['do'] == true);
           nextSource = anyConnected ? 'real_sensor' : 'fallback_dummy';
         }
       }
@@ -317,13 +385,10 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       store.update((cur) {
         final sensorsMap = data['sensors_connected'] as Map<String, dynamic>?;
 
-        // Parse pH - handle special values
         double? phValue;
         final phData = data['pH'];
-        if (phData == 'CAL') {
-          phValue = null; // Calibrating
-        } else if (phData == 'NOT_CAL') {
-          phValue = null; // Not calibrated
+        if (phData == 'CAL' || phData == 'NOT_CAL') {
+          phValue = null;
         } else {
           phValue = _parseDouble(phData);
         }
@@ -337,17 +402,21 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           battery: _parseDouble(data['bat']) ?? cur.battery,
           slope: _parseDouble(data['slope_total']) ?? cur.slope,
           isConnected: true,
-          calibrationActive: data['calibration_active'] ?? cur.calibrationActive,
+          calibrationActive:
+          data['calibration_active'] ?? cur.calibrationActive,
           status: data['status']?.toString() ?? cur.status,
           sensorsConnected: {
             SensorType.ph: sensorsMap?['ph'] ?? false,
             SensorType.ec: sensorsMap?['ec'] ?? false,
           },
           dataSource: nextSource,
-          // NEW FIELDS
           isCalibrated: data['is_calibrated'] ?? cur.isCalibrated,
-          lastCalibrationTimestamp: _parseDouble(data['last_calibration_timestamp']) ?? cur.lastCalibrationTimestamp,
-          lastCalibrationMode: data['last_calibration_mode']?.toString() ?? cur.lastCalibrationMode,
+          lastCalibrationTimestamp:
+          _parseDouble(data['last_calibration_timestamp']) ??
+              cur.lastCalibrationTimestamp,
+          lastCalibrationMode:
+          data['last_calibration_mode']?.toString() ??
+              cur.lastCalibrationMode,
         );
       });
     });
@@ -360,15 +429,13 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     return null;
   }
 
-
-
-
   void _bringToFront(BuildContext context, int idx, DeviceData deviceData) {
     if (idx == focused) {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => SensorDetailPage(sensorType: items[idx], deviceData: deviceData),
+          builder: (context) =>
+              SensorDetailPage(sensorType: items[idx], deviceData: deviceData),
         ),
       );
       return;
@@ -378,22 +445,19 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
   List<ConnectedDevice> _connectedDevices(DeviceData deviceData) {
     return items
-        .map((type) => ConnectedDevice(type, deviceData.sensorsConnected[type] ?? false))
+        .map((type) =>
+        ConnectedDevice(type, deviceData.sensorsConnected[type] ?? false))
         .toList();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Show loading while initializing
+    final cs = Theme.of(context).colorScheme;
+
     if (!_isInitialized || _ws == null) {
       return Scaffold(
-        appBar: AppBar(
-          title: const Text('CREST — Home'),
-        ),
-
-        body: const Center(
-          child: CircularProgressIndicator(),
-        ),
+        appBar: AppBar(title: const Text('CREST — Home')),
+        body: const Center(child: CircularProgressIndicator()),
       );
     }
 
@@ -401,8 +465,8 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       valueListenable: DeviceStore.I.device,
       builder: (_, deviceData, __) {
         final sz = MediaQuery.of(context).size;
-        final cardW = (sz.width * 0.62).clamp(420.0, 900.0);
-        final cardH = (sz.height * 0.42).clamp(220.0, 520.0);
+        final cardW = (sz.width * 0.60).clamp(460.0, 920.0);
+        final cardH = (sz.height * 0.42).clamp(240.0, 520.0);
 
         const peekShift = 180.0;
         const smallScale = 0.90;
@@ -412,7 +476,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           final dx = (i - focused) * peekShift;
           final scale = isFront ? 1.0 : smallScale;
           final top = isFront ? 0.0 : 18.0;
-          final opacity = isFront ? 1.0 : 0.8;
+          final opacity = isFront ? 1.0 : 0.86;
           final z = isFront ? 3 : (i == 1 ? 2 : 1);
           return _CardParams(dx, top, scale, opacity, z, isFront);
         });
@@ -425,63 +489,22 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             title: const Text('CREST — Home'),
             automaticallyImplyLeading: false,
             actions: [
-              // Data Source Status (global)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
-                child: _buildDataSourceIndicator(deviceData.dataSource),
+                child: _buildDataSourceIndicator(deviceData.dataSource, cs),
               ),
-
-              // Connection Status (WS connection)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: ValueListenableBuilder<bool>(
-                  valueListenable: _ws!.connected,  // Use ! since we checked above
-                  builder: (_, isConnected, __) => Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: isConnected ? Colors.green.shade100 : Colors.red.shade100,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: isConnected ? Colors.green : Colors.red,
-                        width: 1.5,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            color: isConnected ? Colors.green : Colors.red,
-                            shape: BoxShape.circle,
-                            boxShadow: isConnected
-                                ? [
-                              BoxShadow(
-                                color: Colors.green.withOpacity(0.5),
-                                blurRadius: 4,
-                                spreadRadius: 1,
-                              ),
-                            ]
-                                : [],
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          isConnected ? 'Connected' : 'Disconnected',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: isConnected ? Colors.green.shade900 : Colors.red.shade900,
-                          ),
-                        ),
-                      ],
-                    ),
+                  valueListenable: _ws!.connected,
+                  builder: (_, isConnected, __) => StatusPill(
+                    icon: isConnected ? Icons.check_circle : Icons.wifi_off,
+                    text: isConnected ? 'Connected' : 'Disconnected',
+                    color: isConnected ? Colors.green : Colors.red,
+                    bold: true,
                   ),
                 ),
               ),
-
-              // User Profile Widget - ADDED
               const UserProfileWidget(),
               const SizedBox(width: 8),
             ],
@@ -505,25 +528,41 @@ class _FocusStackHomeState extends State<FocusStackHome> {
                           for (final i in order)
                             AnimatedPositioned(
                               key: ValueKey(i),
-                              duration: const Duration(milliseconds: 250),
+                              duration: const Duration(milliseconds: 260),
                               curve: Curves.easeOutCubic,
                               left: (cardW + 320) / 2 - cardW / 2 + params[i].dx,
                               top: 40 + params[i].top,
                               child: AnimatedScale(
                                 scale: params[i].scale,
-                                duration: const Duration(milliseconds: 250),
+                                duration: const Duration(milliseconds: 260),
                                 child: AnimatedOpacity(
                                   opacity: params[i].opacity,
-                                  duration: const Duration(milliseconds: 250),
+                                  duration: const Duration(milliseconds: 260),
                                   child: GestureDetector(
-                                    onTap: () => _bringToFront(context, i, deviceData),
-                                    child: SensorCard(
-                                      width: cardW,
-                                      height: cardH,
-                                      type: items[i],
-                                      value: deviceData.getValue(items[i]),
-                                      active: params[i].isFront,
-                                      connected: deviceData.sensorsConnected[items[i]] ?? false,
+                                    onTap: () =>
+                                        _bringToFront(context, i, deviceData),
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        borderRadius: BorderRadius.circular(18),
+                                        boxShadow: [
+                                          if (params[i].isFront)
+                                            BoxShadow(
+                                              color: Colors.black.withOpacity(.06),
+                                              blurRadius: 26,
+                                              offset: const Offset(0, 12),
+                                            ),
+                                        ],
+                                      ),
+                                      child: SensorCard(
+                                        width: cardW,
+                                        height: cardH,
+                                        type: items[i],
+                                        value: deviceData.getValue(items[i]),
+                                        active: params[i].isFront,
+                                        connected: deviceData
+                                            .sensorsConnected[items[i]] ??
+                                            false,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -542,56 +581,34 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     );
   }
 
-  Widget _buildDataSourceIndicator(String dataSource) {
-    Color indicatorColor;
-    IconData indicatorIcon;
-    String indicatorText;
+  Widget _buildDataSourceIndicator(String dataSource, ColorScheme cs) {
+    Color color;
+    IconData icon;
+    String text;
 
     switch (dataSource) {
       case 'dummy':
-        indicatorColor = Colors.blue;
-        indicatorIcon = Icons.science;
-        indicatorText = 'Simulated';
+        color = const Color(0xFF2563EB); // blue-600
+        icon = Icons.science;
+        text = 'Simulated';
         break;
       case 'real_sensor':
-        indicatorColor = Colors.green;
-        indicatorIcon = Icons.sensors;
-        indicatorText = 'Real Sensor';
+        color = const Color(0xFF16A34A); // green-600
+        icon = Icons.sensors;
+        text = 'Real Sensor';
         break;
       case 'fallback_dummy':
-        indicatorColor = Colors.orange;
-        indicatorIcon = Icons.warning_amber;
-        indicatorText = 'Fallback';
+        color = const Color(0xFFF59E0B); // amber-600
+        icon = Icons.warning_amber_rounded;
+        text = 'Fallback';
         break;
       default:
-        indicatorColor = Colors.grey;
-        indicatorIcon = Icons.help_outline;
-        indicatorText = 'Unknown';
+        color = Colors.grey;
+        icon = Icons.help_outline;
+        text = 'Unknown';
     }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: indicatorColor.withOpacity(0.15),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: indicatorColor, width: 1.5),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(indicatorIcon, size: 16, color: indicatorColor),
-          const SizedBox(width: 6),
-          Text(
-            indicatorText,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: indicatorColor,
-            ),
-          ),
-        ],
-      ),
-    );
+    return StatusPill(icon: icon, text: text, color: color, bold: true);
   }
 }
 
@@ -608,42 +625,47 @@ class _DeviceBar extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
 
     return Container(
-      color: cs.surface,
-      height: 52,
+      color: Colors.white,
+      height: 56,
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: devices.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
         itemBuilder: (_, i) {
           final d = devices[i];
           final bool online = d.online;
-          final Color accent = online ? Colors.green : Colors.red;
+          final Color accent = online ? const Color(0xFF16A34A) : const Color(0xFFDC2626);
           final String statusText = online ? 'Connected' : 'Not connected';
 
           return InkWell(
-            onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('${d.name} • $statusText')),
-            ),
+            onTap: () => ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text('${d.name} • $statusText'))),
             borderRadius: BorderRadius.circular(22),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               decoration: BoxDecoration(
-                color: accent.withOpacity(0.10),
+                color: Colors.white,
                 borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: accent, width: 1),
+                border: Border.all(color: Colors.black.withOpacity(.08)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.memory_rounded, size: 18, color: accent),
+                  Icon(
+                    d.type == SensorType.ph
+                        ? Icons.science
+                        : Icons.water_drop_outlined,
+                    size: 18,
+                    color: cs.primary,
+                  ),
                   const SizedBox(width: 8),
                   Text(
                     d.name,
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: cs.onSurface,
-                      fontWeight: FontWeight.w600,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: .2,
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -653,13 +675,14 @@ class _DeviceBar extends StatelessWidget {
                     width: 8,
                     height: 8,
                     margin: const EdgeInsets.only(right: 6),
-                    decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+                    decoration:
+                    BoxDecoration(color: accent, shape: BoxShape.circle),
                   ),
                   Text(
                     statusText,
-                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    style: TextStyle(
                       color: accent,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ],
