@@ -5,10 +5,10 @@ import '../../../models/calibration_row.dart';
 import '../../../models/device_data.dart';
 import '../../../services/api_service.dart';
 import '../../../services/calibration_history_service.dart';
-import '../../../state/device_store.dart'; // for PhTile ValueListenable
+import '../../../state/device_store.dart';
 
 // ============================================================================
-// Design Tokens (compact, consistent look)
+// Design Tokens
 // ============================================================================
 class DS {
   static const double radius = 12;
@@ -42,6 +42,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
   String calibrationMode = '5_point';
   bool isCalibrating = false;
   int currentStep = 0;
+  int nextStepToCapture = 0; // Track which step should be captured next
   List<CalibrationRow> rows = [];
   String statusMessage = 'Ready to start calibration';
   bool isCapturing = false;
@@ -72,6 +73,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
       5,
           (i) => CalibrationRow(index: i, bufferPh: buffers5Point[i]),
     );
+    nextStepToCapture = 0;
   }
 
   Future<void> _loadLastCalibration() async {
@@ -89,8 +91,11 @@ class _CalibrateTabState extends State<CalibrateTab> {
           ))
               .toList()
             ..sort((a, b) => a.index.compareTo(b.index));
-          statusMessage =
-          'Previous calibration loaded • ${lastCal.timestamp.substring(0, 16)}';
+
+          // Calculate next step to capture based on loaded data
+          nextStepToCapture = rows.where((r) => r.isCaptured).length;
+
+          statusMessage = 'Previous calibration loaded • ${lastCal.timestamp.substring(0, 16)}';
         });
         _showCalibrationLoadedDialog(lastCal);
       }
@@ -279,8 +284,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
                 ],
               ),
               const SizedBox(height: 12),
-              const Text('Calibration Points:',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+              const Text('Calibration Points:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
               const SizedBox(height: 6),
               ...cal.points.map(
                     (p) => Padding(
@@ -321,8 +325,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
     setState(() {
       isCalibrating = true;
       currentStep = 0;
+      nextStepToCapture = 0;
       _initializeRows();
-      statusMessage = 'Calibration started. Click “Start Step 1”.';
+      statusMessage = 'Calibration started. Click "Start Step 1".';
     });
 
     try {
@@ -336,6 +341,17 @@ class _CalibrateTabState extends State<CalibrateTab> {
   }
 
   void _startStepTimer(int stepIndex) {
+    // CRITICAL: Only allow starting the next step in sequence
+    if (stepIndex != nextStepToCapture) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Please complete Step ${nextStepToCapture + 1} first'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
     if (stepIndex >= rows.length || rows[stepIndex].isCaptured) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Step ${stepIndex + 1} already captured or invalid')),
@@ -380,6 +396,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
         rows[currentStep].phAfterCal = widget.data.voltageMv;
         rows[currentStep].livePhReading = null;
         isCapturing = false;
+
+        // Increment next step to capture
+        nextStepToCapture = currentStep + 1;
       });
 
       if (currentStep == rows.length - 1) {
@@ -387,8 +406,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
         await _finalizeCalibration();
       } else {
         setState(() {
-          statusMessage =
-          'Step ${currentStep + 1} captured • Start Step ${currentStep + 2}';
+          statusMessage = 'Step ${currentStep + 1} captured • Start Step ${currentStep + 2}';
         });
       }
     } catch (e) {
@@ -428,8 +446,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
       setState(() {
         isCalibrating = false;
         currentStep = 0;
-        statusMessage =
-        'Calibration complete • Slope ${slopeAverage.toStringAsFixed(1)}%';
+        nextStepToCapture = 0;
+        statusMessage = 'Calibration complete • Slope ${slopeAverage.toStringAsFixed(1)}%';
       });
 
       if (!mounted) return;
@@ -509,6 +527,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
     setState(() {
       isCalibrating = false;
       currentStep = 0;
+      nextStepToCapture = 0;
       _timerRunning = false;
       _initializeRows();
       statusMessage = 'Calibration reset • Ready to start.';
@@ -544,9 +563,6 @@ class _CalibrateTabState extends State<CalibrateTab> {
     return DS.bad;
   }
 
-  // ==========================================================================
-  // UI
-  // ==========================================================================
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -555,17 +571,13 @@ class _CalibrateTabState extends State<CalibrateTab> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ---------------- LEFT COLUMN (scrollable to avoid overflow) ----------------
           SizedBox(
             width: 340,
             child: ListView(
               padding: EdgeInsets.zero,
               children: [
-                // pH tile
                 const _PhTileCard(),
                 const SizedBox(height: DS.gap),
-
-                // Live / Readings card
                 ProCard(
                   child: Column(
                     children: [
@@ -578,10 +590,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
                             const SizedBox(width: 8),
                             Text(
                               '${widget.data.voltageMv.toStringAsFixed(1)} mV',
-                              style: const TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                              ),
+                              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
                             ),
                           ],
                         )
@@ -592,36 +601,24 @@ class _CalibrateTabState extends State<CalibrateTab> {
                             const SizedBox(width: 8),
                             Text(
                               'Temperature ${widget.data.temperature.toStringAsFixed(1)} °C',
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                color: DS.cTitle,
-                                fontWeight: FontWeight.w600,
-                              ),
+                              style: TextStyle(fontSize: 12.5, color: DS.cTitle, fontWeight: FontWeight.w600),
                             ),
                           ],
                         ),
                       const SizedBox(height: 10),
-
-                      // Current step badge
                       if (isCalibrating && currentStep < rows.length) ...[
                         _chip(
                           color: Colors.orange,
                           title: 'Step ${currentStep + 1} / ${rows.length}',
-                          subtitle:
-                          'pH ${rows[currentStep].bufferPh.toStringAsFixed(2)} • ${bufferNames5Point[currentStep]}',
+                          subtitle: 'pH ${rows[currentStep].bufferPh.toStringAsFixed(2)} • ${bufferNames5Point[currentStep]}',
                         ),
                         const SizedBox(height: 8),
                       ],
-
-                      // Timer banner
-                      if (_timerRunning && !isCapturing)
-                        _timerPill(_captureCountdown),
+                      if (_timerRunning && !isCapturing) _timerPill(_captureCountdown),
                     ],
                   ),
                 ),
                 const SizedBox(height: DS.gap),
-
-                // Stats (Temp/Battery)
                 ProCard(
                   dense: true,
                   child: Row(
@@ -647,14 +644,11 @@ class _CalibrateTabState extends State<CalibrateTab> {
                   ),
                 ),
                 const SizedBox(height: DS.gap),
-
-                // Status + Controls
                 ProCard(
                   child: Column(
                     children: [
                       _statusBanner(isCalibrating, statusMessage),
                       const SizedBox(height: 10),
-
                       Row(
                         children: [
                           if (!isCalibrating)
@@ -666,8 +660,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: DS.good,
                                   foregroundColor: Colors.white,
-                                  padding:
-                                  const EdgeInsets.symmetric(vertical: 10),
+                                  padding: const EdgeInsets.symmetric(vertical: 10),
                                 ),
                               ),
                             ),
@@ -680,14 +673,12 @@ class _CalibrateTabState extends State<CalibrateTab> {
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: DS.bad,
                                 side: BorderSide(color: DS.bad.withOpacity(.3)),
-                                padding:
-                                const EdgeInsets.symmetric(vertical: 10),
+                                padding: const EdgeInsets.symmetric(vertical: 10),
                               ),
                             ),
                           ),
                         ],
                       ),
-
                       const SizedBox(height: 8),
                       Row(
                         children: [
@@ -698,10 +689,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
                             onTap: _showEditTimerDialog,
                           ),
                           const SizedBox(width: 6),
-                          Text('⏱️ ${_captureDelaySeconds}s',
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: DS.brand)),
+                          Text('⏱️ ${_captureDelaySeconds}s', style: const TextStyle(fontWeight: FontWeight.w700, color: DS.brand)),
                           const Spacer(),
                           _tinyIconButton(
                             tooltip: 'History',
@@ -710,14 +698,10 @@ class _CalibrateTabState extends State<CalibrateTab> {
                             onTap: _viewCalibrationHistory,
                           ),
                           const SizedBox(width: 6),
-                          const Text('5-Point',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.purple)),
+                          const Text('5-Point', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.purple)),
                         ],
                       ),
                       const SizedBox(height: 8),
-
                       if (isCalibrating) _progressBar(rows, currentStep, _timerRunning),
                     ],
                   ),
@@ -726,10 +710,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
               ],
             ),
           ),
-
           const SizedBox(width: DS.gap),
-
-          // ---------------- RIGHT COLUMN (Table) ----------------
           Expanded(
             child: ProCard(
               child: Column(
@@ -742,17 +723,18 @@ class _CalibrateTabState extends State<CalibrateTab> {
                         final row = rows[index];
                         final isCurrent = index == currentStep && _timerRunning;
                         final isCaptured = row.isCaptured;
-                        final canStart = isCalibrating && !isCaptured && !_timerRunning && !isCapturing;
+                        // CRITICAL: Only allow starting if it's the next step in sequence
+                        final canStart = isCalibrating &&
+                            index == nextStepToCapture &&
+                            !isCaptured &&
+                            !_timerRunning &&
+                            !isCapturing;
 
                         return Container(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           decoration: BoxDecoration(
-                            color: isCurrent
-                                ? Colors.orange.shade50
-                                : (index.isEven ? Colors.white : DS.cBg),
-                            border: Border(
-                              bottom: BorderSide(color: DS.cBorder),
-                            ),
+                            color: isCurrent ? Colors.orange.shade50 : (index.isEven ? Colors.white : DS.cBg),
+                            border: Border(bottom: BorderSide(color: DS.cBorder)),
                           ),
                           child: Row(
                             children: [
@@ -761,9 +743,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
                               _tableCell(
                                 isCaptured
                                     ? (row.phAfterCal?.toStringAsFixed(1) ?? '--')
-                                    : (isCurrent && row.livePhReading != null
-                                    ? row.livePhReading!.toStringAsFixed(1)
-                                    : '--'),
+                                    : (isCurrent && row.livePhReading != null ? row.livePhReading!.toStringAsFixed(1) : '--'),
                                 flex: 2,
                                 isLive: isCurrent && !isCaptured,
                               ),
@@ -785,8 +765,6 @@ class _CalibrateTabState extends State<CalibrateTab> {
       ),
     );
   }
-
-  // ========================= Small UI helpers =========================
 
   static Color _batteryColor(double b) {
     if (b > 50) return DS.good;
@@ -827,9 +805,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
               children: [
                 Text(label, style: TextStyle(fontSize: 10, color: DS.cMutedText)),
                 const SizedBox(height: 2),
-                Text(value,
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-                    overflow: TextOverflow.ellipsis),
+                Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis),
               ],
             ),
           ),
@@ -848,17 +824,12 @@ class _CalibrateTabState extends State<CalibrateTab> {
       ),
       child: Row(
         children: [
-          Icon(active ? Icons.info_outline : Icons.check_circle_outline,
-              size: 16, color: active ? Colors.blue : DS.cMutedText),
+          Icon(active ? Icons.info_outline : Icons.check_circle_outline, size: 16, color: active ? Colors.blue : DS.cMutedText),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               msg,
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: active ? Colors.blue.shade900 : DS.cTitle,
-              ),
+              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: active ? Colors.blue.shade900 : DS.cTitle),
             ),
           ),
         ],
@@ -903,8 +874,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title,
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: color)),
+          Text(title, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: color)),
           const SizedBox(height: 2),
           Text(subtitle, style: TextStyle(fontSize: 11, color: color.withOpacity(0.9))),
         ],
@@ -926,18 +896,10 @@ class _CalibrateTabState extends State<CalibrateTab> {
           const SizedBox(width: 8),
           Text(
             '$seconds s',
-            style: TextStyle(
-              color: Colors.orange.shade800,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-            ),
+            style: TextStyle(color: Colors.orange.shade800, fontSize: 18, fontWeight: FontWeight.w800),
           ),
           const Spacer(),
-          Text('Auto-capture',
-              style: TextStyle(
-                color: Colors.orange.shade800,
-                fontWeight: FontWeight.w700,
-              )),
+          Text('Auto-capture', style: TextStyle(color: Colors.orange.shade800, fontWeight: FontWeight.w700)),
         ],
       ),
     );
@@ -952,9 +914,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
             height: 6,
             margin: const EdgeInsets.symmetric(horizontal: 2),
             decoration: BoxDecoration(
-              color: rows[i].isCaptured
-                  ? DS.good
-                  : (i == current && timerRunning ? DS.warn : DS.cBorder),
+              color: rows[i].isCaptured ? DS.good : (i == current && timerRunning ? DS.warn : DS.cBorder),
               borderRadius: BorderRadius.circular(3),
             ),
           ),
@@ -992,11 +952,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Align(
           alignment: Alignment.centerLeft,
-          child: Text(
-            text,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11),
-            overflow: TextOverflow.ellipsis,
-          ),
+          child: Text(text, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11), overflow: TextOverflow.ellipsis),
         ),
       ),
     );
@@ -1030,13 +986,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
     );
   }
 
-  Widget _tableAction(
-      bool isCaptured,
-      bool isCurrentStep,
-      bool canStart,
-      int stepIndex, {
-        int flex = 1,
-      }) {
+  Widget _tableAction(bool isCaptured, bool isCurrentStep, bool canStart, int stepIndex, {int flex = 1}) {
     Widget pill(String label, Color color) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -1044,10 +994,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color),
       ),
-      child: Text(
-        label,
-        style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 11),
-      ),
+      child: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 11)),
     );
 
     return Expanded(
@@ -1069,8 +1016,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: Text('Start ${stepIndex + 1}',
-                style: const TextStyle(fontSize: 11.5)),
+            child: Text('Start ${stepIndex + 1}', style: const TextStyle(fontSize: 11.5)),
           ),
         )
             : pill('--', Colors.grey),
@@ -1089,9 +1035,6 @@ class _CalibrateTabState extends State<CalibrateTab> {
   );
 }
 
-// ============================================================================
-// Reusable Cards / Headers
-// ============================================================================
 class ProCard extends StatelessWidget {
   final Widget child;
   final bool dense;
@@ -1106,11 +1049,7 @@ class ProCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(DS.radius),
         border: Border.all(color: DS.cBorder),
         boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
+          BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 3)),
         ],
       ),
       child: child,
@@ -1129,19 +1068,13 @@ class SectionHeader extends StatelessWidget {
       children: [
         Icon(icon, size: 16, color: DS.cTitle),
         const SizedBox(width: 6),
-        Text(
-          title,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: .2),
-        ),
+        Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: .2)),
         const Expanded(child: Divider(height: 1, indent: 8)),
       ],
     );
   }
 }
 
-// ============================================================================
-// PhTile wrapper card (keeps look consistent with spacing & border)
-// ============================================================================
 class _PhTileCard extends StatelessWidget {
   const _PhTileCard();
 
@@ -1151,7 +1084,6 @@ class _PhTileCard extends StatelessWidget {
       dense: true,
       child: Row(
         children: const [
-          // keep fixed size
           SizedBox(width: 110, height: 104, child: PhTile()),
           SizedBox(width: 10),
           Expanded(
@@ -1166,9 +1098,6 @@ class _PhTileCard extends StatelessWidget {
   }
 }
 
-/// =================================================================
-/// Professional, overflow-safe pH tile (same as you shared)
-///
 class PhTile extends StatelessWidget {
   const PhTile({super.key});
 
@@ -1230,20 +1159,13 @@ class PhTile extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: _statusColor(isLive),
                                 shape: BoxShape.circle,
-                                boxShadow: isLive
-                                    ? [BoxShadow(color: Colors.green.withOpacity(0.6), blurRadius: 6, spreadRadius: 0.5)]
-                                    : null,
+                                boxShadow: isLive ? [BoxShadow(color: Colors.green.withOpacity(0.6), blurRadius: 6, spreadRadius: 0.5)] : null,
                               ),
                             ),
                             const SizedBox(width: 5),
                             Text(
                               isLive ? 'LIVE' : 'OFF',
-                              style: TextStyle(
-                                fontSize: 9.5,
-                                letterSpacing: 0.6,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white.withOpacity(0.95),
-                              ),
+                              style: TextStyle(fontSize: 9.5, letterSpacing: 0.6, fontWeight: FontWeight.w700, color: Colors.white.withOpacity(0.95)),
                             ),
                           ],
                         ),
@@ -1268,15 +1190,7 @@ class PhTile extends StatelessWidget {
                                 children: const [
                                   Icon(Icons.science, color: Colors.white, size: 14),
                                   SizedBox(width: 6),
-                                  Text(
-                                    'pH',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w700,
-                                      letterSpacing: 0.3,
-                                      fontSize: 11.5,
-                                    ),
-                                  ),
+                                  Text('pH', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, letterSpacing: 0.3, fontSize: 11.5)),
                                 ],
                               ),
                               const SizedBox(height: 4),
@@ -1285,23 +1199,14 @@ class PhTile extends StatelessWidget {
                                 maxLines: 1,
                                 softWrap: false,
                                 overflow: TextOverflow.fade,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 30,
-                                  fontWeight: FontWeight.w800,
-                                  height: 1.0,
-                                ),
+                                style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, height: 1.0),
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 '${deviceData.temperature.toStringAsFixed(1)}°C',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.white.withOpacity(0.92),
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                                style: TextStyle(color: Colors.white.withOpacity(0.92), fontSize: 11, fontWeight: FontWeight.w600),
                               ),
                             ],
                           );
