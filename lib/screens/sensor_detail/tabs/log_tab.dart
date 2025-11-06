@@ -1,5 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:intl/intl.dart';
 
 import '../../../models/log_entry.dart';
 import '../../../services/log_service.dart';
@@ -13,12 +17,12 @@ class LogTab extends StatefulWidget {
   State<LogTab> createState() => _LogTabState();
 }
 
+
 class _LogTabState extends State<LogTab> {
   Map<String, LogFieldConfig> _fieldConfig = {};
   final Map<String, TextEditingController> _valueControllers = {};
   final Map<String, TextEditingController> _labelControllers = {};
-  final TextEditingController _intervalController =
-  TextEditingController(text: '0.1');
+  final TextEditingController _intervalController = TextEditingController(text: '0.1');
 
   double _logInterval = 0.1;
   Timer? _autoLogTimer;
@@ -40,8 +44,12 @@ class _LogTabState extends State<LogTab> {
   @override
   void dispose() {
     _autoLogTimer?.cancel();
-    for (final c in _valueControllers.values) c.dispose();
-    for (final c in _labelControllers.values) c.dispose();
+    for (final c in _valueControllers.values) {
+      c.dispose();
+    }
+    for (final c in _labelControllers.values) {
+      c.dispose();
+    }
     _intervalController.dispose();
     _scrollController.dispose();
     _horizontalScrollController.dispose();
@@ -204,6 +212,352 @@ class _LogTabState extends State<LogTab> {
     }
   }
 
+  // ========== PDF PRINTING METHODS ==========
+
+  Future<void> _showPrintDialog() async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: const [
+            Icon(Icons.picture_as_pdf, color: Colors.red),
+            SizedBox(width: 8),
+            Text('Print PDF Options'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.receipt_long, color: Colors.green),
+              title: const Text('Print Current Logs'),
+              subtitle: Text('${_temporaryLogs.length} log entries'),
+              onTap: () => Navigator.pop(context, 'current'),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.date_range, color: Colors.blue),
+              title: const Text('Print by Date Range'),
+              subtitle: const Text('Select date range'),
+              onTap: () => Navigator.pop(context, 'date_range'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+
+    if (choice == 'current') {
+      await _printCurrentLogs();
+    } else if (choice == 'date_range') {
+      await _printLogsByDateRange();
+    }
+  }
+
+  Future<void> _printCurrentLogs() async {
+    if (_temporaryLogs.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No logs to print'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    try {
+      final pdf = await _generatePdf(
+        logs: _temporaryLogs,
+        title: 'Current Logs Report',
+      );
+
+      await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => pdf.save(),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error generating PDF: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _printLogsByDateRange() async {
+    DateTimeRange? dateRange = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+      initialDateRange: DateTimeRange(
+        start: DateTime.now().subtract(const Duration(days: 7)),
+        end: DateTime.now(),
+      ),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              primary: Color(0xFF6A1B9A),
+              onPrimary: Colors.white,
+              surface: Colors.white,
+              onSurface: Colors.black,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+
+    if (dateRange == null) return;
+
+    // Show loading dialog
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 16),
+                Text('Loading logs...'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    try {
+      // Fetch logs from service
+      final logs = await LogService.getLogsByDateRange(
+        dateRange.start,
+        dateRange.end,
+      );
+
+      if (!mounted) return;
+      Navigator.pop(context); // Close loading dialog
+
+      if (logs.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('No logs found between ${DateFormat('MMM dd, yyyy').format(dateRange.start)} and ${DateFormat('MMM dd, yyyy').format(dateRange.end)}'),
+            backgroundColor: Colors.orange,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+        return;
+      }
+
+      // Show success message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Found ${logs.length} log entries'),
+          backgroundColor: Colors.green,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+
+      final dateFormat = DateFormat('MMM dd, yyyy');
+      final pdf = await _generatePdf(
+        logs: logs,
+        title: 'Logs Report',
+        subtitle: '${dateFormat.format(dateRange.start)} - ${dateFormat.format(dateRange.end)}',
+      );
+
+      await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => pdf.save(),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.pop(context); // Close loading dialog
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<pw.Document> _generatePdf({
+    required List<LogEntry> logs,
+    required String title,
+    String? subtitle,
+  }) async {
+    final pdf = pw.Document();
+
+    // Define table headers
+    final headers = [
+      'S.No.',
+      'Date',
+      'Time',
+      'pH',
+      'Temp',
+      _fieldConfig['field1']?.label ?? 'Product',
+      _fieldConfig['field2']?.label ?? 'Batch No',
+      _fieldConfig['field3']?.label ?? 'Batch No',
+      _fieldConfig['customField1']?.label ?? 'Field 1',
+      _fieldConfig['customField2']?.label ?? 'Field 2',
+    ];
+
+    // Prepare table data
+    final data = logs.asMap().entries.map((entry) {
+      final index = entry.key;
+      final log = entry.value;
+      return [
+        '${index + 1}',
+        log.formattedDate,
+        log.formattedTime,
+        log.formattedPh,
+        log.formattedTemp,
+        log.field1,
+        log.field2,
+        log.field3,
+        log.customField1,
+        log.customField2,
+      ];
+    }).toList();
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape,
+        margin: const pw.EdgeInsets.all(32),
+        build: (pw.Context context) {
+          return [
+            // Header
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  title,
+                  style: pw.TextStyle(
+                    fontSize: 24,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.purple900,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    subtitle,
+                    style: pw.TextStyle(
+                      fontSize: 14,
+                      color: PdfColors.grey700,
+                    ),
+                  ),
+                ],
+                pw.SizedBox(height: 4),
+                pw.Text(
+                  'Generated: ${DateFormat('MMM dd, yyyy - hh:mm a').format(DateTime.now())}',
+                  style: pw.TextStyle(
+                    fontSize: 10,
+                    color: PdfColors.grey600,
+                  ),
+                ),
+                pw.SizedBox(height: 4),
+                pw.Text(
+                  'Total Entries: ${logs.length}',
+                  style: pw.TextStyle(
+                    fontSize: 10,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.grey700,
+                  ),
+                ),
+                pw.SizedBox(height: 16),
+                pw.Divider(thickness: 2, color: PdfColors.purple900),
+                pw.SizedBox(height: 16),
+              ],
+            ),
+
+            // Table
+            pw.Table(
+              border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+              columnWidths: {
+                0: const pw.FixedColumnWidth(35),
+                1: const pw.FixedColumnWidth(55),
+                2: const pw.FixedColumnWidth(50),
+                3: const pw.FixedColumnWidth(40),
+                4: const pw.FixedColumnWidth(40),
+                5: const pw.FlexColumnWidth(1.5),
+                6: const pw.FlexColumnWidth(1.5),
+                7: const pw.FlexColumnWidth(1.5),
+                8: const pw.FlexColumnWidth(1.5),
+                9: const pw.FlexColumnWidth(1.5),
+              },
+              children: [
+                // Header row
+                pw.TableRow(
+                  decoration: pw.BoxDecoration(
+                    color: PdfColors.purple900,
+                  ),
+                  children: headers.map((header) {
+                    return pw.Padding(
+                      padding: const pw.EdgeInsets.all(6),
+                      child: pw.Text(
+                        header,
+                        style: pw.TextStyle(
+                          fontSize: 9,
+                          fontWeight: pw.FontWeight.bold,
+                          color: PdfColors.white,
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                // Data rows
+                ...data.asMap().entries.map((entry) {
+                  final isEven = entry.key.isEven;
+                  final row = entry.value;
+                  return pw.TableRow(
+                    decoration: pw.BoxDecoration(
+                      color: isEven ? PdfColors.grey100 : PdfColors.white,
+                    ),
+                    children: row.map((cell) {
+                      return pw.Padding(
+                        padding: const pw.EdgeInsets.all(6),
+                        child: pw.Text(
+                          cell,
+                          style: const pw.TextStyle(fontSize: 8),
+                          overflow: pw.TextOverflow.clip,
+                        ),
+                      );
+                    }).toList(),
+                  );
+                }),
+              ],
+            ),
+          ];
+        },
+        footer: (pw.Context context) {
+          return pw.Container(
+            alignment: pw.Alignment.centerRight,
+            margin: const pw.EdgeInsets.only(top: 16),
+            child: pw.Text(
+              'Page ${context.pageNumber} of ${context.pagesCount}',
+              style: pw.TextStyle(
+                fontSize: 10,
+                color: PdfColors.grey600,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    return pdf;
+  }
+
   // ---------- UI ----------
   @override
   Widget build(BuildContext context) {
@@ -217,7 +571,7 @@ class _LogTabState extends State<LogTab> {
             clearLogs: _clearLogs,
             logNow: _logSingleEntry,
             export: () {},
-            pdf: () {},
+            pdf: _showPrintDialog,
             intervalController: _intervalController,
             isAutoLogging: _isAutoLogging,
             start: _startAutoLogging,
@@ -242,8 +596,7 @@ class _LogTabState extends State<LogTab> {
                     height: 36,
                     decoration: BoxDecoration(
                       color: Colors.grey.shade100,
-                      borderRadius:
-                      const BorderRadius.vertical(top: Radius.circular(8)),
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
                       border: Border(
                         bottom: BorderSide(color: Colors.grey.shade300),
                       ),
@@ -258,18 +611,11 @@ class _LogTabState extends State<LogTab> {
                           _buildTableHeader('Time', 80),
                           _buildTableHeader('pH', 70),
                           _buildTableHeader('Temp', 70),
-                          _buildTableHeader(
-                              _fieldConfig['field1']?.label ?? 'Product', 120),
-                          _buildTableHeader(
-                              _fieldConfig['field2']?.label ?? 'Batch No',
-                              120),
-                          _buildTableHeader(
-                              _fieldConfig['field3']?.label ?? 'Batch No',
-                              120),
-                          _buildTableHeader(
-                              _fieldConfig['customField1']?.label ?? '', 120),
-                          _buildTableHeader(
-                              _fieldConfig['customField2']?.label ?? '', 120),
+                          _buildTableHeader(_fieldConfig['field1']?.label ?? 'Product', 120),
+                          _buildTableHeader(_fieldConfig['field2']?.label ?? 'Batch No', 120),
+                          _buildTableHeader(_fieldConfig['field3']?.label ?? 'Batch No', 120),
+                          _buildTableHeader(_fieldConfig['customField1']?.label ?? '', 120),
+                          _buildTableHeader(_fieldConfig['customField2']?.label ?? '', 120),
                         ],
                       ),
                     ),
@@ -282,8 +628,7 @@ class _LogTabState extends State<LogTab> {
                         ? const Center(
                       child: Text(
                         'No logs yet',
-                        style:
-                        TextStyle(fontSize: 14, color: Colors.grey),
+                        style: TextStyle(fontSize: 14, color: Colors.grey),
                       ),
                     )
                         : ListView.builder(
@@ -294,35 +639,25 @@ class _LogTabState extends State<LogTab> {
                         return Container(
                           height: 34,
                           decoration: BoxDecoration(
-                            color: index.isEven
-                                ? Colors.white
-                                : Colors.grey.shade50,
+                            color: index.isEven ? Colors.white : Colors.grey.shade50,
                             border: Border(
-                              bottom: BorderSide(
-                                  color: Colors.grey.shade200),
+                              bottom: BorderSide(color: Colors.grey.shade200),
                             ),
                           ),
                           child: SingleChildScrollView(
                             scrollDirection: Axis.horizontal,
                             child: Row(
                               children: [
-                                _buildTableCell(
-                                    (index + 1).toString(), 60),
-                                _buildTableCell(
-                                    log.formattedDate, 90),
-                                _buildTableCell(
-                                    log.formattedTime, 80),
-                                _buildTableCell(
-                                    log.formattedPh, 70),
-                                _buildTableCell(
-                                    log.formattedTemp, 70),
+                                _buildTableCell((index + 1).toString(), 60),
+                                _buildTableCell(log.formattedDate, 90),
+                                _buildTableCell(log.formattedTime, 80),
+                                _buildTableCell(log.formattedPh, 70),
+                                _buildTableCell(log.formattedTemp, 70),
                                 _buildTableCell(log.field1, 120),
                                 _buildTableCell(log.field2, 120),
                                 _buildTableCell(log.field3, 120),
-                                _buildTableCell(
-                                    log.customField1, 120),
-                                _buildTableCell(
-                                    log.customField2, 120),
+                                _buildTableCell(log.customField1, 120),
+                                _buildTableCell(log.customField2, 120),
                               ],
                             ),
                           ),
@@ -486,11 +821,6 @@ class _TopPanel extends StatelessWidget {
   }
 }
 
-/// ===================
-/// Compact, Overflow-Safe pH Tile
-/// ===================
-
-
 class _ControlCard extends StatelessWidget {
   const _ControlCard({
     required this.clearLogs,
@@ -546,15 +876,15 @@ class _ControlCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Expanded(
-                child: _ActionButton(
-                  label: 'Export',
-                  color: const Color(0xFF6A1B9A),
-                  icon: Icons.file_download_outlined,
-                  onTap: export,
-                ),
-              ),
-              const SizedBox(width: 8),
+              // Expanded(
+              //   child: _ActionButton(
+              //     label: 'Export',
+              //     color: const Color(0xFF6A1B9A),
+              //     icon: Icons.file_download_outlined,
+              //     onTap: export,
+              //   ),
+              // ),
+              // const SizedBox(width: 8),
               Expanded(
                 child: _ActionButton(
                   label: 'PDF',
@@ -606,8 +936,7 @@ class _ControlCard extends StatelessWidget {
                   icon: Icon(isAutoLogging ? Icons.stop : Icons.play_arrow),
                   label: Text(isAutoLogging ? 'Stop' : 'Start'),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor:
-                    isAutoLogging ? Colors.red : Colors.orange,
+                    backgroundColor: isAutoLogging ? Colors.red : Colors.orange,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     minimumSize: const Size(100, 36),
@@ -693,8 +1022,7 @@ class _CompactLabeledField extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Label',
-                  style: TextStyle(fontSize: 10, color: Colors.black54)),
+              const Text('Label', style: TextStyle(fontSize: 10, color: Colors.black54)),
               const SizedBox(height: 4),
               SizedBox(
                 height: 32,
@@ -706,8 +1034,7 @@ class _CompactLabeledField extends StatelessWidget {
                     isDense: true,
                     filled: true,
                     fillColor: Colors.grey.shade50,
-                    contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                     border: border,
                     enabledBorder: border,
                     focusedBorder: border.copyWith(
@@ -724,8 +1051,7 @@ class _CompactLabeledField extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('Value',
-                  style: TextStyle(fontSize: 10, color: Colors.black54)),
+              const Text('Value', style: TextStyle(fontSize: 10, color: Colors.black54)),
               const SizedBox(height: 4),
               SizedBox(
                 height: 32,
@@ -737,12 +1063,9 @@ class _CompactLabeledField extends StatelessWidget {
                     isDense: true,
                     filled: true,
                     fillColor: Colors.grey.shade50,
-                    prefixIcon:
-                    Icon(icon, size: 16, color: Colors.grey.shade600),
-                    prefixIconConstraints:
-                    const BoxConstraints(minWidth: 36, minHeight: 0),
-                    contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                    prefixIcon: Icon(icon, size: 16, color: Colors.grey.shade600),
+                    prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 0),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                     border: border,
                     enabledBorder: border,
                     focusedBorder: border.copyWith(
@@ -852,15 +1175,13 @@ class _IntervalField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Interval (seconds)',
-            style: TextStyle(fontSize: 10, color: Colors.black54)),
+        const Text('Interval (seconds)', style: TextStyle(fontSize: 10, color: Colors.black54)),
         const SizedBox(height: 4),
         SizedBox(
           height: 36,
           child: TextField(
             controller: controller,
-            keyboardType:
-            const TextInputType.numberWithOptions(decimal: true),
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             textAlign: TextAlign.center,
             style: const TextStyle(fontSize: 12),
             decoration: InputDecoration(
@@ -868,8 +1189,7 @@ class _IntervalField extends StatelessWidget {
               filled: true,
               fillColor: Colors.white,
               suffixText: 's',
-              contentPadding:
-              const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
               border: border,
               enabledBorder: border,
               focusedBorder: border.copyWith(

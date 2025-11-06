@@ -1,13 +1,51 @@
 import 'dart:convert';
+import 'package:flutter/cupertino.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import '../config/constants.dart';
 import '../models/log_entry.dart';
+import 'api_service.dart';
 import 'auth_service.dart';
 
 class LogService {
   static const String _fieldConfigKey = 'log_field_config';
   static const String _logIntervalKey = 'log_interval';
+
+  static Future<List<LogEntry>> getLogsByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) async {
+    try {
+      // Format dates for API (YYYY-MM-DD)
+      final startDateStr =
+          '${startDate.year}-${startDate.month.toString().padLeft(2, '0')}-${startDate.day.toString().padLeft(2, '0')}';
+      final endDateStr =
+          '${endDate.year}-${endDate.month.toString().padLeft(2, '0')}-${endDate.day.toString().padLeft(2, '0')}';
+
+      debugPrint('📅 Fetching logs from API: $startDateStr to $endDateStr');
+
+      // Call backend API
+      final response = await ApiService.getLogsByDateRange(
+        startDateStr,
+        endDateStr,
+      );
+
+      if (response == null || response['logs'] == null) {
+        debugPrint('❌ No logs data in response');
+        return [];
+      }
+
+      final logsData = response['logs'] as List;
+      debugPrint('✅ Received ${logsData.length} logs from API');
+
+      final logs = logsData.map((json) => LogEntry.fromJson(json)).toList();
+
+      return logs;
+    } catch (e) {
+      debugPrint('❌ Error loading logs by date range: $e');
+      return [];
+    }
+  }
 
   static Future<Map<String, LogFieldConfig>> loadFieldConfig() async {
     final prefs = await SharedPreferences.getInstance();
@@ -24,10 +62,14 @@ class LogService {
     }
 
     final Map<String, dynamic> json = jsonDecode(configJson);
-    return json.map((key, value) => MapEntry(key, LogFieldConfig.fromJson(value)));
+    return json.map(
+      (key, value) => MapEntry(key, LogFieldConfig.fromJson(value)),
+    );
   }
 
-  static Future<void> saveFieldConfig(Map<String, LogFieldConfig> config) async {
+  static Future<void> saveFieldConfig(
+    Map<String, LogFieldConfig> config,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
     final json = config.map((key, value) => MapEntry(key, value.toJson()));
     await prefs.setString(_fieldConfigKey, jsonEncode(json));
@@ -130,7 +172,9 @@ class LogService {
     try {
       final headers = await _getHeaders();
       final response = await http.get(
-        Uri.parse('${AppConstants.baseUrl}/api/logs/all?limit=$limit&offset=$offset'),
+        Uri.parse(
+          '${AppConstants.baseUrl}/api/logs/all?limit=$limit&offset=$offset',
+        ),
         headers: headers,
       );
 
@@ -181,10 +225,7 @@ class LogService {
           ? '${AppConstants.baseUrl}/api/logs/export?temporary=true'
           : '${AppConstants.baseUrl}/api/logs/export';
 
-      final response = await http.get(
-        Uri.parse(url),
-        headers: headers,
-      );
+      final response = await http.get(Uri.parse(url), headers: headers);
 
       if (response.statusCode == 401) {
         await _handleUnauthorized();

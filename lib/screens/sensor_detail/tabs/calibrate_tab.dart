@@ -1,5 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
+import 'package:printing/printing.dart';
+import 'package:intl/intl.dart';
 
 import '../../../models/calibration_row.dart';
 import '../../../models/device_data.dart';
@@ -42,7 +46,7 @@ class _CalibrateTabState extends State<CalibrateTab> {
   String calibrationMode = '5_point';
   bool isCalibrating = false;
   int currentStep = 0;
-  int nextStepToCapture = 0; // Track which step should be captured next
+  int nextStepToCapture = 0;
   List<CalibrationRow> rows = [];
   String statusMessage = 'Ready to start calibration';
   bool isCapturing = false;
@@ -92,10 +96,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
               .toList()
             ..sort((a, b) => a.index.compareTo(b.index));
 
-          // Calculate next step to capture based on loaded data
           nextStepToCapture = rows.where((r) => r.isCaptured).length;
-
-          statusMessage = 'Previous calibration loaded • ${lastCal.timestamp.substring(0, 16)}';
+          statusMessage =
+          'Previous calibration loaded • ${lastCal.timestamp.substring(0, 16)}';
         });
         _showCalibrationLoadedDialog(lastCal);
       }
@@ -133,7 +136,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
+          TextButton(
+              onPressed: () => Navigator.pop(context), child: const Text('OK')),
           TextButton(
             onPressed: () {
               Navigator.pop(context);
@@ -169,7 +173,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel')),
           TextButton(
             onPressed: () {
               final v = int.tryParse(c.text);
@@ -181,7 +187,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
                 );
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Please enter a value between 1–300 s')),
+                  const SnackBar(
+                      content: Text('Please enter a value between 1–300 s')),
                 );
               }
             },
@@ -190,6 +197,476 @@ class _CalibrateTabState extends State<CalibrateTab> {
         ],
       ),
     );
+  }
+
+  // ========== PDF PRINTING METHODS ==========
+
+  Future<void> _showPrintDialog() async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: const [
+            Icon(Icons.picture_as_pdf, color: Colors.red),
+            SizedBox(width: 8),
+            Text('Print Calibration PDF'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.check_circle, color: Colors.green),
+              title: const Text('Current Calibration'),
+              subtitle: const Text('Print loaded calibration data'),
+              onTap: () => Navigator.pop(context, 'current'),
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.date_range, color: Colors.blue),
+              title: const Text('Calibration History'),
+              subtitle: const Text('Select date range'),
+              onTap: () => Navigator.pop(context, 'date_range'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+
+    if (choice == 'current') {
+      await _printCurrentCalibration();
+    } else if (choice == 'date_range') {
+      await _printCalibrationsByDateRange();
+    }
+  }
+
+  Future<void> _printCurrentCalibration() async {
+    if (rows.where((r) => r.isCaptured).isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No calibration data to print'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    try {
+      // Get last calibration for complete data
+      final lastCal = await CalibrationHistoryService.getLastCalibration();
+
+      if (lastCal == null) {
+        throw Exception('No calibration data available');
+      }
+
+      final pdf = await _generateCalibrationPdf(
+        calibrations: [lastCal],
+        title: 'Current Calibration Report',
+      );
+
+      await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => pdf.save(),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error generating PDF: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<void> _printCalibrationsByDateRange() async {
+    DateTimeRange? dateRange = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(2020),
+      lastDate: DateTime.now(),
+      initialDateRange: DateTimeRange(
+        start: DateTime.now().subtract(const Duration(days: 30)),
+        end: DateTime.now(),
+      ),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: const ColorScheme.light(
+              primary: Color(0xFF6A1B9A),
+              onPrimary: Colors.white,
+              surface: Colors.white,
+              onSurface: Colors.black,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+
+    if (dateRange == null) return;
+
+    // Show loading dialog
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 16),
+                Text('Loading calibrations...'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    try {
+      // Fetch calibrations from service
+      final allCalibrations =
+      await CalibrationHistoryService.getAllCalibrations();
+
+      // Filter by date range
+      final filteredCalibrations = allCalibrations.where((cal) {
+        try {
+          final calDate = DateTime.parse(cal.timestamp);
+          final calDateOnly =
+          DateTime(calDate.year, calDate.month, calDate.day);
+          final startDateOnly = DateTime(
+              dateRange.start.year, dateRange.start.month, dateRange.start.day);
+          final endDateOnly = DateTime(
+              dateRange.end.year, dateRange.end.month, dateRange.end.day, 23, 59, 59);
+
+          return (calDateOnly.isAtSameMomentAs(startDateOnly) ||
+              calDateOnly.isAfter(startDateOnly)) &&
+              (calDateOnly.isBefore(endDateOnly) ||
+                  calDateOnly.isAtSameMomentAs(endDateOnly));
+        } catch (e) {
+          return false;
+        }
+      }).toList();
+
+      if (!mounted) return;
+      Navigator.pop(context); // Close loading dialog
+
+      if (filteredCalibrations.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'No calibrations found between ${DateFormat('MMM dd, yyyy').format(dateRange.start)} and ${DateFormat('MMM dd, yyyy').format(dateRange.end)}'),
+            backgroundColor: Colors.orange,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+        return;
+      }
+
+      // Show success message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Found ${filteredCalibrations.length} calibrations'),
+          backgroundColor: Colors.green,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+
+      final dateFormat = DateFormat('MMM dd, yyyy');
+      final pdf = await _generateCalibrationPdf(
+        calibrations: filteredCalibrations,
+        title: 'Calibration History Report',
+        subtitle:
+        '${dateFormat.format(dateRange.start)} - ${dateFormat.format(dateRange.end)}',
+      );
+
+      await Printing.layoutPdf(
+        onLayout: (PdfPageFormat format) async => pdf.save(),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      Navigator.pop(context); // Close loading dialog
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  Future<pw.Document> _generateCalibrationPdf({
+    required List<CalibrationData> calibrations,
+    required String title,
+    String? subtitle,
+  }) async {
+    final pdf = pw.Document();
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.all(32),
+        build: (pw.Context context) {
+          return [
+            // Header
+            pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Text(
+                  title,
+                  style: pw.TextStyle(
+                    fontSize: 24,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.purple900,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    subtitle,
+                    style: pw.TextStyle(
+                      fontSize: 14,
+                      color: PdfColors.grey700,
+                    ),
+                  ),
+                ],
+                pw.SizedBox(height: 4),
+                pw.Text(
+                  'Generated: ${DateFormat('MMM dd, yyyy - hh:mm a').format(DateTime.now())}',
+                  style: pw.TextStyle(
+                    fontSize: 10,
+                    color: PdfColors.grey600,
+                  ),
+                ),
+                pw.SizedBox(height: 4),
+                pw.Text(
+                  'Total Calibrations: ${calibrations.length}',
+                  style: pw.TextStyle(
+                    fontSize: 10,
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.grey700,
+                  ),
+                ),
+                pw.SizedBox(height: 16),
+                pw.Divider(thickness: 2, color: PdfColors.purple900),
+                pw.SizedBox(height: 16),
+              ],
+            ),
+
+            // Calibrations
+            ...calibrations.asMap().entries.map((entry) {
+              final index = entry.key;
+              final cal = entry.value;
+
+              return pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  if (index > 0) pw.SizedBox(height: 20),
+
+                  // Calibration Header
+                  pw.Container(
+                    padding: const pw.EdgeInsets.all(10),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColors.purple50,
+                      borderRadius: pw.BorderRadius.circular(8),
+                    ),
+                    child: pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                      children: [
+                        pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.start,
+                          children: [
+                            pw.Text(
+                              'Calibration ${index + 1}',
+                              style: pw.TextStyle(
+                                fontSize: 16,
+                                fontWeight: pw.FontWeight.bold,
+                                color: PdfColors.purple900,
+                              ),
+                            ),
+                            pw.SizedBox(height: 4),
+                            pw.Text(
+                              'Device: ${cal.deviceId}',
+                              style: pw.TextStyle(
+                                fontSize: 10,
+                                color: PdfColors.grey700,
+                              ),
+                            ),
+                            pw.Text(
+                              'Date: ${DateFormat('MMM dd, yyyy - hh:mm a').format(DateTime.parse(cal.timestamp))}',
+                              style: pw.TextStyle(
+                                fontSize: 10,
+                                color: PdfColors.grey700,
+                              ),
+                            ),
+                          ],
+                        ),
+                        pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.end,
+                          children: [
+                            pw.Text(
+                              'Slope: ${cal.slopeAverage.toStringAsFixed(1)}%',
+                              style: pw.TextStyle(
+                                fontSize: 14,
+                                fontWeight: pw.FontWeight.bold,
+                                color: _getPdfSlopeColor(cal.slopeAverage),
+                              ),
+                            ),
+                            pw.SizedBox(height: 4),
+                            pw.Text(
+                              'Temp: ${cal.temperature.toStringAsFixed(1)}°C',
+                              style: pw.TextStyle(
+                                fontSize: 10,
+                                color: PdfColors.grey700,
+                              ),
+                            ),
+                            pw.Text(
+                              'Mode: ${cal.mode == "5_point" ? "5-Point" : "3-Point"}',
+                              style: pw.TextStyle(
+                                fontSize: 10,
+                                color: PdfColors.grey700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  pw.SizedBox(height: 12),
+
+                  // Calibration Points Table
+                  pw.Table(
+                    border:
+                    pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+                    columnWidths: {
+                      0: const pw.FixedColumnWidth(40),
+                      1: const pw.FixedColumnWidth(60),
+                      2: const pw.FlexColumnWidth(2),
+                      3: const pw.FixedColumnWidth(80),
+                      4: const pw.FixedColumnWidth(80),
+                    },
+                    children: [
+                      // Header row
+                      pw.TableRow(
+                        decoration: pw.BoxDecoration(
+                          color: PdfColors.purple900,
+                        ),
+                        children: [
+                          'Step',
+                          'pH',
+                          'Buffer',
+                          'Voltage (mV)',
+                          'Time'
+                        ].map((header) {
+                          return pw.Padding(
+                            padding: const pw.EdgeInsets.all(6),
+                            child: pw.Text(
+                              header,
+                              style: pw.TextStyle(
+                                fontSize: 9,
+                                fontWeight: pw.FontWeight.bold,
+                                color: PdfColors.white,
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      // Data rows
+                      ...cal.points.asMap().entries.map((pointEntry) {
+                        final pointIndex = pointEntry.key;
+                        final point = pointEntry.value;
+                        final isEven = pointIndex.isEven;
+
+                        return pw.TableRow(
+                          decoration: pw.BoxDecoration(
+                            color: isEven
+                                ? PdfColors.grey100
+                                : PdfColors.white,
+                          ),
+                          children: [
+                            pw.Padding(
+                              padding: const pw.EdgeInsets.all(6),
+                              child: pw.Text(
+                                '${point.step + 1}',
+                                style: const pw.TextStyle(fontSize: 8),
+                              ),
+                            ),
+                            pw.Padding(
+                              padding: const pw.EdgeInsets.all(6),
+                              child: pw.Text(
+                                point.bufferPh.toStringAsFixed(2),
+                                style: const pw.TextStyle(fontSize: 8),
+                              ),
+                            ),
+                            pw.Padding(
+                              padding: const pw.EdgeInsets.all(6),
+                              child: pw.Text(
+                                point.bufferName,
+                                style: const pw.TextStyle(fontSize: 8),
+                                overflow: pw.TextOverflow.clip,
+                              ),
+                            ),
+                            pw.Padding(
+                              padding: const pw.EdgeInsets.all(6),
+                              child: pw.Text(
+                                point.capturedVoltage.toStringAsFixed(2),
+                                style: const pw.TextStyle(fontSize: 8),
+                              ),
+                            ),
+                            pw.Padding(
+                              padding: const pw.EdgeInsets.all(6),
+                              child: pw.Text(
+                                DateFormat('HH:mm:ss').format(
+                                    DateTime.parse(point.datetime)),
+                                style: const pw.TextStyle(fontSize: 8),
+                              ),
+                            ),
+                          ],
+                        );
+                      }),
+                    ],
+                  ),
+
+                  if (index < calibrations.length - 1)
+                    pw.Divider(height: 20, color: PdfColors.grey300),
+                ],
+              );
+            }),
+          ];
+        },
+        footer: (pw.Context context) {
+          return pw.Container(
+            alignment: pw.Alignment.centerRight,
+            margin: const pw.EdgeInsets.only(top: 16),
+            child: pw.Text(
+              'Page ${context.pageNumber} of ${context.pagesCount}',
+              style: pw.TextStyle(
+                fontSize: 10,
+                color: PdfColors.grey600,
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    return pdf;
+  }
+
+  PdfColor _getPdfSlopeColor(double slope) {
+    if (slope >= 95 && slope <= 105) return PdfColors.green700;
+    if (slope >= 90 && slope <= 110) return PdfColors.orange700;
+    return PdfColors.red700;
   }
 
   Future<void> _viewCalibrationHistory() async {
@@ -213,16 +690,20 @@ class _CalibrateTabState extends State<CalibrateTab> {
                 return Card(
                   margin: const EdgeInsets.symmetric(vertical: 4),
                   child: ListTile(
-                    leading: Icon(Icons.science, color: _getSlopeColor(cal.slopeAverage)),
-                    title: Text('${cal.mode == "5_point" ? "5-Point" : "3-Point"} Calibration'),
+                    leading: Icon(Icons.science,
+                        color: _getSlopeColor(cal.slopeAverage)),
+                    title: Text(
+                        '${cal.mode == "5_point" ? "5-Point" : "3-Point"} Calibration'),
                     subtitle: Text(
                       '${cal.timestamp.substring(0, 16)}\nSlope: ${cal.slopeAverage.toStringAsFixed(1)}%',
                     ),
                     isThreeLine: true,
                     trailing: IconButton(
-                      icon: const Icon(Icons.delete, color: Colors.red, size: 20),
+                      icon: const Icon(Icons.delete,
+                          color: Colors.red, size: 20),
                       onPressed: () async {
-                        await CalibrationHistoryService.deleteCalibration(cal.id);
+                        await CalibrationHistoryService
+                            .deleteCalibration(cal.id);
                         Navigator.pop(context);
                         _viewCalibrationHistory();
                       },
@@ -234,7 +715,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close')),
             TextButton(
               onPressed: () async {
                 await CalibrationHistoryService.clearAllHistory();
@@ -244,7 +727,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
                   const SnackBar(content: Text('All history cleared')),
                 );
               },
-              child: const Text('Clear All', style: TextStyle(color: Colors.red)),
+              child:
+              const Text('Clear All', style: TextStyle(color: Colors.red)),
             ),
           ],
         ),
@@ -272,7 +756,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
               _kv('Temperature', '${cal.temperature.toStringAsFixed(1)} °C'),
               Row(
                 children: [
-                  const Text('Slope: ', style: TextStyle(fontSize: 14)),
+                  const Text('Slope: ',
+                      style: TextStyle(fontSize: 14)),
                   Text(
                     '${cal.slopeAverage.toStringAsFixed(1)}%',
                     style: TextStyle(
@@ -284,7 +769,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
                 ],
               ),
               const SizedBox(height: 12),
-              const Text('Calibration Points:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+              const Text('Calibration Points:',
+                  style:
+                  TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
               const SizedBox(height: 6),
               ...cal.points.map(
                     (p) => Padding(
@@ -299,7 +786,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close')),
         ],
       ),
     );
@@ -341,7 +830,6 @@ class _CalibrateTabState extends State<CalibrateTab> {
   }
 
   void _startStepTimer(int stepIndex) {
-    // CRITICAL: Only allow starting the next step in sequence
     if (stepIndex != nextStepToCapture) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -354,7 +842,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
 
     if (stepIndex >= rows.length || rows[stepIndex].isCaptured) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Step ${stepIndex + 1} already captured or invalid')),
+        SnackBar(
+            content: Text('Step ${stepIndex + 1} already captured or invalid')),
       );
       return;
     }
@@ -392,12 +881,12 @@ class _CalibrateTabState extends State<CalibrateTab> {
 
       setState(() {
         rows[currentStep].capturedVoltage = response['captured_voltage'];
-        rows[currentStep].dateTime = DateTime.now().toString().substring(0, 19);
+        rows[currentStep].dateTime =
+            DateTime.now().toString().substring(0, 19);
         rows[currentStep].phAfterCal = widget.data.voltageMv;
         rows[currentStep].livePhReading = null;
         isCapturing = false;
 
-        // Increment next step to capture
         nextStepToCapture = currentStep + 1;
       });
 
@@ -406,7 +895,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
         await _finalizeCalibration();
       } else {
         setState(() {
-          statusMessage = 'Step ${currentStep + 1} captured • Start Step ${currentStep + 2}';
+          statusMessage =
+          'Step ${currentStep + 1} captured • Start Step ${currentStep + 2}';
         });
       }
     } catch (e) {
@@ -447,7 +937,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
         isCalibrating = false;
         currentStep = 0;
         nextStepToCapture = 0;
-        statusMessage = 'Calibration complete • Slope ${slopeAverage.toStringAsFixed(1)}%';
+        statusMessage =
+        'Calibration complete • Slope ${slopeAverage.toStringAsFixed(1)}%';
       });
 
       if (!mounted) return;
@@ -465,7 +956,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
                   const SizedBox(width: 8),
                   Text(
                     'Average Slope: ${slopeAverage.toStringAsFixed(1)}%',
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.w700),
                   ),
                 ],
               ),
@@ -474,7 +966,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
             ],
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('OK')),
             TextButton(
               onPressed: () {
                 Navigator.pop(context);
@@ -504,7 +998,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
           ),
           content: Text('$e'),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: const Text('OK')),
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('OK')),
             ElevatedButton(
               onPressed: () {
                 Navigator.pop(context);
@@ -590,18 +1086,23 @@ class _CalibrateTabState extends State<CalibrateTab> {
                             const SizedBox(width: 8),
                             Text(
                               '${widget.data.voltageMv.toStringAsFixed(1)} mV',
-                              style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800),
+                              style: const TextStyle(
+                                  fontSize: 28, fontWeight: FontWeight.w800),
                             ),
                           ],
                         )
                       else
                         Row(
                           children: [
-                            const Icon(Icons.thermostat, color: Colors.orange, size: 18),
+                            const Icon(Icons.thermostat,
+                                color: Colors.orange, size: 18),
                             const SizedBox(width: 8),
                             Text(
                               'Temperature ${widget.data.temperature.toStringAsFixed(1)} °C',
-                              style: TextStyle(fontSize: 12.5, color: DS.cTitle, fontWeight: FontWeight.w600),
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: DS.cTitle,
+                                  fontWeight: FontWeight.w600),
                             ),
                           ],
                         ),
@@ -610,11 +1111,13 @@ class _CalibrateTabState extends State<CalibrateTab> {
                         _chip(
                           color: Colors.orange,
                           title: 'Step ${currentStep + 1} / ${rows.length}',
-                          subtitle: 'pH ${rows[currentStep].bufferPh.toStringAsFixed(2)} • ${bufferNames5Point[currentStep]}',
+                          subtitle:
+                          'pH ${rows[currentStep].bufferPh.toStringAsFixed(2)} • ${bufferNames5Point[currentStep]}',
                         ),
                         const SizedBox(height: 8),
                       ],
-                      if (_timerRunning && !isCapturing) _timerPill(_captureCountdown),
+                      if (_timerRunning && !isCapturing)
+                        _timerPill(_captureCountdown),
                     ],
                   ),
                 ),
@@ -627,7 +1130,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
                         child: _statTile(
                           icon: Icons.thermostat,
                           label: 'Temp',
-                          value: '${widget.data.temperature.toStringAsFixed(0)}°C',
+                          value:
+                          '${widget.data.temperature.toStringAsFixed(0)}°C',
                           color: DS.warn,
                         ),
                       ),
@@ -660,7 +1164,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: DS.good,
                                   foregroundColor: Colors.white,
-                                  padding: const EdgeInsets.symmetric(vertical: 10),
+                                  padding:
+                                  const EdgeInsets.symmetric(vertical: 10),
                                 ),
                               ),
                             ),
@@ -673,7 +1178,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: DS.bad,
                                 side: BorderSide(color: DS.bad.withOpacity(.3)),
-                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                padding:
+                                const EdgeInsets.symmetric(vertical: 10),
                               ),
                             ),
                           ),
@@ -689,7 +1195,10 @@ class _CalibrateTabState extends State<CalibrateTab> {
                             onTap: _showEditTimerDialog,
                           ),
                           const SizedBox(width: 6),
-                          Text('⏱️ ${_captureDelaySeconds}s', style: const TextStyle(fontWeight: FontWeight.w700, color: DS.brand)),
+                          Text('⏱️ ${_captureDelaySeconds}s',
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: DS.brand)),
                           const Spacer(),
                           _tinyIconButton(
                             tooltip: 'History',
@@ -698,11 +1207,22 @@ class _CalibrateTabState extends State<CalibrateTab> {
                             onTap: _viewCalibrationHistory,
                           ),
                           const SizedBox(width: 6),
-                          const Text('5-Point', style: TextStyle(fontWeight: FontWeight.w700, color: Colors.purple)),
+                          _tinyIconButton(
+                            tooltip: 'Print PDF',
+                            icon: Icons.picture_as_pdf,
+                            color: Colors.red,
+                            onTap: _showPrintDialog,
+                          ),
+                          const SizedBox(width: 6),
+                          const Text('5-Point',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.purple)),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      if (isCalibrating) _progressBar(rows, currentStep, _timerRunning),
+                      if (isCalibrating)
+                        _progressBar(rows, currentStep, _timerRunning),
                     ],
                   ),
                 ),
@@ -723,7 +1243,6 @@ class _CalibrateTabState extends State<CalibrateTab> {
                         final row = rows[index];
                         final isCurrent = index == currentStep && _timerRunning;
                         final isCaptured = row.isCaptured;
-                        // CRITICAL: Only allow starting if it's the next step in sequence
                         final canStart = isCalibrating &&
                             index == nextStepToCapture &&
                             !isCaptured &&
@@ -733,24 +1252,37 @@ class _CalibrateTabState extends State<CalibrateTab> {
                         return Container(
                           padding: const EdgeInsets.symmetric(vertical: 10),
                           decoration: BoxDecoration(
-                            color: isCurrent ? Colors.orange.shade50 : (index.isEven ? Colors.white : DS.cBg),
+                            color: isCurrent
+                                ? Colors.orange.shade50
+                                : (index.isEven ? Colors.white : DS.cBg),
                             border: Border(bottom: BorderSide(color: DS.cBorder)),
                           ),
                           child: Row(
                             children: [
                               _tableCell('${index + 1}', flex: 1),
-                              _tableCell(row.bufferPh.toStringAsFixed(2), flex: 1),
+                              _tableCell(row.bufferPh.toStringAsFixed(2),
+                                  flex: 1),
                               _tableCell(
                                 isCaptured
                                     ? (row.phAfterCal?.toStringAsFixed(1) ?? '--')
-                                    : (isCurrent && row.livePhReading != null ? row.livePhReading!.toStringAsFixed(1) : '--'),
+                                    : (isCurrent && row.livePhReading != null
+                                    ? row.livePhReading!.toStringAsFixed(1)
+                                    : '--'),
                                 flex: 2,
                                 isLive: isCurrent && !isCaptured,
                               ),
-                              _tableCell(bufferNames5Point[index], flex: 2, small: true),
-                              _tableCell(row.capturedVoltage?.toStringAsFixed(1) ?? '--', flex: 2),
-                              _tableCell(row.dateTime?.substring(11, 16) ?? '--', flex: 2, small: true),
-                              _tableAction(isCaptured, isCurrent, canStart, index, flex: 2),
+                              _tableCell(bufferNames5Point[index],
+                                  flex: 2, small: true),
+                              _tableCell(
+                                  row.capturedVoltage?.toStringAsFixed(1) ?? '--',
+                                  flex: 2),
+                              _tableCell(
+                                  row.dateTime?.substring(11, 16) ?? '--',
+                                  flex: 2,
+                                  small: true),
+                              _tableAction(
+                                  isCaptured, isCurrent, canStart, index,
+                                  flex: 2),
                             ],
                           ),
                         );
@@ -803,9 +1335,13 @@ class _CalibrateTabState extends State<CalibrateTab> {
               mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: TextStyle(fontSize: 10, color: DS.cMutedText)),
+                Text(label,
+                    style: TextStyle(fontSize: 10, color: DS.cMutedText)),
                 const SizedBox(height: 2),
-                Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800), overflow: TextOverflow.ellipsis),
+                Text(value,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w800),
+                    overflow: TextOverflow.ellipsis),
               ],
             ),
           ),
@@ -819,17 +1355,24 @@ class _CalibrateTabState extends State<CalibrateTab> {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
         color: active ? Colors.blue.shade50 : Colors.white,
-        border: Border.all(color: active ? Colors.blue.shade200 : DS.cBorder),
+        border: Border.all(
+            color: active ? Colors.blue.shade200 : DS.cBorder),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         children: [
-          Icon(active ? Icons.info_outline : Icons.check_circle_outline, size: 16, color: active ? Colors.blue : DS.cMutedText),
+          Icon(
+              active ? Icons.info_outline : Icons.check_circle_outline,
+              size: 16,
+              color: active ? Colors.blue : DS.cMutedText),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               msg,
-              style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: active ? Colors.blue.shade900 : DS.cTitle),
+              style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: active ? Colors.blue.shade900 : DS.cTitle),
             ),
           ),
         ],
@@ -862,7 +1405,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
     );
   }
 
-  Widget _chip({required Color color, required String title, required String subtitle}) {
+  Widget _chip(
+      {required Color color, required String title, required String subtitle}) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -874,9 +1418,12 @@ class _CalibrateTabState extends State<CalibrateTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: color)),
+          Text(title,
+              style: TextStyle(
+                  fontSize: 11.5, fontWeight: FontWeight.w800, color: color)),
           const SizedBox(height: 2),
-          Text(subtitle, style: TextStyle(fontSize: 11, color: color.withOpacity(0.9))),
+          Text(subtitle,
+              style: TextStyle(fontSize: 11, color: color.withOpacity(0.9))),
         ],
       ),
     );
@@ -896,10 +1443,15 @@ class _CalibrateTabState extends State<CalibrateTab> {
           const SizedBox(width: 8),
           Text(
             '$seconds s',
-            style: TextStyle(color: Colors.orange.shade800, fontSize: 18, fontWeight: FontWeight.w800),
+            style: TextStyle(
+                color: Colors.orange.shade800,
+                fontSize: 18,
+                fontWeight: FontWeight.w800),
           ),
           const Spacer(),
-          Text('Auto-capture', style: TextStyle(color: Colors.orange.shade800, fontWeight: FontWeight.w700)),
+          Text('Auto-capture',
+              style: TextStyle(
+                  color: Colors.orange.shade800, fontWeight: FontWeight.w700)),
         ],
       ),
     );
@@ -914,7 +1466,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
             height: 6,
             margin: const EdgeInsets.symmetric(horizontal: 2),
             decoration: BoxDecoration(
-              color: rows[i].isCaptured ? DS.good : (i == current && timerRunning ? DS.warn : DS.cBorder),
+              color: rows[i].isCaptured
+                  ? DS.good
+                  : (i == current && timerRunning ? DS.warn : DS.cBorder),
               borderRadius: BorderRadius.circular(3),
             ),
           ),
@@ -952,13 +1506,17 @@ class _CalibrateTabState extends State<CalibrateTab> {
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Align(
           alignment: Alignment.centerLeft,
-          child: Text(text, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11), overflow: TextOverflow.ellipsis),
+          child: Text(text,
+              style:
+              const TextStyle(fontWeight: FontWeight.w800, fontSize: 11),
+              overflow: TextOverflow.ellipsis),
         ),
       ),
     );
   }
 
-  Widget _tableCell(String text, {int flex = 1, bool isLive = false, bool small = false}) {
+  Widget _tableCell(String text,
+      {int flex = 1, bool isLive = false, bool small = false}) {
     return Expanded(
       flex: flex,
       child: Row(
@@ -968,7 +1526,8 @@ class _CalibrateTabState extends State<CalibrateTab> {
               width: 6,
               height: 6,
               margin: const EdgeInsets.only(right: 6),
-              decoration: const BoxDecoration(color: Colors.orange, shape: BoxShape.circle),
+              decoration:
+              const BoxDecoration(color: Colors.orange, shape: BoxShape.circle),
             ),
           Expanded(
             child: Text(
@@ -986,7 +1545,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
     );
   }
 
-  Widget _tableAction(bool isCaptured, bool isCurrentStep, bool canStart, int stepIndex, {int flex = 1}) {
+  Widget _tableAction(bool isCaptured, bool isCurrentStep, bool canStart,
+      int stepIndex,
+      {int flex = 1}) {
     Widget pill(String label, Color color) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
@@ -994,7 +1555,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color),
       ),
-      child: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 11)),
+      child: Text(label,
+          style: TextStyle(
+              color: color, fontWeight: FontWeight.w700, fontSize: 11)),
     );
 
     return Expanded(
@@ -1013,10 +1576,12 @@ class _CalibrateTabState extends State<CalibrateTab> {
             style: ElevatedButton.styleFrom(
               backgroundColor: DS.brand,
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 12, vertical: 6),
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
-            child: Text('Start ${stepIndex + 1}', style: const TextStyle(fontSize: 11.5)),
+            child: Text('Start ${stepIndex + 1}',
+                style: const TextStyle(fontSize: 11.5)),
           ),
         )
             : pill('--', Colors.grey),
@@ -1028,7 +1593,9 @@ class _CalibrateTabState extends State<CalibrateTab> {
     padding: const EdgeInsets.only(bottom: 2),
     child: Row(
       children: [
-        SizedBox(width: 90, child: Text('$k:', style: const TextStyle(fontSize: 14))),
+        SizedBox(
+            width: 90,
+            child: Text('$k:', style: const TextStyle(fontSize: 14))),
         Expanded(child: Text(v, style: const TextStyle(fontSize: 14))),
       ],
     ),
@@ -1043,13 +1610,18 @@ class ProCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: dense ? const EdgeInsets.all(10) : const EdgeInsets.all(DS.pad),
+      padding: dense
+          ? const EdgeInsets.all(10)
+          : const EdgeInsets.all(DS.pad),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(DS.radius),
         border: Border.all(color: DS.cBorder),
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 3)),
+          BoxShadow(
+              color: Colors.black.withOpacity(0.03),
+              blurRadius: 10,
+              offset: const Offset(0, 3)),
         ],
       ),
       child: child,
@@ -1068,7 +1640,9 @@ class SectionHeader extends StatelessWidget {
       children: [
         Icon(icon, size: 16, color: DS.cTitle),
         const SizedBox(width: 6),
-        Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: .2)),
+        Text(title,
+            style: const TextStyle(
+                fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: .2)),
         const Expanded(child: Divider(height: 1, indent: 8)),
       ],
     );
@@ -1101,7 +1675,8 @@ class _PhTileCard extends StatelessWidget {
 class PhTile extends StatelessWidget {
   const PhTile({super.key});
 
-  Color _statusColor(bool connected) => connected ? Colors.green : Colors.grey;
+  Color _statusColor(bool connected) =>
+      connected ? Colors.green : Colors.grey;
 
   @override
   Widget build(BuildContext context) {
@@ -1144,11 +1719,13 @@ class PhTile extends StatelessWidget {
                     builder: (_, deviceData, __) {
                       final isLive = deviceData.isConnected == true;
                       return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                        padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
                           color: Colors.black.withOpacity(0.35),
                           borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: Colors.white.withOpacity(0.18)),
+                          border: Border.all(
+                              color: Colors.white.withOpacity(0.18)),
                         ),
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1159,13 +1736,25 @@ class PhTile extends StatelessWidget {
                               decoration: BoxDecoration(
                                 color: _statusColor(isLive),
                                 shape: BoxShape.circle,
-                                boxShadow: isLive ? [BoxShadow(color: Colors.green.withOpacity(0.6), blurRadius: 6, spreadRadius: 0.5)] : null,
+                                boxShadow: isLive
+                                    ? [
+                                  BoxShadow(
+                                      color: Colors.green
+                                          .withOpacity(0.6),
+                                      blurRadius: 6,
+                                      spreadRadius: 0.5)
+                                ]
+                                    : null,
                               ),
                             ),
                             const SizedBox(width: 5),
                             Text(
                               isLive ? 'LIVE' : 'OFF',
-                              style: TextStyle(fontSize: 9.5, letterSpacing: 0.6, fontWeight: FontWeight.w700, color: Colors.white.withOpacity(0.95)),
+                              style: TextStyle(
+                                  fontSize: 9.5,
+                                  letterSpacing: 0.6,
+                                  fontWeight: FontWeight.w700,
+                                  color: Colors.white.withOpacity(0.95)),
                             ),
                           ],
                         ),
@@ -1175,7 +1764,8 @@ class PhTile extends StatelessWidget {
                 ),
                 Center(
                   child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 96, maxHeight: 78),
+                    constraints:
+                    const BoxConstraints(maxWidth: 96, maxHeight: 78),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.center,
@@ -1188,9 +1778,15 @@ class PhTile extends StatelessWidget {
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: const [
-                                  Icon(Icons.science, color: Colors.white, size: 14),
+                                  Icon(Icons.science,
+                                      color: Colors.white, size: 14),
                                   SizedBox(width: 6),
-                                  Text('pH', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, letterSpacing: 0.3, fontSize: 11.5)),
+                                  Text('pH',
+                                      style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w700,
+                                          letterSpacing: 0.3,
+                                          fontSize: 11.5)),
                                 ],
                               ),
                               const SizedBox(height: 4),
@@ -1199,14 +1795,21 @@ class PhTile extends StatelessWidget {
                                 maxLines: 1,
                                 softWrap: false,
                                 overflow: TextOverflow.fade,
-                                style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800, height: 1.0),
+                                style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 30,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.0),
                               ),
                               const SizedBox(height: 4),
                               Text(
                                 '${deviceData.temperature.toStringAsFixed(1)}°C',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: Colors.white.withOpacity(0.92), fontSize: 11, fontWeight: FontWeight.w600),
+                                style: TextStyle(
+                                    color: Colors.white.withOpacity(0.92),
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600),
                               ),
                             ],
                           );

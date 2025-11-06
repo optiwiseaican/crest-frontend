@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/cupertino.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../config/constants.dart';
@@ -10,6 +11,36 @@ class ApiService {
   // Keys for SharedPreferences
   static const String _tokenKey = 'auth_token';
   static const String _userKey = 'user_data';
+
+
+  static Future<Map<String, dynamic>?> getLogsByDateRange(
+      String startDate,
+      String endDate,
+      ) async {
+    try {
+      final uri = Uri.parse('$baseUrl/api/logs/date-range')
+          .replace(queryParameters: {
+        'start_date': startDate,
+        'end_date': endDate,
+        'limit': '10000',
+      });
+
+      final response = await http.get(
+        uri,
+        headers: await _getHeaders(),
+      );
+
+      if (response.statusCode == 200) {
+        return json.decode(response.body);
+      } else {
+        debugPrint('Failed to get logs by date range: ${response.statusCode}');
+        return null;
+      }
+    } catch (e) {
+      debugPrint('Error getting logs by date range: $e');
+      return null;
+    }
+  }
 
   /// Get detailed calibration information
   static Future<Map<String, dynamic>> getCalibrationInfo() async {
