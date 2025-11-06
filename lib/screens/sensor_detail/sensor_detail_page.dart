@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:crest_ui/config/constants.dart';
 import 'package:crest_ui/screens/sensor_detail/tabs/calibrate_tab.dart';
+import 'package:crest_ui/screens/sensor_detail/tabs/graph_tab.dart';
 import 'package:crest_ui/screens/sensor_detail/tabs/log_tab.dart';
 import 'package:crest_ui/screens/sensor_detail/tabs/ph_tab.dart';
 import 'package:flutter/material.dart';
@@ -78,7 +79,9 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
     if (value == null) return null;
     if (value is num) return value.toDouble();
     if (value is String) {
-      if (value == 'CAL' || value == '---' || value.toLowerCase() == 'calibrating') {
+      if (value == 'CAL' ||
+          value == '---' ||
+          value.toLowerCase() == 'calibrating') {
         return null;
       }
       return double.tryParse(value);
@@ -125,9 +128,16 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6.0),
                   child: IconButton(
-                    icon: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
+                    icon: const Icon(
+                      Icons.arrow_back,
+                      color: Colors.white,
+                      size: 20,
+                    ),
                     padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(width: 36, height: 36),
+                    constraints: const BoxConstraints.tightFor(
+                      width: 36,
+                      height: 36,
+                    ),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ),
@@ -150,7 +160,10 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
                     onPressed: () => _ws.connect(),
                     style: TextButton.styleFrom(
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
                       minimumSize: Size.zero,
                       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       shape: RoundedRectangleBorder(
@@ -174,11 +187,13 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
                   ),
                 ),
 
-
                 // Calibrating pill (compact)
                 if (deviceData.calibrationActive)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
                     decoration: BoxDecoration(
                       color: Colors.orange,
                       borderRadius: BorderRadius.circular(10),
@@ -230,7 +245,7 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
                 PhTab(data: deviceData),
                 CalibrateTab(data: deviceData),
                 LogTab(),
-                const Center(child: Text('Graph Tab - Coming Soon')),
+                GraphTab(data: deviceData),
               ],
             ),
           ),
