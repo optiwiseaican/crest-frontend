@@ -135,7 +135,7 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
                 // Socket status
                 const SizedBox(width: 2),
                 Text(
-                  'Socket ${deviceData.isConnected ? "Connected" : "Disconnected"}',
+                  deviceData.isConnected ? "Connected" : "Disconnected",
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w600,
@@ -145,23 +145,26 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
 
                 // Compact Connect button
                 const SizedBox(width: 8),
-                TextButton(
-                  onPressed: () => _ws.connect(),
-                  style: TextButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(6),
-                      side: BorderSide(color: Colors.white.withOpacity(0.6)),
+                if (!deviceData.isConnected)
+                  TextButton(
+                    onPressed: () => _ws.connect(),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6),
+                        side: BorderSide(color: Colors.white.withOpacity(0.6)),
+                      ),
+                    ),
+                    child: const Text(
+                      'Connect',
+                      style: TextStyle(fontSize: 12),
                     ),
                   ),
-                  child: const Text('Connect', style: TextStyle(fontSize: 12)),
-                ),
-
-                // Device ID
                 const SizedBox(width: 10),
+
                 Flexible(
                   child: Text(
                     'Device ID: ${deviceData.deviceId}',
@@ -171,7 +174,6 @@ class _SensorDetailPageState extends State<SensorDetailPage> {
                   ),
                 ),
 
-                const Spacer(),
 
                 // Calibrating pill (compact)
                 if (deviceData.calibrationActive)

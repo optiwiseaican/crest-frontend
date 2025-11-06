@@ -280,7 +280,7 @@ class PhTab extends StatelessWidget {
                         ),
                         const Spacer(),
                         // Legend footer
-                        LegendBar(),
+                        // LegendBar(),
                       ],
                     ),
                   ),
