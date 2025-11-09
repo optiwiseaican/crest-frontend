@@ -129,11 +129,7 @@ class _SettingsPageState extends State<SettingsPage> {
         }
 
         return Scaffold(
-          appBar: AppBar(
-            title: const Text('Settings'),
-            backgroundColor: Colors.purple.shade700,
-            foregroundColor: Colors.white,
-          ),
+
           body: Container(
             color: Colors.grey.shade50,
             child: ListView(

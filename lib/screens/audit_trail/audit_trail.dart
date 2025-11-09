@@ -1,17 +1,297 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
-import '../services/auth_service.dart';
-import '../widgets/activity_card.dart';
 
-class AdminActivityScreen extends StatefulWidget {
-  const AdminActivityScreen({super.key});
+import '../../services/api_service.dart';
+import '../../services/auth_service.dart';
+import '../../widgets/activity_card.dart';
+
+// -------------------------------------------------------------------
+// MAIN AUDIT TRAIL PAGE (Tab Controller)
+// -------------------------------------------------------------------
+
+class AuditTrailPage extends StatefulWidget {
+  const AuditTrailPage({super.key});
 
   @override
-  State<AdminActivityScreen> createState() => _AdminActivityScreenState();
+  State<AuditTrailPage> createState() => _AuditTrailPageState();
 }
 
-class _AdminActivityScreenState extends State<AdminActivityScreen> {
+class _AuditTrailPageState extends State<AuditTrailPage> {
+  Map<String, dynamic>? _user;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUser();
+  }
+
+  Future<void> _loadUser() async {
+    final user = await AuthService.getUser();
+    if (mounted) {
+      setState(() {
+        _user = user;
+        _isLoading = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_user == null) {
+      return const Center(child: Text('Error loading user data.'));
+    }
+
+    final bool isAdmin = AuthService.hasPermission(_user!['role'], 'admin');
+
+    // If user is Admin, show the custom tabbed view without an AppBar
+    if (isAdmin) {
+      return DefaultTabController(
+        length: 2,
+        child: Column(
+          children: [
+            // Custom TabBar container matching your app's style
+            Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border(
+                  bottom: BorderSide(color: Colors.grey.shade200, width: 1.5),
+                ),
+              ),
+              child: TabBar(
+                // Use colors that fit a white background
+                labelColor: Theme.of(context).primaryColor,
+                unselectedLabelColor: Colors.grey.shade600,
+                indicatorColor: Theme.of(context).primaryColor,
+                indicatorWeight: 3,
+                tabs: const [
+                  Tab(
+                    icon: Icon(Icons.person_outline),
+                    text: 'My Activity',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.admin_panel_settings_outlined),
+                    text: 'All Users Activity',
+                  ),
+                ],
+              ),
+            ),
+            // The tab content fills the rest of the space
+            const Expanded(
+              child: TabBarView(
+                children: [
+                  MyActivityTabBody(),
+                  AdminActivityTabBody(),
+                ],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    // If not Admin, just show the body content directly
+    else {
+      return const MyActivityTabBody();
+    }
+  }
+}
+
+// -------------------------------------------------------------------
+// TAB 1: MY ACTIVITY
+// (Logic from your MyActivityScreen)
+// -------------------------------------------------------------------
+
+class MyActivityTabBody extends StatefulWidget {
+  const MyActivityTabBody({super.key});
+
+  @override
+  State<MyActivityTabBody> createState() => _MyActivityTabBodyState();
+}
+
+class _MyActivityTabBodyState extends State<MyActivityTabBody> {
+  List<dynamic> _activities = [];
+  bool _isLoading = true;
+  String? _error;
+  int _days = 7;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadActivities();
+  }
+
+  Future<void> _loadActivities() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final data = await ApiService.getMyActivity(days: _days);
+      print('📥 Activity data received: $data');
+
+      if (data == null) {
+        setState(() {
+          _error = 'No data received from server';
+          _isLoading = false;
+        });
+        return;
+      }
+
+      if (data is Map && data.containsKey('logs')) {
+        setState(() {
+          _activities = data['logs'] ?? [];
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _error = 'Invalid response format';
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      print('❌ Error loading activities: $e');
+
+      if (e.toString().contains('Session expired') ||
+          e.toString().contains('Not authenticated')) {
+        setState(() {
+          _error = 'Session expired. Please login again.';
+          _isLoading = false;
+        });
+
+        Future.delayed(const Duration(seconds: 2), () {
+          if (mounted) {
+            Navigator.of(context).pushReplacementNamed('/login');
+          }
+        });
+      } else {
+        setState(() {
+          _error = 'Error: $e';
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Widget _buildActivityList() {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(),
+      );
+    }
+
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.error_outline,
+                size: 64,
+                color: Colors.red.shade300,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                _error!,
+                style: const TextStyle(
+                  fontSize: 16,
+                  color: Colors.red,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                onPressed: _loadActivities,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.blue,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 32,
+                    vertical: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_activities.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              Icons.inbox_outlined,
+              size: 80,
+              color: Colors.grey.shade400,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'No activity data',
+              style: TextStyle(
+                fontSize: 18,
+                color: Colors.grey.shade600,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Your activities will appear here',
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey.shade500,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadActivities,
+      child: ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: _activities.length,
+        itemBuilder: (context, index) {
+          final activity = _activities[index];
+          return ActivityCard(activity: activity);
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Return just the body content, no Scaffold or AppBar
+    return _buildActivityList();
+  }
+}
+
+// -------------------------------------------------------------------
+// TAB 2: ADMIN ACTIVITY
+// (Logic from your AdminActivityScreen)
+// -------------------------------------------------------------------
+
+class AdminActivityTabBody extends StatefulWidget {
+  const AdminActivityTabBody({super.key});
+
+  @override
+  State<AdminActivityTabBody> createState() => _AdminActivityTabBodyState();
+}
+
+class _AdminActivityTabBodyState extends State<AdminActivityTabBody> {
   List<dynamic> _activities = [];
   bool _isLoading = true;
   String? _error;
@@ -58,8 +338,8 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
         return;
       }
 
-      // Build URL with filters - FIXED: Use /api/audit/all instead of /api/auth/audit/all
-      var url = 'http://localhost:8000/api/audit/all?limit=$_limit&offset=$_offset';
+      var url =
+          'http://localhost:8000/api/audit/all?limit=$_limit&offset=$_offset';
       if (_selectedAction != null && _selectedAction!.isNotEmpty) {
         url += '&action=$_selectedAction';
       }
@@ -287,8 +567,12 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
                   DropdownMenuItem(value: 'login', child: Text('Login')),
                   DropdownMenuItem(value: 'logout', child: Text('Logout')),
                   DropdownMenuItem(value: 'log_create', child: Text('Log Create')),
-                  DropdownMenuItem(value: 'calibration_start', child: Text('Calibration Start')),
-                  DropdownMenuItem(value: 'calibration_complete', child: Text('Calibration Complete')),
+                  DropdownMenuItem(
+                      value: 'calibration_start',
+                      child: Text('Calibration Start')),
+                  DropdownMenuItem(
+                      value: 'calibration_complete',
+                      child: Text('Calibration Complete')),
                   DropdownMenuItem(value: 'user_create', child: Text('User Create')),
                   DropdownMenuItem(value: 'user_update', child: Text('User Update')),
                 ],
@@ -415,33 +699,21 @@ class _AdminActivityScreenState extends State<AdminActivityScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('All Users Activity'),
-        backgroundColor: Colors.purple,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: _loadActivities,
+    // Return just the body content, no Scaffold or AppBar
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              _buildStatsCards(),
+              const SizedBox(height: 16),
+              _buildFilters(),
+            ],
           ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              children: [
-                _buildStatsCards(),
-                const SizedBox(height: 16),
-                _buildFilters(),
-              ],
-            ),
-          ),
-          Expanded(child: _buildActivityList()),
-        ],
-      ),
+        ),
+        Expanded(child: _buildActivityList()),
+      ],
     );
   }
 }

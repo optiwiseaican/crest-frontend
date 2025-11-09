@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import '../services/api_service.dart';
-import '../widgets/activity_card.dart';
+import '../../services/api_service.dart';
+import '../../widgets/activity_card.dart';
 
 class MyActivityScreen extends StatefulWidget {
   const MyActivityScreen({super.key});
