@@ -6,16 +6,15 @@ class AuthService {
   static const String baseUrl = 'http://localhost:8000';
   static const _storage = FlutterSecureStorage();
 
-  // Keys for secure storage
   static const String _tokenKey = 'auth_token';
   static const String _userKey = 'user_data';
+  static const String _sessionTimeoutKey = 'session_timeout';
+  static const String _expiresAtKey = 'expires_at';
 
-  /// Helper method to handle error responses
   static String _parseError(dynamic errorBody, int statusCode) {
     try {
       final error = jsonDecode(errorBody);
 
-      // FastAPI validation errors (422) return an array
       if (error is List) {
         final errorMessages = (error as List)
             .map((e) {
@@ -28,7 +27,6 @@ class AuthService {
         return errorMessages;
       }
 
-      // Standard error format
       if (error is Map && error.containsKey('detail')) {
         return error['detail'].toString();
       }
@@ -39,7 +37,6 @@ class AuthService {
     }
   }
 
-  /// Login user and store token
   static Future<Map<String, dynamic>> login(String username, String password) async {
     try {
       final response = await http.post(
@@ -54,16 +51,18 @@ class AuthService {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
 
-        // Store token securely
+        // Store authentication data
         await _storage.write(key: _tokenKey, value: data['access_token']);
-
-        // Store user data
         await _storage.write(key: _userKey, value: jsonEncode(data['user']));
+        await _storage.write(key: _sessionTimeoutKey, value: data['session_timeout'].toString());
+        await _storage.write(key: _expiresAtKey, value: data['expires_at']);
 
         return {
           'success': true,
           'user': data['user'],
           'token': data['access_token'],
+          'session_timeout': data['session_timeout'],
+          'expires_at': data['expires_at'],
         };
       } else {
         return {
@@ -79,7 +78,6 @@ class AuthService {
     }
   }
 
-  /// Logout user
   static Future<void> logout() async {
     try {
       final token = await getToken();
@@ -94,24 +92,32 @@ class AuthService {
     } catch (e) {
       print('Logout error: $e');
     } finally {
-      // Clear stored data regardless of API call success
+      // Clear all stored data
       await _storage.delete(key: _tokenKey);
       await _storage.delete(key: _userKey);
+      await _storage.delete(key: _sessionTimeoutKey);
+      await _storage.delete(key: _expiresAtKey);
     }
   }
 
-  /// Get stored token
   static Future<String?> getToken() async {
     return await _storage.read(key: _tokenKey);
   }
 
-  /// Check if user is logged in
+  static Future<int?> getSessionTimeout() async {
+    final timeout = await _storage.read(key: _sessionTimeoutKey);
+    return timeout != null ? int.tryParse(timeout) : null;
+  }
+
+  static Future<String?> getExpiresAt() async {
+    return await _storage.read(key: _expiresAtKey);
+  }
+
   static Future<bool> isLoggedIn() async {
     final token = await getToken();
     return token != null && token.isNotEmpty;
   }
 
-  /// Get current user data from storage
   static Future<Map<String, dynamic>?> getCurrentUser() async {
     try {
       final userJson = await _storage.read(key: _userKey);
@@ -124,7 +130,34 @@ class AuthService {
     return null;
   }
 
-  /// Get current user from API
+  static Future<Map<String, dynamic>?> getSessionStatus() async {
+    try {
+      final token = await getToken();
+      if (token == null) return null;
+
+      final response = await http.get(
+        Uri.parse('$baseUrl/api/auth/session/status'),
+        headers: {
+          'Authorization': 'Bearer $token',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        return jsonDecode(response.body);
+      } else if (response.statusCode == 401) {
+        // Session expired
+        return {
+          'valid': false,
+          'expired': true,
+          'remaining_seconds': 0,
+        };
+      }
+    } catch (e) {
+      print('Get session status error: $e');
+    }
+    return null;
+  }
+
   static Future<Map<String, dynamic>?> getUser() async {
     try {
       final token = await getToken();
@@ -139,9 +172,12 @@ class AuthService {
 
       if (response.statusCode == 200) {
         final user = jsonDecode(response.body);
-        // Update stored user data
         await _storage.write(key: _userKey, value: jsonEncode(user));
         return user;
+      } else if (response.statusCode == 401) {
+        // Session expired, clear storage
+        await logout();
+        return null;
       }
     } catch (e) {
       print('Get user error: $e');
@@ -149,7 +185,6 @@ class AuthService {
     return null;
   }
 
-  /// Get all users (Admin only)
   static Future<List<Map<String, dynamic>>> getAllUsers() async {
     try {
       final token = await getToken();
@@ -175,13 +210,41 @@ class AuthService {
     return [];
   }
 
-  /// Create new user (Admin only)
+  static Future<Map<String, int>> getUserStats() async {
+    try {
+      final token = await getToken();
+      if (token == null) return {};
+
+      final response = await http.get(
+        Uri.parse('$baseUrl/api/auth/users/stats'),
+        headers: {
+          'Authorization': 'Bearer $token',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return {
+          'total_users': data['total_users'] ?? 0,
+          'active_users': data['active_users'] ?? 0,
+          'biometric_enrolled': data['biometric_enrolled'] ?? 0,
+          'admins': data['admins'] ?? 0,
+        };
+      }
+    } catch (e) {
+      print('Get user stats error: $e');
+    }
+    return {};
+  }
+
   static Future<Map<String, dynamic>> createUser({
     required String username,
     required String email,
     required String password,
     required String role,
     String? fullName,
+    int? sessionTimeout,
+    bool? enableBiometric,
   }) async {
     try {
       final token = await getToken();
@@ -201,6 +264,8 @@ class AuthService {
           'password': password,
           'role': role,
           if (fullName != null) 'full_name': fullName,
+          if (sessionTimeout != null) 'session_timeout': sessionTimeout,
+          if (enableBiometric != null) 'enable_biometric': enableBiometric,
         }),
       );
 
@@ -224,7 +289,52 @@ class AuthService {
     }
   }
 
-  /// Update user status (Admin only)
+  static Future<Map<String, dynamic>> updateUser({
+    required int userId,
+    String? fullName,
+    String? email,
+    String? role,
+    int? sessionTimeout,
+    bool? biometricEnrolled,
+  }) async {
+    try {
+      final token = await getToken();
+      if (token == null) {
+        return {'success': false, 'error': 'Not authenticated'};
+      }
+
+      final body = <String, dynamic>{};
+      if (fullName != null) body['full_name'] = fullName;
+      if (email != null) body['email'] = email;
+      if (role != null) body['role'] = role;
+      if (sessionTimeout != null) body['session_timeout'] = sessionTimeout;
+      if (biometricEnrolled != null) body['biometric_enrolled'] = biometricEnrolled;
+
+      final response = await http.put(
+        Uri.parse('$baseUrl/api/auth/users/$userId'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode(body),
+      );
+
+      if (response.statusCode == 200) {
+        return {'success': true};
+      } else {
+        return {
+          'success': false,
+          'error': _parseError(response.body, response.statusCode),
+        };
+      }
+    } catch (e) {
+      return {
+        'success': false,
+        'error': 'Connection error: $e',
+      };
+    }
+  }
+
   static Future<Map<String, dynamic>> updateUserStatus(int userId, bool isActive) async {
     try {
       final token = await getToken();
@@ -255,12 +365,41 @@ class AuthService {
     }
   }
 
-  /// Check if user has permission based on role
+  static Future<Map<String, dynamic>> deleteUser(int userId) async {
+    try {
+      final token = await getToken();
+      if (token == null) {
+        return {'success': false, 'error': 'Not authenticated'};
+      }
+
+      final response = await http.delete(
+        Uri.parse('$baseUrl/api/auth/users/$userId'),
+        headers: {
+          'Authorization': 'Bearer $token',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        return {'success': true};
+      } else {
+        return {
+          'success': false,
+          'error': _parseError(response.body, response.statusCode),
+        };
+      }
+    } catch (e) {
+      return {
+        'success': false,
+        'error': 'Connection error: $e',
+      };
+    }
+  }
+
   static bool hasPermission(String userRole, String requiredRole) {
     const roleHierarchy = {
-      'super_admin': 3,
-      'admin': 2,
-      'operator': 1,
+      'admin': 3,
+      'lab_tech': 2,
+      'viewer': 1,
     };
 
     final userLevel = roleHierarchy[userRole] ?? 0;
@@ -269,97 +408,29 @@ class AuthService {
     return userLevel >= requiredLevel;
   }
 
-  /// Get role display name
   static String getRoleDisplayName(String role) {
     switch (role) {
-      case 'super_admin':
-        return 'Super Admin';
       case 'admin':
         return 'Admin';
-      case 'operator':
-        return 'Operator';
+      case 'lab_tech':
+        return 'Lab Tech';
+      case 'viewer':
+        return 'Viewer';
       default:
         return role;
     }
   }
 
-  /// Get role color
   static String getRoleColor(String role) {
     switch (role) {
-      case 'super_admin':
-        return '#9C27B0'; // Purple
       case 'admin':
-        return '#2196F3'; // Blue
-      case 'operator':
-        return '#4CAF50'; // Green
+        return '#EF4444'; // Red
+      case 'lab_tech':
+        return '#3B82F6'; // Blue
+      case 'viewer':
+        return '#F59E0B'; // Amber
       default:
-        return '#757575'; // Grey
+        return '#6B7280'; // Grey
     }
-  }
-
-  /// Get user's activity log
-  static Future<List<Map<String, dynamic>>> getUserActivity({
-    int limit = 50,
-    int offset = 0,
-  }) async {
-    try {
-      final token = await getToken();
-      if (token == null) return [];
-
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/auth/audit/me?limit=$limit&offset=$offset'),
-        headers: {
-          'Authorization': 'Bearer $token',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data is Map && data.containsKey('logs')) {
-          return List<Map<String, dynamic>>.from(data['logs']);
-        }
-        return [];
-      }
-    } catch (e) {
-      print('Get activity error: $e');
-    }
-    return [];
-  }
-
-  /// Get all audit logs (Admin only)
-  static Future<Map<String, dynamic>> getAllAuditLogs({
-    int limit = 50,
-    int offset = 0,
-    String? action,
-    int? userId,
-  }) async {
-    try {
-      final token = await getToken();
-      if (token == null) {
-        return {'logs': [], 'total': 0};
-      }
-
-      var url = '$baseUrl/api/auth/audit/all?limit=$limit&offset=$offset';
-      if (action != null) url += '&action=$action';
-      if (userId != null) url += '&user_id=$userId';
-
-      final response = await http.get(
-        Uri.parse(url),
-        headers: {
-          'Authorization': 'Bearer $token',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return {
-          'logs': List<Map<String, dynamic>>.from(data['logs'] ?? []),
-          'total': data['total'] ?? 0,
-        };
-      }
-    } catch (e) {
-      print('Get audit logs error: $e');
-    }
-    return {'logs': [], 'total': 0};
   }
 }

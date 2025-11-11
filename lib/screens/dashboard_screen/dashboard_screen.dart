@@ -16,15 +16,16 @@ import '../../services/websocket_service.dart';
 import '../../state/device_store.dart';
 import '../../utils/sensor_type.dart';
 // import '../../widgets/common/device_bar.dart'; // Unused
+import '../../utils/session_manager.dart';
 import '../../widgets/common/status_pill.dart';
-import '../../widgets/user_profile_widget.dart'; // <-- ADDED IMPORT
+import '../../widgets/user_profile_widget.dart';
 import '../home/widgets/sensor_card.dart';
 import '../sensor_detail/sensor_detail_page.dart';
-import '../settings/settings_page.dart'; // <-- ADDED IMPORT
+import '../settings/settings_page.dart';
 import '../user_management/users_management_screen.dart';
 
 // -------------------------------------------------------------------
-// UPDATED CUSTOM APP BAR WIDGET
+// CUSTOM APP BAR WIDGET
 // -------------------------------------------------------------------
 
 /// Helper class for navigation item data
@@ -50,7 +51,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     this.user,
   });
 
-  // *** CHANGE: This is now a getter to build the list dynamically ***
   List<_NavItem> get _navItems {
     final List<_NavItem> items = [
       _NavItem(Icons.home, 'Home', '/home'),
@@ -86,12 +86,11 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
           children: [
             _buildLogoSection(),
             _buildVerticalDivider(),
-            _buildSessionSection(),
+            _buildSessionSection(), // <-- THIS SECTION IS NOW LIVE
             _buildVerticalDivider(),
             const Spacer(),
             _buildNavigationSection(context),
             const SizedBox(width: 16),
-            // _buildShareButton(), // This was commented out in your code
             const UserProfileWidget(),
           ],
         ),
@@ -153,14 +152,8 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
               color: Color(0xFF1F2937),
             ),
           ),
-          Text(
-            '04:59 remaining',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-          ),
-          Text(
-            'Logged in: 00:31',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-          ),
+          const _SessionTimerText(),
+          const _LoggedInTimerText(),
         ],
       ),
     );
@@ -169,7 +162,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// App Bar: Main Navigation Items
   Widget _buildNavigationSection(BuildContext context) {
     return Row(
-      // *** CHANGE: Uses the dynamic _navItems getter ***
       children: _navItems.map((item) {
         return _buildNavItem(
           context,
@@ -195,12 +187,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
 
     return InkWell(
       onTap: () {
-        // Don't do anything if we're already on this tab
         if (isActive) return;
-        //
-        // *** THIS IS THE CHANGE ***
-        // Call the callback instead of using Navigator
-        //
         onNavigate(route);
       },
       borderRadius: BorderRadius.circular(8),
@@ -229,10 +216,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  // This function was commented out in your code
-  // /// App Bar: Share Button
-  // Widget _buildShareButton() { ... }
-
   /// App Bar: Vertical Divider
   Widget _buildVerticalDivider() {
     return Container(
@@ -248,7 +231,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
 }
 
 // -------------------------------------------------------------------
-// YOUR UPDATED FOCUS STACK HOME SCREEN
+// FOCUS STACK HOME SCREEN
 // -------------------------------------------------------------------
 
 class FocusStackHome extends StatefulWidget {
@@ -259,7 +242,6 @@ class FocusStackHome extends StatefulWidget {
 }
 
 class _FocusStackHomeState extends State<FocusStackHome> {
-  // All your existing logic remains unchanged...
   final items = [SensorType.ec, SensorType.ph];
   int focused = 1;
 
@@ -267,7 +249,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   StreamSubscription<Map<String, dynamic>>? _sub;
   bool _isInitialized = false;
 
-  // *** CHANGE: Added state for user ***
   Map<String, dynamic>? _user;
 
   String _currentPage = '/home';
@@ -285,7 +266,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       return;
     }
 
-    // *** CHANGE: Load user data first ***
     final user = await AuthService.getUser();
     if (!mounted) return;
 
@@ -308,8 +288,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     _ws?.dispose();
     super.dispose();
   }
-
-  // ... (All your existing methods like _seedFromStatus, _attachToWebSocket, etc. remain unchanged) ...
 
   Future<void> _seedFromStatus() async {
     try {
@@ -431,21 +409,14 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     setState(() => focused = idx);
   }
 
-  // This method was removed in your provided code
-  // List<ConnectedDevice> _connectedDevices(DeviceData deviceData) { ... }
-
-
   @override
   Widget build(BuildContext context) {
-    // *** CHANGE: Now checks for _user != null as well ***
     if (!_isInitialized || _ws == null || _user == null) {
       return Scaffold(
         appBar: CustomAppBar(
           currentPage: _currentPage,
-          onNavigate: (route) {
-            // No need to navigate on a loading screen, but good to have
-          },
-          user: _user, // Pass the user, even if null
+          onNavigate: (route) {},
+          user: _user,
         ),
         body: const Center(child: CircularProgressIndicator()),
       );
@@ -458,13 +429,11 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           appBar: CustomAppBar(
             currentPage: _currentPage,
             onNavigate: (route) {
-              // If the tab is clicked, update the state
               if (route == _currentPage) return;
               setState(() {
                 _currentPage = route;
               });
             },
-            // *** CHANGE: Pass the loaded user to the app bar ***
             user: _user,
           ),
           body: Container(
@@ -481,7 +450,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             child: SafeArea(
               child: Column(
                 children: [
-                  // DeviceBar was removed in your code
                   const Divider(
                       height: 1, thickness: 0.6, color: Colors.white70),
                   Expanded(
@@ -496,10 +464,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     );
   }
 
-  //
-  // *** NEW HELPER METHOD ***
-  // Returns the correct content widget based on the active tab
-  //
   Widget _buildPageContent(DeviceData deviceData) {
     switch (_currentPage) {
       case '/home':
@@ -515,7 +479,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       case '/audit':
         return const AuditTrailPage();
       case '/users':
-      // This will only be reachable if the tab is visible (i.e., user is admin)
         return const UsersManagementScreen();
       case '/settings':
         return const SettingsScreenWrapper();
@@ -524,10 +487,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     }
   }
 
-  //
-  // *** NEW HELPER METHOD ***
-  // This is your original card stack UI, extracted into a method
-  //
   Widget _buildHomeContent(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
     final cardW = (sz.width * 0.60).clamp(400.0, 400.0);
@@ -603,7 +562,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     );
   }
 
-  // This helper is no longer used by the AppBar but may be used elsewhere.
   Widget _buildDataSourceIndicator(String dataSource, ColorScheme cs) {
     Color color;
     IconData icon;
@@ -632,5 +590,114 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     }
 
     return StatusPill(icon: icon, text: text, color: color, bold: true);
+  }
+}
+
+// -------------------------------------------------------------------
+// NEW HELPER WIDGETS FOR SESSION TIMERS
+// -------------------------------------------------------------------
+
+/// Displays the "MM:SS remaining" text, listening to the SessionManager
+class _SessionTimerText extends StatefulWidget {
+  const _SessionTimerText({Key? key}) : super(key: key);
+
+  @override
+  State<_SessionTimerText> createState() => _SessionTimerTextState();
+}
+
+class _SessionTimerTextState extends State<_SessionTimerText> {
+  final _sessionManager = SessionManager();
+  late StreamSubscription<int> _timeSubscription;
+  String _remainingTime = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _remainingTime = _sessionManager.getFormattedRemainingTime();
+    _timeSubscription = _sessionManager.onRemainingTimeChanged.listen((seconds) {
+      if (mounted) {
+        setState(() {
+          _remainingTime = _sessionManager.getFormattedRemainingTime();
+        });
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timeSubscription.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      '$_remainingTime remaining',
+      style: TextStyle(
+        fontSize: 12,
+        color: Colors.grey.shade600,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+  }
+}
+
+/// Displays the "Logged in: MM:SS" text, counting up from login
+class _LoggedInTimerText extends StatefulWidget {
+  const _LoggedInTimerText({Key? key}) : super(key: key);
+
+  @override
+  State<_LoggedInTimerText> createState() => _LoggedInTimerTextState();
+}
+
+class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
+  Timer? _timer;
+  int _secondsElapsed = 0;
+  StreamSubscription? _sessionSub; // <-- UPDATED
+
+  @override
+  void initState() {
+    super.initState();
+    // --- UPDATED LOGIC ---
+    // Optimistically start the timer
+    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (mounted) {
+        setState(() {
+          _secondsElapsed++;
+        });
+      }
+    });
+
+    // Listen for the session to end, then stop the timer
+    _sessionSub = SessionManager().onSessionExpired.listen((_) {
+      _timer?.cancel();
+      _timer = null;
+    });
+    // --- END UPDATE ---
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _sessionSub?.cancel(); // <-- UPDATED
+    super.dispose();
+  }
+
+  String _formatElapsedTime() {
+    final minutes = (_secondsElapsed / 60).floor().toString().padLeft(2, '0');
+    final seconds = (_secondsElapsed % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      'Logged in: ${_formatElapsedTime()}',
+      style: TextStyle(
+        fontSize: 12,
+        color: Colors.grey.shade600,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
   }
 }
