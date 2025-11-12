@@ -65,7 +65,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
         color: Colors.white,
         border: Border(
@@ -81,7 +81,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
             _buildVerticalDivider(),
             const Spacer(),
             _buildNavigationSection(context),
-            const SizedBox(width: 16),
+            const SizedBox(width: 12),
             const UserProfileWidget(),
           ],
         ),
@@ -93,8 +93,8 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     return Row(
       children: [
         Container(
-          width: 36,
-          height: 36,
+          width: 28,
+          height: 28,
           decoration: const BoxDecoration(
             color: Color(0xFF2563EB),
             shape: BoxShape.circle,
@@ -102,10 +102,10 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
           child: const Icon(
             Icons.water_drop_outlined,
             color: Colors.white,
-            size: 20,
+            size: 16,
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 8),
         const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
@@ -114,24 +114,24 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
               'NxGen | ElectroLab',
               style: TextStyle(
                 fontWeight: FontWeight.w600,
-                fontSize: 16,
+                fontSize: 13,
                 color: Color(0xFF1F2937),
               ),
             ),
             Text(
               'Multi Sensor Platform',
-              style: TextStyle(fontSize: 12, color: Color(0xFF4B5563)),
+              style: TextStyle(fontSize: 10, color: Color(0xFF4B5563)),
             ),
           ],
         ),
-        const SizedBox(width: 20),
+        const SizedBox(width: 12),
       ],
     );
   }
 
   Widget _buildSessionSection() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
@@ -140,7 +140,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
             'Session Active',
             style: TextStyle(
               fontWeight: FontWeight.w600,
-              fontSize: 13,
+              fontSize: 11,
               color: Color(0xFF1F2937),
             ),
           ),
@@ -166,12 +166,12 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   Widget _buildNavItem(
-    BuildContext context,
-    IconData icon,
-    String label,
-    String route, {
-    bool isActive = false,
-  }) {
+      BuildContext context,
+      IconData icon,
+      String label,
+      String route, {
+        bool isActive = false,
+      }) {
     const activeColor = Color(0xFF2563EB);
     final inactiveColor = Colors.grey.shade600;
 
@@ -180,28 +180,28 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
         if (isActive) return;
         onNavigate(route);
       },
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: BorderRadius.circular(6),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        margin: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        margin: const EdgeInsets.symmetric(horizontal: 2),
         decoration: BoxDecoration(
           color: isActive ? activeColor : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: BorderRadius.circular(6),
         ),
         child: Row(
           children: [
             Icon(
               icon,
-              size: 18,
+              size: 14,
               color: isActive ? Colors.white : inactiveColor,
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Text(
               label,
               style: TextStyle(
                 color: isActive ? Colors.white : inactiveColor,
                 fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-                fontSize: 14,
+                fontSize: 11,
               ),
             ),
           ],
@@ -211,11 +211,11 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   Widget _buildVerticalDivider() {
-    return Container(width: 1.5, height: 32, color: Colors.grey.shade200);
+    return Container(width: 1.5, height: 24, color: Colors.grey.shade200);
   }
 
   @override
-  Size get preferredSize => const Size.fromHeight(64.0);
+  Size get preferredSize => const Size.fromHeight(52.0);
 }
 
 class FocusStackHome extends StatefulWidget {
@@ -236,7 +236,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   Map<String, dynamic>? _user;
   String _currentPage = '/home';
 
-  // NEW: Track selected sensor and detail view
   SensorType? _selectedSensor;
   bool _showSensorDetail = false;
 
@@ -287,16 +286,16 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
         String source =
             (j['data_source'] as String?) ??
-            (j['use_dummy_data'] == true
-                ? 'dummy'
-                : (((m?['ph'] == true) ||
-                          (m?['ec'] == true) ||
-                          (m?['do'] == true))
-                      ? 'real_sensor'
-                      : 'fallback_dummy'));
+                (j['use_dummy_data'] == true
+                    ? 'dummy'
+                    : (((m?['ph'] == true) ||
+                    (m?['ec'] == true) ||
+                    (m?['do'] == true))
+                    ? 'real_sensor'
+                    : 'fallback_dummy'));
 
         DeviceStore.I.update(
-          (cur) => cur.copyWith(
+              (cur) => cur.copyWith(
             dataSource: source,
             sensorsConnected: {
               SensorType.ph: m?['ph'] ?? false,
@@ -363,7 +362,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           slope: _parseDouble(data['slope_total']) ?? cur.slope,
           isConnected: true,
           calibrationActive:
-              data['calibration_active'] ?? cur.calibrationActive,
+          data['calibration_active'] ?? cur.calibrationActive,
           status: data['status']?.toString() ?? cur.status,
           sensorsConnected: {
             SensorType.ph: sensorsMap?['ph'] ?? false,
@@ -373,17 +372,17 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           dataSource: nextSource,
           isCalibrated: data['is_calibrated'] ?? cur.isCalibrated,
           lastCalibrationTimestamp:
-              _parseDouble(data['last_calibration_timestamp']) ??
+          _parseDouble(data['last_calibration_timestamp']) ??
               cur.lastCalibrationTimestamp,
           lastCalibrationMode:
-              data['last_calibration_mode']?.toString() ??
+          data['last_calibration_mode']?.toString() ??
               cur.lastCalibrationMode,
           activeSensors:
-              data['active_sensors']?.toString() ?? cur.activeSensors,
+          data['active_sensors']?.toString() ?? cur.activeSensors,
           logsToday: data['logs_today']?.toString() ?? cur.logsToday,
           activeAlerts: data['active_alerts']?.toString() ?? cur.activeAlerts,
           lastCalibration:
-              data['last_calibration']?.toString() ?? cur.lastCalibration,
+          data['last_calibration']?.toString() ?? cur.lastCalibration,
         );
       });
     });
@@ -396,21 +395,16 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     return null;
   }
 
-  // In dashboard_screen.dart, inside _FocusStackHomeState:
-
   void _bringToFront(BuildContext context, int idx, DeviceData deviceData) {
-    final selectedType = items[idx]; // Get the SensorType of the clicked tile
+    final selectedType = items[idx];
 
     if (idx == focused) {
-      // Check if the sensor is pH or a "Coming Soon" sensor
       if (selectedType == SensorType.ph) {
-        // PH: Open sensor detail view in same screen
         setState(() {
           _selectedSensor = selectedType;
           _showSensorDetail = true;
         });
       } else {
-        // EC or DOX: Show "Coming Soon" message
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('${selectedType.label} detail is coming soon!'),
@@ -421,7 +415,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       }
       return;
     }
-    // If not the focused card, just bring it to the front
     setState(() => focused = idx);
   }
 
@@ -490,7 +483,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   }
 
   Widget _buildPageContent(DeviceData deviceData) {
-    // If sensor detail is open, show it
     if (_showSensorDetail && _selectedSensor != null) {
       return SensorDetailWithTabs(
         sensorType: _selectedSensor!,
@@ -499,32 +491,31 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       );
     }
 
-    // Otherwise show the normal page
     switch (_currentPage) {
       case '/home':
         return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 32),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
           child: Column(
             children: [
               _buildHomeTitle(),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               _buildSensorStack(deviceData),
-              const SizedBox(height: 32),
+              const SizedBox(height: 20),
               _buildSummaryCards(deviceData),
             ],
           ),
         );
       case '/graph':
         return const Center(
-          child: Text('Graph Page', style: TextStyle(fontSize: 24)),
+          child: Text('Graph Page', style: TextStyle(fontSize: 18)),
         );
       case '/logs':
         return const Center(
-          child: Text('Logs Page', style: TextStyle(fontSize: 24)),
+          child: Text('Logs Page', style: TextStyle(fontSize: 18)),
         );
       case '/alerts':
         return const Center(
-          child: Text('Alerts Page', style: TextStyle(fontSize: 24)),
+          child: Text('Alerts Page', style: TextStyle(fontSize: 18)),
         );
       case '/devices':
         return const DevicesPage();
@@ -536,13 +527,13 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         return const SettingsScreenWrapper();
       default:
         return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 32),
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
           child: Column(
             children: [
               _buildHomeTitle(),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               _buildSensorStack(deviceData),
-              const SizedBox(height: 32),
+              const SizedBox(height: 20),
               _buildSummaryCards(deviceData),
             ],
           ),
@@ -556,15 +547,15 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         Text(
           'Sensor Dashboard',
           style: TextStyle(
-            fontSize: 24,
+            fontSize: 18,
             fontWeight: FontWeight.bold,
             color: Colors.blue.shade800,
           ),
         ),
-        const SizedBox(height: 4),
+        const SizedBox(height: 2),
         Text(
           'Select a sensor module to view detailed measurements',
-          style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
+          style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
         ),
       ],
     );
@@ -572,17 +563,17 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
   Widget _buildSensorStack(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
-    final cardW = (sz.width * 0.50).clamp(350.0, 400.0);
-    final cardH = (sz.height * 0.35).clamp(220.0, 280.0);
+    final cardW = (sz.width * 0.40).clamp(280.0, 320.0);
+    final cardH = (sz.height * 0.30).clamp(180.0, 220.0);
 
-    const peekShift = 180.0;
-    const smallScale = 0.90;
+    const peekShift = 140.0;
+    const smallScale = 0.88;
 
     final params = List.generate(items.length, (i) {
       final isFront = i == focused;
       final dx = (i - focused) * peekShift;
       final scale = isFront ? 1.0 : smallScale;
-      final top = isFront ? 0.0 : 18.0;
+      final top = isFront ? 0.0 : 14.0;
       final opacity = isFront ? 1.0 : 0.86;
       final z = isFront ? 3 : (i == 1 ? 2 : 1);
       return CardParams(dx, top, scale, opacity, z, isFront);
@@ -594,7 +585,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     return Center(
       child: SizedBox(
         width: cardW + (peekShift * (items.length - 1)),
-        height: cardH + 100,
+        height: cardH + 80,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
@@ -604,10 +595,10 @@ class _FocusStackHomeState extends State<FocusStackHome> {
                 duration: const Duration(milliseconds: 260),
                 curve: Curves.easeOutCubic,
                 left:
-                    (cardW + (peekShift * (items.length - 1))) / 2 -
+                (cardW + (peekShift * (items.length - 1))) / 2 -
                     cardW / 2 +
                     params[i].dx,
-                top: 40 + params[i].top,
+                top: 30 + params[i].top,
                 child: AnimatedScale(
                   scale: params[i].scale,
                   duration: const Duration(milliseconds: 260),
@@ -618,13 +609,13 @@ class _FocusStackHomeState extends State<FocusStackHome> {
                       onTap: () => _bringToFront(context, i, deviceData),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(14),
                           boxShadow: [
                             if (params[i].isFront)
                               BoxShadow(
                                 color: Colors.black.withOpacity(.06),
-                                blurRadius: 26,
-                                offset: const Offset(0, 12),
+                                blurRadius: 20,
+                                offset: const Offset(0, 10),
                               ),
                           ],
                         ),
@@ -635,7 +626,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
                           value: deviceData.getValue(items[i]),
                           active: params[i].isFront,
                           connected:
-                              deviceData.sensorsConnected[items[i]] ?? false,
+                          deviceData.sensorsConnected[items[i]] ?? false,
                           temperature: deviceData.temperature,
                         ),
                       ),
@@ -654,67 +645,66 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       builder: (context, constraints) {
         bool isWide = constraints.maxWidth > 700;
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          padding: const EdgeInsets.symmetric(horizontal: 12.0),
           child: isWide
               ? Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _SummaryCard(
-                      title: 'Active Sensors',
-                      value: deviceData.activeSensors,
-                      color: Colors.green.shade700,
-                    ),
-                    _SummaryCard(
-                      title: 'Logs Today',
-                      value: deviceData.logsToday,
-                      color: Colors.blue.shade800,
-                    ),
-                    _SummaryCard(
-                      title: 'Active Alerts',
-                      value: deviceData.activeAlerts,
-                      color: Colors.orange.shade800,
-                    ),
-                    _SummaryCard(
-                      title: 'Last Calibration',
-                      value: deviceData.lastCalibration,
-                      color: Colors.blue.shade700,
-                    ),
-                  ],
-                )
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              _SummaryCard(
+                title: 'Active Sensors',
+                value: deviceData.activeSensors,
+                color: Colors.green.shade700,
+              ),
+              _SummaryCard(
+                title: 'Logs Today',
+                value: deviceData.logsToday,
+                color: Colors.blue.shade800,
+              ),
+              _SummaryCard(
+                title: 'Active Alerts',
+                value: deviceData.activeAlerts,
+                color: Colors.orange.shade800,
+              ),
+              _SummaryCard(
+                title: 'Last Calibration',
+                value: deviceData.lastCalibration,
+                color: Colors.blue.shade700,
+              ),
+            ],
+          )
               : Wrap(
-                  alignment: WrapAlignment.center,
-                  spacing: 16.0,
-                  runSpacing: 16.0,
-                  children: [
-                    _SummaryCard(
-                      title: 'Active Sensors',
-                      value: deviceData.activeSensors,
-                      color: Colors.green.shade700,
-                    ),
-                    _SummaryCard(
-                      title: 'Logs Today',
-                      value: deviceData.logsToday,
-                      color: Colors.blue.shade800,
-                    ),
-                    _SummaryCard(
-                      title: 'Active Alerts',
-                      value: deviceData.activeAlerts,
-                      color: Colors.orange.shade800,
-                    ),
-                    _SummaryCard(
-                      title: 'Last Calibration',
-                      value: deviceData.lastCalibration,
-                      color: Colors.blue.shade700,
-                    ),
-                  ],
-                ),
+            alignment: WrapAlignment.center,
+            spacing: 12.0,
+            runSpacing: 12.0,
+            children: [
+              _SummaryCard(
+                title: 'Active Sensors',
+                value: deviceData.activeSensors,
+                color: Colors.green.shade700,
+              ),
+              _SummaryCard(
+                title: 'Logs Today',
+                value: deviceData.logsToday,
+                color: Colors.blue.shade800,
+              ),
+              _SummaryCard(
+                title: 'Active Alerts',
+                value: deviceData.activeAlerts,
+                color: Colors.orange.shade800,
+              ),
+              _SummaryCard(
+                title: 'Last Calibration',
+                value: deviceData.lastCalibration,
+                color: Colors.blue.shade700,
+              ),
+            ],
+          ),
         );
       },
     );
   }
 }
 
-// Summary Card Widget
 class _SummaryCard extends StatelessWidget {
   final String title;
   final String value;
@@ -733,13 +723,13 @@ class _SummaryCard extends StatelessWidget {
       elevation: 0,
       color: Colors.white,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         side: BorderSide(color: Colors.grey.shade200, width: 1),
       ),
       child: Container(
-        width: 180,
-        height: 100,
-        padding: const EdgeInsets.all(16.0),
+        width: 150,
+        height: 80,
+        padding: const EdgeInsets.all(12.0),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -747,7 +737,7 @@ class _SummaryCard extends StatelessWidget {
             Text(
               title,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 11,
                 color: Colors.grey.shade700,
                 fontWeight: FontWeight.w500,
               ),
@@ -755,7 +745,7 @@ class _SummaryCard extends StatelessWidget {
             Text(
               value.isEmpty ? '--' : value,
               style: TextStyle(
-                fontSize: 24,
+                fontSize: 20,
                 color: color,
                 fontWeight: FontWeight.bold,
               ),
@@ -767,7 +757,6 @@ class _SummaryCard extends StatelessWidget {
   }
 }
 
-// Session Timer Widgets
 class _SessionTimerText extends StatefulWidget {
   const _SessionTimerText({Key? key}) : super(key: key);
 
@@ -785,8 +774,8 @@ class _SessionTimerTextState extends State<_SessionTimerText> {
     super.initState();
     _remainingTime = _sessionManager.getFormattedRemainingTime();
     _timeSubscription = _sessionManager.onRemainingTimeChanged.listen((
-      seconds,
-    ) {
+        seconds,
+        ) {
       if (mounted) {
         setState(() {
           _remainingTime = _sessionManager.getFormattedRemainingTime();
@@ -806,7 +795,7 @@ class _SessionTimerTextState extends State<_SessionTimerText> {
     return Text(
       '$_remainingTime remaining',
       style: TextStyle(
-        fontSize: 12,
+        fontSize: 10,
         color: Colors.grey.shade600,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
@@ -861,7 +850,7 @@ class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
     return Text(
       'Logged in: ${_formatElapsedTime()}',
       style: TextStyle(
-        fontSize: 12,
+        fontSize: 10,
         color: Colors.grey.shade600,
         fontFeatures: const [FontFeature.tabularFigures()],
       ),
