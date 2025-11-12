@@ -136,7 +136,7 @@ class SensorCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            connected ? value.toStringAsFixed(2) : '--',
+                            connected ? value.toStringAsFixed(2) : '--', // Removed ORP logic
                             style: TextStyle(
                               fontSize: 48,
                               fontWeight: FontWeight.w700,
@@ -163,7 +163,8 @@ class SensorCard extends StatelessWidget {
 
                       // Temperature
                       Text(
-                        temperature != null
+                        // Use the passed temperature value
+                        (connected && temperature != null)
                             ? 'Temperature: ${temperature!.toStringAsFixed(1)} °C'
                             : 'Temperature: -- °C',
                         style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
@@ -228,8 +229,9 @@ class SensorCard extends StatelessWidget {
   // Helper method for the status pill
   Widget _buildStatusPill(bool connected) {
     final isStable = connected;
-    final bgColor = isStable ? const Color(0xFF16A34A) : const Color(0xFFF59E0B);
-    final text = isStable ? 'Stable ✓' : 'Stabilizing...';
+    // --- UPDATED: Show "Offline" if not connected ---
+    final bgColor = isStable ? const Color(0xFF16A34A) : Colors.red.shade600;
+    final text = isStable ? 'Stable ✓' : 'Offline';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
@@ -268,6 +270,7 @@ class SensorCard extends StatelessWidget {
     return switch (type) {
       SensorType.ph => 'Electrode PH-701',
       SensorType.ec => 'Conductivity EC-301',
+      SensorType.dox => 'DO Sensor DO-801', // <-- ADDED
     };
   }
 }

@@ -3,13 +3,14 @@ import '../utils/sensor_type.dart';
 class ConnectedDevice {
   final SensorType type;
   final bool online;
-  final String dataSource;  // NEW: "dummy", "real_sensor", "fallback_dummy"
+  final String dataSource; // NEW: "dummy", "real_sensor", "fallback_dummy"
 
   ConnectedDevice(this.type, this.online, {this.dataSource = 'dummy'});
 
   String get name => switch (type) {
     SensorType.ph => 'pH Probe',
     SensorType.ec => 'EC Sensor',
+    SensorType.dox => 'DO Sensor', // <-- ADDED
   };
 
   // NEW: Get detailed status text based on connection and data source

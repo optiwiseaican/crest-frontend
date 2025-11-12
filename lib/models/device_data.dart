@@ -3,7 +3,7 @@ import '../utils/sensor_type.dart';
 class DeviceData {
   final double ph;
   final double ec;
-  final double dox;
+  final double dox; // <-- ADDED
   final double temperature;
   final double voltage;
   final double voltageMv;
@@ -21,10 +21,16 @@ class DeviceData {
   final double? lastCalibrationTimestamp;
   final String? lastCalibrationMode;
 
+  // --- ADDED Summary Fields ---
+  final String activeSensors;
+  final String logsToday;
+  final String activeAlerts;
+  final String lastCalibration;
+
   DeviceData({
     this.ph = 0.0,
     this.ec = 0.0,
-    this.dox = 0.0,
+    this.dox = 0.0, // <-- ADDED
     this.temperature = 0.0,
     this.voltage = 0.0,
     this.voltageMv = 0.0,
@@ -40,16 +46,22 @@ class DeviceData {
     this.sensorsConnected = const {
       SensorType.ph: false,
       SensorType.ec: false,
+      SensorType.dox: false, // <-- ADDED
     },
     this.isCalibrated = false,
     this.lastCalibrationTimestamp,
     this.lastCalibrationMode,
+    // --- ADDED Summary Fields ---
+    this.activeSensors = '',
+    this.logsToday = '',
+    this.activeAlerts = '',
+    this.lastCalibration = '',
   });
 
   DeviceData copyWith({
     double? ph,
     double? ec,
-    double? dox,
+    double? dox, // <-- ADDED
     double? temperature,
     double? voltage,
     double? voltageMv,
@@ -66,11 +78,16 @@ class DeviceData {
     bool? isCalibrated,
     double? lastCalibrationTimestamp,
     String? lastCalibrationMode,
+    // --- ADDED Summary Fields ---
+    String? activeSensors,
+    String? logsToday,
+    String? activeAlerts,
+    String? lastCalibration,
   }) {
     return DeviceData(
       ph: ph ?? this.ph,
       ec: ec ?? this.ec,
-      dox: dox ?? this.dox,
+      dox: dox ?? this.dox, // <-- ADDED
       temperature: temperature ?? this.temperature,
       voltage: voltage ?? this.voltage,
       voltageMv: voltageMv ?? this.voltageMv,
@@ -85,14 +102,21 @@ class DeviceData {
       dataSource: dataSource ?? this.dataSource,
       sensorsConnected: sensorsConnected ?? this.sensorsConnected,
       isCalibrated: isCalibrated ?? this.isCalibrated,
-      lastCalibrationTimestamp: lastCalibrationTimestamp ?? this.lastCalibrationTimestamp,
+      lastCalibrationTimestamp:
+      lastCalibrationTimestamp ?? this.lastCalibrationTimestamp,
       lastCalibrationMode: lastCalibrationMode ?? this.lastCalibrationMode,
+      // --- ADDED Summary Fields ---
+      activeSensors: activeSensors ?? this.activeSensors,
+      logsToday: logsToday ?? this.logsToday,
+      activeAlerts: activeAlerts ?? this.activeAlerts,
+      lastCalibration: lastCalibration ?? this.lastCalibration,
     );
   }
 
   double getValue(SensorType type) => switch (type) {
     SensorType.ph => ph,
     SensorType.ec => ec,
+    SensorType.dox => dox, // <-- ADDED
   };
 
   String get connectionStatusMessage {

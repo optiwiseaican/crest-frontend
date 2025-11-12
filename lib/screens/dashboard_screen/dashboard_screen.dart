@@ -1,47 +1,39 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:crest_ui/screens/audit_trail/audit_trail.dart';
-import 'package:flutter/cupertino.dart';
+import '../audit_trail/audit_trail.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import '../../config/constants.dart';
 import '../../main.dart';
 import '../../models/card_params.dart';
-// import '../../models/connected_device.dart'; // Unused
 import '../../models/device_data.dart';
 import '../../services/auth_service.dart';
 import '../../services/websocket_service.dart';
 import '../../state/device_store.dart';
 import '../../utils/sensor_type.dart';
-// import '../../widgets/common/device_bar.dart'; // Unused
 import '../../utils/session_manager.dart';
 import '../../widgets/common/status_pill.dart';
 import '../../widgets/user_profile_widget.dart';
+import '../devices/devices_page.dart';
 import '../home/widgets/sensor_card.dart';
-import '../sensor_detail/sensor_detail_page.dart';
+import '../sensor_detail/new_sensor_details_page.dart';
 import '../settings/settings_page.dart';
 import '../user_management/users_management_screen.dart';
 
-// -------------------------------------------------------------------
-// CUSTOM APP BAR WIDGET
-// -------------------------------------------------------------------
-
-/// Helper class for navigation item data
+// Navigation item helper
 class _NavItem {
   final IconData icon;
   final String label;
   final String route;
+
   _NavItem(this.icon, this.label, this.route);
 }
 
 class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
-  /// Pass in the route name of the current page (e.g., '/home')
   final String currentPage;
-  /// Callback to notify the parent page of navigation
   final void Function(String route) onNavigate;
-  /// The user object to determine permissions
   final Map<String, dynamic>? user;
 
   const CustomAppBar({
@@ -61,7 +53,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
       _NavItem(Icons.fact_check_outlined, 'Audit', '/audit'),
     ];
 
-    // Conditionally add the 'Users' tab
     if (user != null && AuthService.hasPermission(user!['role'], 'admin')) {
       items.add(_NavItem(Icons.people_outline, 'Users', '/users'));
     }
@@ -86,7 +77,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
           children: [
             _buildLogoSection(),
             _buildVerticalDivider(),
-            _buildSessionSection(), // <-- THIS SECTION IS NOW LIVE
+            _buildSessionSection(),
             _buildVerticalDivider(),
             const Spacer(),
             _buildNavigationSection(context),
@@ -98,7 +89,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  /// App Bar: Logo and Title
   Widget _buildLogoSection() {
     return Row(
       children: [
@@ -106,11 +96,14 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
           width: 36,
           height: 36,
           decoration: const BoxDecoration(
-            color: Color(0xFF2563EB), // Blue-600
+            color: Color(0xFF2563EB),
             shape: BoxShape.circle,
           ),
-          child: const Icon(Icons.water_drop_outlined,
-              color: Colors.white, size: 20),
+          child: const Icon(
+            Icons.water_drop_outlined,
+            color: Colors.white,
+            size: 20,
+          ),
         ),
         const SizedBox(width: 12),
         const Column(
@@ -136,7 +129,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  /// App Bar: Session Info
   Widget _buildSessionSection() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -159,7 +151,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  /// App Bar: Main Navigation Items
   Widget _buildNavigationSection(BuildContext context) {
     return Row(
       children: _navItems.map((item) {
@@ -174,15 +165,14 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  /// App Bar: Helper for a single navigation item
   Widget _buildNavItem(
-      BuildContext context,
-      IconData icon,
-      String label,
-      String route, {
-        bool isActive = false,
-      }) {
-    const activeColor = Color(0xFF2563EB); // Blue-600
+    BuildContext context,
+    IconData icon,
+    String label,
+    String route, {
+    bool isActive = false,
+  }) {
+    const activeColor = Color(0xFF2563EB);
     final inactiveColor = Colors.grey.shade600;
 
     return InkWell(
@@ -200,7 +190,11 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
         ),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: isActive ? Colors.white : inactiveColor),
+            Icon(
+              icon,
+              size: 18,
+              color: isActive ? Colors.white : inactiveColor,
+            ),
             const SizedBox(width: 8),
             Text(
               label,
@@ -216,23 +210,13 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  /// App Bar: Vertical Divider
   Widget _buildVerticalDivider() {
-    return Container(
-      width: 1.5,
-      height: 32,
-      color: Colors.grey.shade200,
-    );
+    return Container(width: 1.5, height: 32, color: Colors.grey.shade200);
   }
 
   @override
-  Size get preferredSize =>
-      const Size.fromHeight(64.0); // Standard height for this type of app bar
+  Size get preferredSize => const Size.fromHeight(64.0);
 }
-
-// -------------------------------------------------------------------
-// FOCUS STACK HOME SCREEN
-// -------------------------------------------------------------------
 
 class FocusStackHome extends StatefulWidget {
   const FocusStackHome({super.key});
@@ -242,7 +226,7 @@ class FocusStackHome extends StatefulWidget {
 }
 
 class _FocusStackHomeState extends State<FocusStackHome> {
-  final items = [SensorType.ec, SensorType.ph];
+  final items = [SensorType.ec, SensorType.ph, SensorType.dox];
   int focused = 1;
 
   WSService? _ws;
@@ -250,8 +234,11 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   bool _isInitialized = false;
 
   Map<String, dynamic>? _user;
-
   String _currentPage = '/home';
+
+  // NEW: Track selected sensor and detail view
+  SensorType? _selectedSensor;
+  bool _showSensorDetail = false;
 
   @override
   void initState() {
@@ -298,21 +285,23 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         final j = jsonDecode(res.body) as Map<String, dynamic>;
         final m = j['sensors_connected'] as Map<String, dynamic>?;
 
-        String source = (j['data_source'] as String?) ??
+        String source =
+            (j['data_source'] as String?) ??
             (j['use_dummy_data'] == true
                 ? 'dummy'
                 : (((m?['ph'] == true) ||
-                (m?['ec'] == true) ||
-                (m?['do'] == true))
-                ? 'real_sensor'
-                : 'fallback_dummy'));
+                          (m?['ec'] == true) ||
+                          (m?['do'] == true))
+                      ? 'real_sensor'
+                      : 'fallback_dummy'));
 
         DeviceStore.I.update(
-              (cur) => cur.copyWith(
+          (cur) => cur.copyWith(
             dataSource: source,
             sensorsConnected: {
               SensorType.ph: m?['ph'] ?? false,
               SensorType.ec: m?['ec'] ?? false,
+              SensorType.dox: m?['do'] ?? false,
             },
             deviceId: (j['device']?.toString() ?? cur.deviceId),
             temperature: _parseDouble(j['temp']) ?? cur.temperature,
@@ -320,12 +309,17 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             voltage: _parseDouble(j['adc']?['volt']) ?? cur.voltage,
             calibrationActive: j['calibration_active'] == true,
             status: (j['status']?.toString() ?? cur.status),
+            dox: _parseDouble(j['do']) ?? cur.dox,
+            ph: _parseDouble(j['ph']) ?? cur.ph,
+            ec: _parseDouble(j['ec']) ?? cur.ec,
+            activeSensors: j['active_sensors']?.toString() ?? '',
+            logsToday: j['logs_today']?.toString() ?? '',
+            activeAlerts: j['active_alerts']?.toString() ?? '',
+            lastCalibration: j['last_calibration']?.toString() ?? '',
           ),
         );
       }
-    } catch (_) {
-      // ignore; WS will update soon
-    }
+    } catch (_) {}
   }
 
   void _attachToWebSocket() {
@@ -369,20 +363,27 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           slope: _parseDouble(data['slope_total']) ?? cur.slope,
           isConnected: true,
           calibrationActive:
-          data['calibration_active'] ?? cur.calibrationActive,
+              data['calibration_active'] ?? cur.calibrationActive,
           status: data['status']?.toString() ?? cur.status,
           sensorsConnected: {
             SensorType.ph: sensorsMap?['ph'] ?? false,
             SensorType.ec: sensorsMap?['ec'] ?? false,
+            SensorType.dox: sensorsMap?['do'] ?? false,
           },
           dataSource: nextSource,
           isCalibrated: data['is_calibrated'] ?? cur.isCalibrated,
           lastCalibrationTimestamp:
-          _parseDouble(data['last_calibration_timestamp']) ??
+              _parseDouble(data['last_calibration_timestamp']) ??
               cur.lastCalibrationTimestamp,
           lastCalibrationMode:
-          data['last_calibration_mode']?.toString() ??
+              data['last_calibration_mode']?.toString() ??
               cur.lastCalibrationMode,
+          activeSensors:
+              data['active_sensors']?.toString() ?? cur.activeSensors,
+          logsToday: data['logs_today']?.toString() ?? cur.logsToday,
+          activeAlerts: data['active_alerts']?.toString() ?? cur.activeAlerts,
+          lastCalibration:
+              data['last_calibration']?.toString() ?? cur.lastCalibration,
         );
       });
     });
@@ -395,18 +396,40 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     return null;
   }
 
+  // In dashboard_screen.dart, inside _FocusStackHomeState:
+
   void _bringToFront(BuildContext context, int idx, DeviceData deviceData) {
+    final selectedType = items[idx]; // Get the SensorType of the clicked tile
+
     if (idx == focused) {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) =>
-              SensorDetailPage(sensorType: items[idx], deviceData: deviceData),
-        ),
-      );
+      // Check if the sensor is pH or a "Coming Soon" sensor
+      if (selectedType == SensorType.ph) {
+        // PH: Open sensor detail view in same screen
+        setState(() {
+          _selectedSensor = selectedType;
+          _showSensorDetail = true;
+        });
+      } else {
+        // EC or DOX: Show "Coming Soon" message
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${selectedType.label} detail is coming soon!'),
+            backgroundColor: selectedType.accentColor,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
       return;
     }
+    // If not the focused card, just bring it to the front
     setState(() => focused = idx);
+  }
+
+  void _closeSensorDetail() {
+    setState(() {
+      _showSensorDetail = false;
+      _selectedSensor = null;
+    });
   }
 
   @override
@@ -432,29 +455,31 @@ class _FocusStackHomeState extends State<FocusStackHome> {
               if (route == _currentPage) return;
               setState(() {
                 _currentPage = route;
+                _showSensorDetail = false;
+                _selectedSensor = null;
               });
             },
             user: _user,
           ),
           body: Container(
+            width: double.infinity,
+            height: double.infinity,
             decoration: const BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [
-                  Color(0xFFEAF2FF),
-                  Color(0xFFBFDFF),
-                ],
+                colors: [Color(0xFFEAF2FF), Color(0xFFFBFDFF)],
               ),
             ),
             child: SafeArea(
               child: Column(
                 children: [
                   const Divider(
-                      height: 1, thickness: 0.6, color: Colors.white70),
-                  Expanded(
-                    child: _buildPageContent(deviceData),
+                    height: 1,
+                    thickness: 0.6,
+                    color: Colors.white70,
                   ),
+                  Expanded(child: _buildPageContent(deviceData)),
                 ],
               ),
             ),
@@ -465,17 +490,44 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   }
 
   Widget _buildPageContent(DeviceData deviceData) {
+    // If sensor detail is open, show it
+    if (_showSensorDetail && _selectedSensor != null) {
+      return SensorDetailWithTabs(
+        sensorType: _selectedSensor!,
+        deviceData: deviceData,
+        onBack: _closeSensorDetail,
+      );
+    }
+
+    // Otherwise show the normal page
     switch (_currentPage) {
       case '/home':
-        return _buildHomeContent(deviceData);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 32),
+          child: Column(
+            children: [
+              _buildHomeTitle(),
+              const SizedBox(height: 24),
+              _buildSensorStack(deviceData),
+              const SizedBox(height: 32),
+              _buildSummaryCards(deviceData),
+            ],
+          ),
+        );
       case '/graph':
-        return const Center(child: Text('Graph Page Content', style: TextStyle(fontSize: 24)));
+        return const Center(
+          child: Text('Graph Page', style: TextStyle(fontSize: 24)),
+        );
       case '/logs':
-        return const Center(child: Text('Logs Page Content', style: TextStyle(fontSize: 24)));
+        return const Center(
+          child: Text('Logs Page', style: TextStyle(fontSize: 24)),
+        );
       case '/alerts':
-        return const Center(child: Text('Alerts Page Content', style: TextStyle(fontSize: 24)));
+        return const Center(
+          child: Text('Alerts Page', style: TextStyle(fontSize: 24)),
+        );
       case '/devices':
-        return const Center(child: Text('Devices Page Content', style: TextStyle(fontSize: 24)));
+        return const DevicesPage();
       case '/audit':
         return const AuditTrailPage();
       case '/users':
@@ -483,14 +535,45 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       case '/settings':
         return const SettingsScreenWrapper();
       default:
-        return _buildHomeContent(deviceData);
+        return SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 32),
+          child: Column(
+            children: [
+              _buildHomeTitle(),
+              const SizedBox(height: 24),
+              _buildSensorStack(deviceData),
+              const SizedBox(height: 32),
+              _buildSummaryCards(deviceData),
+            ],
+          ),
+        );
     }
   }
 
-  Widget _buildHomeContent(DeviceData deviceData) {
+  Widget _buildHomeTitle() {
+    return Column(
+      children: [
+        Text(
+          'Sensor Dashboard',
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: Colors.blue.shade800,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Select a sensor module to view detailed measurements',
+          style: TextStyle(fontSize: 14, color: Colors.grey.shade700),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSensorStack(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
-    final cardW = (sz.width * 0.60).clamp(400.0, 400.0);
-    final cardH = (sz.height * 0.42).clamp(240.0, 300.0);
+    final cardW = (sz.width * 0.50).clamp(350.0, 400.0);
+    final cardH = (sz.height * 0.35).clamp(220.0, 280.0);
 
     const peekShift = 180.0;
     const smallScale = 0.90;
@@ -510,8 +593,8 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
     return Center(
       child: SizedBox(
-        width: cardW + 320,
-        height: cardH + 120,
+        width: cardW + (peekShift * (items.length - 1)),
+        height: cardH + 100,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
@@ -520,7 +603,10 @@ class _FocusStackHomeState extends State<FocusStackHome> {
                 key: ValueKey(i),
                 duration: const Duration(milliseconds: 260),
                 curve: Curves.easeOutCubic,
-                left: (cardW + 320) / 2 - cardW / 2 + params[i].dx,
+                left:
+                    (cardW + (peekShift * (items.length - 1))) / 2 -
+                    cardW / 2 +
+                    params[i].dx,
                 top: 40 + params[i].top,
                 child: AnimatedScale(
                   scale: params[i].scale,
@@ -549,7 +635,8 @@ class _FocusStackHomeState extends State<FocusStackHome> {
                           value: deviceData.getValue(items[i]),
                           active: params[i].isFront,
                           connected:
-                          deviceData.sensorsConnected[items[i]] ?? false,
+                              deviceData.sensorsConnected[items[i]] ?? false,
+                          temperature: deviceData.temperature,
                         ),
                       ),
                     ),
@@ -562,42 +649,125 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     );
   }
 
-  Widget _buildDataSourceIndicator(String dataSource, ColorScheme cs) {
-    Color color;
-    IconData icon;
-    String text;
-
-    switch (dataSource) {
-      case 'dummy':
-        color = const Color(0xFF2563EB); // blue-600
-        icon = Icons.science;
-        text = 'Simulated';
-        break;
-      case 'real_sensor':
-        color = const Color(0xFF16A34A); // green-600
-        icon = Icons.sensors;
-        text = 'Real Sensor';
-        break;
-      case 'fallback_dummy':
-        color = const Color(0xFFF59E0B); // amber-600
-        icon = Icons.warning_amber_rounded;
-        text = 'Fallback';
-        break;
-      default:
-        color = Colors.grey;
-        icon = Icons.help_outline;
-        text = 'Unknown';
-    }
-
-    return StatusPill(icon: icon, text: text, color: color, bold: true);
+  Widget _buildSummaryCards(DeviceData deviceData) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        bool isWide = constraints.maxWidth > 700;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16.0),
+          child: isWide
+              ? Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _SummaryCard(
+                      title: 'Active Sensors',
+                      value: deviceData.activeSensors,
+                      color: Colors.green.shade700,
+                    ),
+                    _SummaryCard(
+                      title: 'Logs Today',
+                      value: deviceData.logsToday,
+                      color: Colors.blue.shade800,
+                    ),
+                    _SummaryCard(
+                      title: 'Active Alerts',
+                      value: deviceData.activeAlerts,
+                      color: Colors.orange.shade800,
+                    ),
+                    _SummaryCard(
+                      title: 'Last Calibration',
+                      value: deviceData.lastCalibration,
+                      color: Colors.blue.shade700,
+                    ),
+                  ],
+                )
+              : Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 16.0,
+                  runSpacing: 16.0,
+                  children: [
+                    _SummaryCard(
+                      title: 'Active Sensors',
+                      value: deviceData.activeSensors,
+                      color: Colors.green.shade700,
+                    ),
+                    _SummaryCard(
+                      title: 'Logs Today',
+                      value: deviceData.logsToday,
+                      color: Colors.blue.shade800,
+                    ),
+                    _SummaryCard(
+                      title: 'Active Alerts',
+                      value: deviceData.activeAlerts,
+                      color: Colors.orange.shade800,
+                    ),
+                    _SummaryCard(
+                      title: 'Last Calibration',
+                      value: deviceData.lastCalibration,
+                      color: Colors.blue.shade700,
+                    ),
+                  ],
+                ),
+        );
+      },
+    );
   }
 }
 
-// -------------------------------------------------------------------
-// NEW HELPER WIDGETS FOR SESSION TIMERS
-// -------------------------------------------------------------------
+// Summary Card Widget
+class _SummaryCard extends StatelessWidget {
+  final String title;
+  final String value;
+  final Color color;
 
-/// Displays the "MM:SS remaining" text, listening to the SessionManager
+  const _SummaryCard({
+    Key? key,
+    required this.title,
+    required this.value,
+    required this.color,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 0,
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: Colors.grey.shade200, width: 1),
+      ),
+      child: Container(
+        width: 180,
+        height: 100,
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey.shade700,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            Text(
+              value.isEmpty ? '--' : value,
+              style: TextStyle(
+                fontSize: 24,
+                color: color,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// Session Timer Widgets
 class _SessionTimerText extends StatefulWidget {
   const _SessionTimerText({Key? key}) : super(key: key);
 
@@ -614,7 +784,9 @@ class _SessionTimerTextState extends State<_SessionTimerText> {
   void initState() {
     super.initState();
     _remainingTime = _sessionManager.getFormattedRemainingTime();
-    _timeSubscription = _sessionManager.onRemainingTimeChanged.listen((seconds) {
+    _timeSubscription = _sessionManager.onRemainingTimeChanged.listen((
+      seconds,
+    ) {
       if (mounted) {
         setState(() {
           _remainingTime = _sessionManager.getFormattedRemainingTime();
@@ -642,7 +814,6 @@ class _SessionTimerTextState extends State<_SessionTimerText> {
   }
 }
 
-/// Displays the "Logged in: MM:SS" text, counting up from login
 class _LoggedInTimerText extends StatefulWidget {
   const _LoggedInTimerText({Key? key}) : super(key: key);
 
@@ -653,13 +824,11 @@ class _LoggedInTimerText extends StatefulWidget {
 class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
   Timer? _timer;
   int _secondsElapsed = 0;
-  StreamSubscription? _sessionSub; // <-- UPDATED
+  StreamSubscription? _sessionSub;
 
   @override
   void initState() {
     super.initState();
-    // --- UPDATED LOGIC ---
-    // Optimistically start the timer
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) {
         setState(() {
@@ -668,18 +837,16 @@ class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
       }
     });
 
-    // Listen for the session to end, then stop the timer
     _sessionSub = SessionManager().onSessionExpired.listen((_) {
       _timer?.cancel();
       _timer = null;
     });
-    // --- END UPDATE ---
   }
 
   @override
   void dispose() {
     _timer?.cancel();
-    _sessionSub?.cancel(); // <-- UPDATED
+    _sessionSub?.cancel();
     super.dispose();
   }
 
