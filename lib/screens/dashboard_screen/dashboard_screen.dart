@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crest_ui/screens/alert/alert_screen.dart';
+
 import '../audit_trail/audit_trail.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -65,7 +67,8 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      // Reduced vertical padding slightly to gain clearance
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
         color: Colors.white,
         border: Border(
@@ -80,8 +83,12 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
             _buildSessionSection(),
             _buildVerticalDivider(),
             const Spacer(),
-            _buildNavigationSection(context),
-            const SizedBox(width: 12),
+            // Applied fix for horizontal overflow from previous request
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: _buildNavigationSection(context),
+            ),
+            const SizedBox(width: 8),
             const UserProfileWidget(),
           ],
         ),
@@ -93,8 +100,8 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     return Row(
       children: [
         Container(
-          width: 28,
-          height: 28,
+          width: 24,
+          height: 24,
           decoration: const BoxDecoration(
             color: Color(0xFF2563EB),
             shape: BoxShape.circle,
@@ -102,50 +109,58 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
           child: const Icon(
             Icons.water_drop_outlined,
             color: Colors.white,
-            size: 16,
+            size: 14,
           ),
         ),
-        const SizedBox(width: 8),
-        const Column(
+        const SizedBox(width: 6),
+        // Changed to use non-const Column to apply the height fix
+        Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
-          children: [
+          children: const [
             Text(
               'NxGen | ElectroLab',
               style: TextStyle(
                 fontWeight: FontWeight.w600,
-                fontSize: 13,
+                fontSize: 11,
                 color: Color(0xFF1F2937),
+                height: 1.0, // FIX: Minimize line height
               ),
             ),
             Text(
               'Multi Sensor Platform',
-              style: TextStyle(fontSize: 10, color: Color(0xFF4B5563)),
+              style: TextStyle(
+                fontSize: 8,
+                color: Color(0xFF4B5563),
+                height: 1.0, // FIX: Minimize line height
+              ),
             ),
           ],
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 8),
       ],
     );
   }
 
   Widget _buildSessionSection() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      // Reduced horizontal padding slightly for clearance
+      padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Text(
-            'Session Active',
+        children: const [
+          Text(
+            'Session',
             style: TextStyle(
               fontWeight: FontWeight.w600,
-              fontSize: 11,
+              fontSize: 9,
               color: Color(0xFF1F2937),
+              height: 1.0, // FIX: Minimize line height
             ),
           ),
-          const _SessionTimerText(),
-          const _LoggedInTimerText(),
+          _SessionTimerText(),
+          _LoggedInTimerText(),
         ],
       ),
     );
@@ -182,7 +197,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
       },
       borderRadius: BorderRadius.circular(6),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
         margin: const EdgeInsets.symmetric(horizontal: 2),
         decoration: BoxDecoration(
           color: isActive ? activeColor : Colors.transparent,
@@ -192,16 +207,16 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
           children: [
             Icon(
               icon,
-              size: 14,
+              size: 13,
               color: isActive ? Colors.white : inactiveColor,
             ),
-            const SizedBox(width: 6),
+            const SizedBox(width: 5),
             Text(
               label,
               style: TextStyle(
                 color: isActive ? Colors.white : inactiveColor,
                 fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-                fontSize: 11,
+                fontSize: 10,
               ),
             ),
           ],
@@ -211,11 +226,11 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   Widget _buildVerticalDivider() {
-    return Container(width: 1.5, height: 24, color: Colors.grey.shade200);
+    return Container(width: 1.5, height: 20, color: Colors.grey.shade200);
   }
 
   @override
-  Size get preferredSize => const Size.fromHeight(52.0);
+  Size get preferredSize => const Size.fromHeight(48.0);
 }
 
 class FocusStackHome extends StatefulWidget {
@@ -514,9 +529,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           child: Text('Logs Page', style: TextStyle(fontSize: 18)),
         );
       case '/alerts':
-        return const Center(
-          child: Text('Alerts Page', style: TextStyle(fontSize: 18)),
-        );
+        return const AlertScreen();
       case '/devices':
         return const DevicesPage();
       case '/audit':
@@ -560,6 +573,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       ],
     );
   }
+
 
   Widget _buildSensorStack(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
@@ -793,11 +807,12 @@ class _SessionTimerTextState extends State<_SessionTimerText> {
   @override
   Widget build(BuildContext context) {
     return Text(
-      '$_remainingTime remaining',
+      _remainingTime,
       style: TextStyle(
-        fontSize: 10,
+        fontSize: 8,
         color: Colors.grey.shade600,
         fontFeatures: const [FontFeature.tabularFigures()],
+        height: 1.0, // FIX: Minimize line height
       ),
     );
   }
@@ -848,11 +863,12 @@ class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
   @override
   Widget build(BuildContext context) {
     return Text(
-      'Logged in: ${_formatElapsedTime()}',
+      'In: ${_formatElapsedTime()}',
       style: TextStyle(
-        fontSize: 10,
+        fontSize: 8,
         color: Colors.grey.shade600,
         fontFeatures: const [FontFeature.tabularFigures()],
+        height: 1.0, // FIX: Minimize line height
       ),
     );
   }

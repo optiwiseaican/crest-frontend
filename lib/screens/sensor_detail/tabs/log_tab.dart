@@ -116,6 +116,7 @@ class _LogTabState extends State<LogTab> {
         field3: _valueControllers['field3']?.text ?? '',
         customField1: _valueControllers['customField1']?.text ?? '',
         customField2: _valueControllers['customField2']?.text ?? '',
+        mode: ""
       );
 
       if (!mounted) return;
@@ -426,6 +427,7 @@ class _LogTabState extends State<LogTab> {
         log.field3,
         log.customField1,
         log.customField2,
+        ""
       ];
     }).toList();
 

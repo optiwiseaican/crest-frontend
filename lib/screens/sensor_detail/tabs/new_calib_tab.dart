@@ -159,16 +159,13 @@ class _CalibrationTabState extends State<CalibrationTab> {
           _timerRunning = false;
           _stepStartTime = null;
           _isLoading = false;
-          // Reset captured data
           _capturedVoltages = [0.0, 0.0, 0.0, 0.0, 0.0];
           _capturedTimestamps = ['', '', '', '', ''];
         });
         _startVoltageMonitoring();
         print('✅ Calibration started successfully');
       } else {
-        throw Exception(
-          'Server error ${response.statusCode}: ${response.body}',
-        );
+        throw Exception('Server error ${response.statusCode}: ${response.body}');
       }
     } catch (e) {
       print('❌ Error starting calibration: $e');
@@ -179,7 +176,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
 
   void _startVoltageMonitoring() {
     _voltageTimer?.cancel();
-
     _voltageTimer = Timer.periodic(const Duration(milliseconds: 500), (timer) {
       if (mounted && _isCalibrating) {
         setState(() {
@@ -270,12 +266,8 @@ class _CalibrationTabState extends State<CalibrationTab> {
         setState(() {
           _completedSteps[_currentStep] = true;
           _isCapturing = false;
-
-          // Store the captured voltage and timestamp
-          _capturedVoltages[_currentStep] =
-              (data['captured_voltage'] ?? _currentVoltage).toDouble();
-          _capturedTimestamps[_currentStep] =
-              DateTime.now().toString().substring(0, 19);
+          _capturedVoltages[_currentStep] = (data['captured_voltage'] ?? _currentVoltage).toDouble();
+          _capturedTimestamps[_currentStep] = DateTime.now().toString().substring(0, 19);
         });
 
         if (_currentStep < 4) {
@@ -283,9 +275,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
             _currentStep++;
             _stepStartTime = null;
           });
-          print(
-            '✅ Step ${_currentStep} captured, ready for step ${_currentStep + 1}',
-          );
+          print('✅ Step ${_currentStep} captured, ready for step ${_currentStep + 1}');
         } else {
           print('🏁 All steps captured, finalizing...');
           await _completeCalibration();
@@ -326,7 +316,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
           _status = 'Excellent';
         });
         _voltageTimer?.cancel();
-
         print('✅ Calibration completed successfully!');
       } else {
         throw Exception('Finalize failed: ${response.body}');
@@ -355,7 +344,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
     setState(() => _isLoading = true);
 
     try {
-      // Save calibration to history service (local database)
       await CalibrationHistoryService.saveCalibration(
         deviceId: widget.deviceData.deviceId,
         mode: '5_point',
@@ -373,14 +361,11 @@ class _CalibrationTabState extends State<CalibrationTab> {
       );
 
       print('✅ Calibration saved to history');
-
-      // Reload history
       await _loadCalibrationHistory();
 
       setState(() {
         _isCompleted = false;
         _isLoading = false;
-        // Reset for next calibration
         _capturedVoltages = [0.0, 0.0, 0.0, 0.0, 0.0];
         _capturedTimestamps = ['', '', '', '', ''];
       });
@@ -401,8 +386,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
   }
 
   void _showEditTimerDialog() {
-    final controller =
-    TextEditingController(text: _captureDelaySeconds.toString());
+    final controller = TextEditingController(text: _captureDelaySeconds.toString());
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -435,14 +419,11 @@ class _CalibrationTabState extends State<CalibrationTab> {
                 setState(() => _captureDelaySeconds = value);
                 Navigator.pop(context);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                      content: Text('Timer set to $_captureDelaySeconds s')),
+                  SnackBar(content: Text('Timer set to $_captureDelaySeconds s')),
                 );
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Please enter a value between 1–300 s'),
-                  ),
+                  const SnackBar(content: Text('Please enter a value between 1–300 s')),
                 );
               }
             },
@@ -457,43 +438,38 @@ class _CalibrationTabState extends State<CalibrationTab> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Calibration Details'),
+        title: const Text('Calibration Details', style: TextStyle(fontSize: 14)),
         content: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               _detailRow('Device', cal.deviceId),
-              _detailRow(
-                  'Mode', cal.mode == '5_point' ? '5-Point' : '3-Point'),
+              _detailRow('Mode', cal.mode == '5_point' ? '5-Point' : '3-Point'),
               _detailRow('Date', cal.timestamp.substring(0, 16)),
-              _detailRow(
-                  'Temperature', '${cal.temperature.toStringAsFixed(1)}°C'),
+              _detailRow('Temperature', '${cal.temperature.toStringAsFixed(1)}°C'),
               Row(
                 children: [
-                  const Text('Slope: ', style: TextStyle(fontSize: 14)),
+                  const Text('Slope: ', style: TextStyle(fontSize: 11)),
                   Text(
                     '${cal.slopeAverage.toStringAsFixed(1)}%',
                     style: TextStyle(
-                      fontSize: 14,
+                      fontSize: 11,
                       fontWeight: FontWeight.bold,
                       color: _getSlopeColor(cal.slopeAverage),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 12),
-              const Text(
-                'Calibration Points:',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-              ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
+              const Text('Calibration Points:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
+              const SizedBox(height: 4),
               ...cal.points.map(
                     (p) => Padding(
-                  padding: const EdgeInsets.only(left: 6, top: 4),
+                  padding: const EdgeInsets.only(left: 6, top: 2),
                   child: Text(
                     'Step ${p.step + 1}: ${p.bufferName}\n  → ${p.capturedVoltage.toStringAsFixed(2)} mV at ${p.datetime.substring(11, 19)}',
-                    style: const TextStyle(fontSize: 12),
+                    style: const TextStyle(fontSize: 10),
                   ),
                 ),
               ),
@@ -512,16 +488,11 @@ class _CalibrationTabState extends State<CalibrationTab> {
 
   Widget _detailRow(String label, String value) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
+      padding: const EdgeInsets.only(bottom: 3),
       child: Row(
         children: [
-          SizedBox(
-            width: 90,
-            child: Text('$label:', style: const TextStyle(fontSize: 14)),
-          ),
-          Expanded(
-            child: Text(value, style: const TextStyle(fontSize: 14)),
-          ),
+          SizedBox(width: 70, child: Text('$label:', style: const TextStyle(fontSize: 11))),
+          Expanded(child: Text(value, style: const TextStyle(fontSize: 11))),
         ],
       ),
     );
@@ -551,29 +522,41 @@ class _CalibrationTabState extends State<CalibrationTab> {
     return _buildCalibrationSetupScreen();
   }
 
+  // ✅ NEW: Side-by-side layout
   Widget _buildCalibrationSetupScreen() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildCalibrationStatusCard(),
-          const SizedBox(height: 24),
-          _buildStartCalibrationSection(),
-          const SizedBox(height: 32),
-          _buildCalibrationHistory(),
+          // Left side: Calibration setup (2/3 width)
+          Expanded(
+            flex: 2,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildCalibrationStatusCard(),
+                  const SizedBox(height: 16),
+                  _buildStartCalibrationSection(),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          // Right side: Calibration history (1/3 width)
+          Expanded(
+            flex: 1,
+            child: _buildCalibrationHistoryCompact(),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildCalibrationStatusCard() {
-    // Get the most recent calibration from history
-    final lastCalibration = _calibrationHistory.isNotEmpty
-        ? _calibrationHistory.first
-        : null;
+    final lastCalibration = _calibrationHistory.isNotEmpty ? _calibrationHistory.first : null;
 
-    // Calculate next due date (30 days from last calibration)
     DateTime? nextDue;
     String nextDueText = 'Not set';
     Color nextDueColor = Colors.grey.shade700;
@@ -582,8 +565,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
       try {
         final lastCalDate = DateTime.parse(lastCalibration.timestamp);
         nextDue = lastCalDate.add(const Duration(days: 30));
-
-        // Check if overdue
         final now = DateTime.now();
         final daysUntilDue = nextDue.difference(now).inDays;
 
@@ -602,7 +583,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
       }
     }
 
-    // Determine calibration status
     String statusText = 'Valid';
     Color statusColor = Colors.green.shade700;
     Color statusBgColor = Colors.green.shade50;
@@ -618,10 +598,10 @@ class _CalibrationTabState extends State<CalibrationTab> {
     }
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.grey.shade200),
       ),
       child: Column(
@@ -630,15 +610,12 @@ class _CalibrationTabState extends State<CalibrationTab> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Calibration Status',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
+              const Text('Calibration Status', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: statusBgColor,
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: statusColor),
                 ),
                 child: Text(
@@ -646,45 +623,31 @@ class _CalibrationTabState extends State<CalibrationTab> {
                   style: TextStyle(
                     color: statusColor,
                     fontWeight: FontWeight.w600,
+                    fontSize: 10,
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
                 child: _buildInfoColumn(
                   'Last Calibration',
                   lastCalibration != null
-                      ? DateFormat('MMM dd, yyyy HH:mm')
-                      .format(DateTime.parse(lastCalibration.timestamp))
+                      ? DateFormat('MMM dd, HH:mm').format(DateTime.parse(lastCalibration.timestamp))
                       : 'Never',
                 ),
               ),
               Expanded(
                 child: _buildInfoColumn(
-                  'Performed By',
-                  lastCalibration != null
-                      ? _getPerformedBy(lastCalibration)
-                      : '--',
+                  'Points',
+                  lastCalibration != null ? (lastCalibration.mode == '5_point' ? '5-Point' : '3-Point') : '--',
                 ),
               ),
               Expanded(
-                child: _buildInfoColumn(
-                  'Calibration Points',
-                  lastCalibration != null
-                      ? (lastCalibration.mode == '5_point' ? '5-Point' : '3-Point')
-                      : '--',
-                ),
-              ),
-              Expanded(
-                child: _buildInfoColumn(
-                  'Next Due',
-                  nextDueText,
-                  color: nextDueColor,
-                ),
+                child: _buildInfoColumn('Next Due', nextDueText, color: nextDueColor),
               ),
             ],
           ),
@@ -693,24 +656,20 @@ class _CalibrationTabState extends State<CalibrationTab> {
     );
   }
 
-// Helper method to get performed by (you can extend this)
   String _getPerformedBy(CalibrationData calibration) {
-    // If you have user info in the calibration data, use it
-    // Otherwise, use a default or get from AuthService
-    return 'Current User'; // Or get from AuthService.getCurrentUser()
+    return 'Current User';
   }
 
   Widget _buildInfoColumn(String label, String value, {Color? color}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label,
-            style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
-        const SizedBox(height: 4),
+        Text(label, style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+        const SizedBox(height: 2),
         Text(
           value,
           style: TextStyle(
-            fontSize: 15,
+            fontSize: 12,
             fontWeight: FontWeight.w600,
             color: color ?? const Color(0xFF1F2937),
           ),
@@ -721,98 +680,77 @@ class _CalibrationTabState extends State<CalibrationTab> {
 
   Widget _buildStartCalibrationSection() {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.grey.shade200),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Start New Calibration',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 20),
-
-          const Text(
-            'Calibration Type',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-          ),
-          const SizedBox(height: 8),
+          const Text('Start New Calibration', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 12),
+          const Text('Calibration Type', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500)),
+          const SizedBox(height: 5),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: Colors.grey.shade50,
               border: Border.all(color: Colors.grey.shade300),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(7),
             ),
-            child: const Text('5-Point Calibration',
-                style: TextStyle(fontSize: 15)),
+            child: const Text('5-Point Calibration', style: TextStyle(fontSize: 12)),
           ),
-          const SizedBox(height: 16),
-
-          const Text(
-            'Buffer Type',
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+          const Text('Buffer Type', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500)),
+          const SizedBox(height: 5),
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: Colors.grey.shade50,
               border: Border.all(color: Colors.grey.shade300),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(7),
             ),
-            child: const Text(
-              'Standard Buffer (pH 4, 7, 10)',
-              style: TextStyle(fontSize: 15),
-            ),
+            child: const Text('Standard Buffer (pH 4, 7, 10)', style: TextStyle(fontSize: 12)),
           ),
-          const SizedBox(height: 16),
-
+          const SizedBox(height: 10),
           Row(
             children: [
-              const Text(
-                'Auto-capture Timer:',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(width: 12),
+              const Text('Auto-capture Timer:', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500)),
+              const SizedBox(width: 8),
               InkWell(
                 onTap: _showEditTimerDialog,
                 child: Container(
-                  padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                   decoration: BoxDecoration(
                     color: Colors.blue.shade50,
                     border: Border.all(color: Colors.blue.shade300),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: BorderRadius.circular(5),
                   ),
                   child: Row(
                     children: [
-                      Icon(Icons.timer, size: 16, color: Colors.blue.shade700),
-                      const SizedBox(width: 6),
+                      Icon(Icons.timer, size: 12, color: Colors.blue.shade700),
+                      const SizedBox(width: 4),
                       Text(
                         '$_captureDelaySeconds seconds',
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 11,
                           fontWeight: FontWeight.w600,
                           color: Colors.blue.shade700,
                         ),
                       ),
-                      const SizedBox(width: 4),
-                      Icon(Icons.edit, size: 14, color: Colors.blue.shade700),
+                      const SizedBox(width: 3),
+                      Icon(Icons.edit, size: 10, color: Colors.blue.shade700),
                     ],
                   ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 24),
-
+          const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
@@ -820,15 +758,13 @@ class _CalibrationTabState extends State<CalibrationTab> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF2563EB),
                 disabledBackgroundColor: Colors.grey.shade300,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
               ),
               child: _isLoading
                   ? const SizedBox(
-                height: 20,
-                width: 20,
+                height: 16,
+                width: 16,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
@@ -837,34 +773,29 @@ class _CalibrationTabState extends State<CalibrationTab> {
                   : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: const [
-                  Icon(Icons.play_arrow, size: 20),
-                  SizedBox(width: 8),
-                  Text(
-                    'Start Calibration',
-                    style: TextStyle(
-                        fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
+                  Icon(Icons.play_arrow, size: 16),
+                  SizedBox(width: 5),
+                  Text('Start Calibration', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 16),
-
+          const SizedBox(height: 10),
           Container(
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
               color: Colors.blue.shade50,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(7),
             ),
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.info_outline,
-                    color: Colors.blue.shade700, size: 20),
-                const SizedBox(width: 12),
+                Icon(Icons.info_outline, color: Colors.blue.shade700, size: 14),
+                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'Preparation: Ensure electrode is clean and buffers are at room temperature (25°C). Rinse electrode with DI water between each buffer.',
-                    style: TextStyle(fontSize: 13, color: Colors.blue.shade900),
+                    style: TextStyle(fontSize: 10, color: Colors.blue.shade900),
                   ),
                 ),
               ],
@@ -875,12 +806,14 @@ class _CalibrationTabState extends State<CalibrationTab> {
     );
   }
 
-  Widget _buildCalibrationHistory() {
+  // ✅ NEW: Compact calibration history for right side
+  Widget _buildCalibrationHistoryCompact() {
     return Container(
-      padding: const EdgeInsets.all(20),
+      height: double.infinity,
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.grey.shade200),
       ),
       child: Column(
@@ -889,133 +822,90 @@ class _CalibrationTabState extends State<CalibrationTab> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text(
-                'Calibration History',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-              ),
+              const Text('History', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
               if (_calibrationHistory.isNotEmpty)
-                TextButton.icon(
+                IconButton(
                   onPressed: _loadCalibrationHistory,
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Refresh'),
+                  icon: const Icon(Icons.refresh, size: 14),
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
                 ),
             ],
           ),
-          const SizedBox(height: 16),
-          if (_isLoadingHistory)
-            const Center(
-              child: Padding(
-                padding: EdgeInsets.all(20),
-                child: CircularProgressIndicator(),
+          const SizedBox(height: 8),
+          Expanded(
+            child: _isLoadingHistory
+                ? const Center(child: CircularProgressIndicator())
+                : _calibrationHistory.isEmpty
+                ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.history, size: 32, color: Colors.grey.shade400),
+                  const SizedBox(height: 8),
+                  Text('No history', style: TextStyle(fontSize: 11, color: Colors.grey.shade600)),
+                ],
               ),
             )
-          else if (_calibrationHistory.isEmpty)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    Icon(Icons.history, size: 48, color: Colors.grey.shade400),
-                    const SizedBox(height: 12),
-                    Text(
-                      'No calibration history found',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey.shade600,
-                      ),
+                : ListView.builder(
+              itemCount: _calibrationHistory.length,
+              itemBuilder: (context, index) {
+                final cal = _calibrationHistory[index];
+                final dateTime = DateFormat('MMM dd, HH:mm').format(DateTime.parse(cal.timestamp));
+                return InkWell(
+                  onTap: () => _showCalibrationDetails(cal),
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade50,
+                      borderRadius: BorderRadius.circular(7),
+                      border: Border.all(color: Colors.grey.shade200),
                     ),
-                  ],
-                ),
-              ),
-            )
-          else
-            _buildHistoryTable(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHistoryTable() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        columnSpacing: 20,
-        headingRowColor: MaterialStateProperty.all(Colors.grey.shade50),
-        border: TableBorder.all(color: Colors.grey.shade200),
-        columns: const [
-          DataColumn(
-              label: Text('Date & Time',
-                  style: TextStyle(fontWeight: FontWeight.w600))),
-          DataColumn(
-              label:
-              Text('Mode', style: TextStyle(fontWeight: FontWeight.w600))),
-          DataColumn(
-              label: Text('Buffer Points',
-                  style: TextStyle(fontWeight: FontWeight.w600))),
-          DataColumn(
-              label: Text('Slope',
-                  style: TextStyle(fontWeight: FontWeight.w600))),
-          DataColumn(
-              label: Text('Temperature',
-                  style: TextStyle(fontWeight: FontWeight.w600))),
-          DataColumn(
-              label: Text('Actions',
-                  style: TextStyle(fontWeight: FontWeight.w600))),
-        ],
-        rows: _calibrationHistory.map((cal) {
-          final bufferPoints =
-          cal.points.map((p) => p.bufferPh.toStringAsFixed(2)).join(', ');
-          final dateTime = DateFormat('MMM dd, yyyy HH:mm')
-              .format(DateTime.parse(cal.timestamp));
-
-          return DataRow(
-            cells: [
-              DataCell(Text(dateTime, style: const TextStyle(fontSize: 13))),
-              DataCell(Text(
-                cal.mode == '5_point' ? '5-Point' : '3-Point',
-                style: const TextStyle(fontSize: 13),
-              )),
-              DataCell(
-                  Text(bufferPoints, style: const TextStyle(fontSize: 13))),
-              DataCell(
-                Text(
-                  '${cal.slopeAverage.toStringAsFixed(1)}%',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: _getSlopeColor(cal.slopeAverage),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(dateTime, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
+                            Text(
+                              '${cal.slopeAverage.toStringAsFixed(1)}%',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.bold,
+                                color: _getSlopeColor(cal.slopeAverage),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${cal.mode == '5_point' ? '5-Point' : '3-Point'} • ${cal.temperature.toStringAsFixed(1)}°C',
+                          style: TextStyle(fontSize: 9, color: Colors.grey.shade600),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ),
-              DataCell(Text(
-                '${cal.temperature.toStringAsFixed(1)}°C',
-                style: const TextStyle(fontSize: 13),
-              )),
-              DataCell(
-                IconButton(
-                  icon: const Icon(Icons.visibility, size: 18),
-                  onPressed: () => _showCalibrationDetails(cal),
-                  tooltip: 'View Details',
-                ),
-              ),
-            ],
-          );
-        }).toList(),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }
 
+  // Progress screen remains unchanged but optimized
   Widget _buildCalibrationProgressScreen() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          _buildCalibrationStatusCard(),
-          const SizedBox(height: 24),
           _buildProgressSection(),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           _buildCurrentStepDetails(),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           _buildActionButtons(),
         ],
       ),
@@ -1024,20 +914,17 @@ class _CalibrationTabState extends State<CalibrationTab> {
 
   Widget _buildProgressSection() {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.grey.shade200),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Calibration in Progress',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 20),
+          const Text('Calibration in Progress', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: List.generate(5, (index) => _buildStepIndicator(index)),
@@ -1058,14 +945,11 @@ class _CalibrationTabState extends State<CalibrationTab> {
             children: [
               if (index > 0)
                 Expanded(
-                  child: Container(
-                    height: 2,
-                    color: isCompleted ? Colors.green : Colors.grey.shade300,
-                  ),
+                  child: Container(height: 2, color: isCompleted ? Colors.green : Colors.grey.shade300),
                 ),
               Container(
-                width: 48,
-                height: 48,
+                width: 32,
+                height: 32,
                 decoration: BoxDecoration(
                   color: isCompleted
                       ? Colors.green
@@ -1073,41 +957,28 @@ class _CalibrationTabState extends State<CalibrationTab> {
                       ? const Color(0xFF2563EB)
                       : Colors.grey.shade300,
                   shape: BoxShape.circle,
-                  border: Border.all(
-                    color: isCurrent
-                        ? const Color(0xFF2563EB)
-                        : Colors.transparent,
-                    width: 3,
-                  ),
+                  border: Border.all(color: isCurrent ? const Color(0xFF2563EB) : Colors.transparent, width: 2),
                 ),
                 child: Center(
-                  child: isCompleted
-                      ? const Icon(Icons.check, color: Colors.white, size: 24)
-                      : null,
+                  child: isCompleted ? const Icon(Icons.check, color: Colors.white, size: 16) : null,
                 ),
               ),
               if (index < 4)
                 Expanded(
-                  child: Container(
-                    height: 2,
-                    color: isCompleted ? Colors.green : Colors.grey.shade300,
-                  ),
+                  child: Container(height: 2, color: isCompleted ? Colors.green : Colors.grey.shade300),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 5),
           Text(
             'Buffer ${index + 1}',
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 9,
               fontWeight: isCurrent ? FontWeight.w600 : FontWeight.normal,
               color: isCurrent ? const Color(0xFF2563EB) : Colors.grey.shade700,
             ),
           ),
-          Text(
-            'pH ${_bufferValues[index]}',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-          ),
+          Text('pH ${_bufferValues[index]}', style: TextStyle(fontSize: 8, color: Colors.grey.shade600)),
         ],
       ),
     );
@@ -1115,10 +986,10 @@ class _CalibrationTabState extends State<CalibrationTab> {
 
   Widget _buildCurrentStepDetails() {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.blue.shade50,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(color: Colors.blue.shade200),
       ),
       child: Column(
@@ -1126,156 +997,82 @@ class _CalibrationTabState extends State<CalibrationTab> {
         children: [
           Text(
             'Step ${_currentStep + 1}: Immerse in Buffer pH ${_bufferValues[_currentStep]}',
-            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
           Row(
             children: [
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Target pH',
-                          style: TextStyle(
-                              fontSize: 13, color: Colors.grey.shade600)),
-                      const SizedBox(height: 4),
-                      Text(
-                        _bufferValues[_currentStep].toStringAsFixed(2),
-                        style: const TextStyle(
-                          fontSize: 32,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF2563EB),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                child: _buildValueBox('Target pH', _bufferValues[_currentStep].toStringAsFixed(2), const Color(0xFF2563EB)),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 10),
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Voltage Reading',
-                          style: TextStyle(
-                              fontSize: 13, color: Colors.grey.shade600)),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${_currentVoltage.toStringAsFixed(2)} mV',
-                        style: const TextStyle(
-                            fontSize: 32, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                ),
+                child: _buildValueBox('Voltage', '${_currentVoltage.toStringAsFixed(2)} mV', null),
               ),
-              const SizedBox(width: 16),
+              const SizedBox(width: 10),
               Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Temperature',
-                          style: TextStyle(
-                              fontSize: 13, color: Colors.grey.shade600)),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${_currentTemperature.toStringAsFixed(1)}°C',
-                        style: const TextStyle(
-                            fontSize: 32, fontWeight: FontWeight.bold),
-                      ),
-                    ],
-                  ),
-                ),
+                child: _buildValueBox('Temp', '${_currentTemperature.toStringAsFixed(1)}°C', null),
               ),
             ],
           ),
-          const SizedBox(height: 16),
-
-          // Timer or Status Message
+          const SizedBox(height: 10),
           if (_timerRunning)
             Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: Colors.orange.shade50,
                 border: Border.all(color: Colors.orange),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(7),
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.timer, color: Colors.orange, size: 32),
-                  const SizedBox(width: 16),
+                  const Icon(Icons.timer, color: Colors.orange, size: 24),
+                  const SizedBox(width: 10),
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
                         '$_captureCountdown seconds',
-                        style: TextStyle(
-                          color: Colors.orange.shade800,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: TextStyle(color: Colors.orange.shade800, fontSize: 18, fontWeight: FontWeight.w800),
                       ),
-                      Text(
-                        'Auto-capturing...',
-                        style: TextStyle(
-                          color: Colors.orange.shade700,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      Text('Auto-capturing...', style: TextStyle(color: Colors.orange.shade700, fontSize: 10, fontWeight: FontWeight.w600)),
                     ],
                   ),
                 ],
               ),
             )
-          else if (_stepStartTime != null)
-            Row(
-              children: [
-                Icon(Icons.schedule, color: Colors.blue.shade700, size: 20),
-                const SizedBox(width: 8),
-                Text(
-                  'Timestamp: ${_stepStartTime!.toString().substring(0, 19)}',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.blue.shade900,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            )
           else
             Row(
               children: [
-                Icon(Icons.info_outline, color: Colors.blue.shade700, size: 20),
-                const SizedBox(width: 8),
+                Icon(Icons.info_outline, color: Colors.blue.shade700, size: 16),
+                const SizedBox(width: 5),
                 Text(
                   'Click "Calibration Start" to begin this step',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.blue.shade900,
-                    fontWeight: FontWeight.w500,
-                  ),
+                  style: TextStyle(fontSize: 11, color: Colors.blue.shade900, fontWeight: FontWeight.w500),
                 ),
               ],
             ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildValueBox(String label, String value, Color? color) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+          const SizedBox(height: 3),
+          Text(
+            value,
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: color ?? const Color(0xFF1F2937)),
+          ),
         ],
       ),
     );
@@ -1291,20 +1088,15 @@ class _CalibrationTabState extends State<CalibrationTab> {
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF2563EB),
                 disabledBackgroundColor: Colors.grey.shade300,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: const [
-                  Icon(Icons.play_arrow, size: 20),
-                  SizedBox(width: 8),
-                  Text(
-                    'Calibration Start',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                  ),
+                  Icon(Icons.play_arrow, size: 16),
+                  SizedBox(width: 5),
+                  Text('Calibration Start', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                 ],
               ),
             ),
@@ -1315,57 +1107,34 @@ class _CalibrationTabState extends State<CalibrationTab> {
               onPressed: null,
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.grey.shade300,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (_timerRunning) ...[
-                    const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Capturing...',
-                      style:
-                      TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                    ),
+                    const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                    const SizedBox(width: 5),
+                    const Text('Capturing...', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                   ] else ...[
-                    const Icon(Icons.check, size: 20),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Captured',
-                      style:
-                      TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                    ),
+                    const Icon(Icons.check, size: 16),
+                    const SizedBox(width: 5),
+                    const Text('Captured', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                   ],
                 ],
               ),
             ),
           ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 10),
         OutlinedButton(
           onPressed: _cancelCalibration,
           style: OutlinedButton.styleFrom(
-            padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 32),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 20),
             side: BorderSide(color: Colors.grey.shade300),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
           ),
-          child: Text(
-            'Cancel',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: Colors.grey.shade700,
-            ),
-          ),
+          child: Text('Cancel', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade700)),
         ),
       ],
     );
@@ -1373,69 +1142,39 @@ class _CalibrationTabState extends State<CalibrationTab> {
 
   Widget _buildCompletionScreen() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.all(16),
       child: Column(
         children: [
-          _buildCalibrationStatusCard(),
-          const SizedBox(height: 24),
           Container(
-            padding: const EdgeInsets.all(32),
+            padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: Colors.green.shade200, width: 2),
             ),
             child: Column(
               children: [
                 Container(
-                  width: 80,
-                  height: 80,
-                  decoration: BoxDecoration(
-                    color: Colors.green.shade500,
-                    shape: BoxShape.circle,
-                  ),
-                  child:
-                  const Icon(Icons.check, color: Colors.white, size: 48),
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(color: Colors.green.shade500, shape: BoxShape.circle),
+                  child: const Icon(Icons.check, color: Colors.white, size: 32),
                 ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Calibration Complete!',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.green,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'All calibration points passed successfully',
-                  style: TextStyle(fontSize: 15, color: Colors.grey.shade600),
-                ),
-                const SizedBox(height: 32),
+                const SizedBox(height: 10),
+                const Text('Calibration Complete!', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.green)),
+                const SizedBox(height: 5),
+                Text('All calibration points passed successfully', style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
+                const SizedBox(height: 20),
                 Row(
                   children: [
-                    Expanded(
-                      child: _buildResultCard(
-                        'Slope',
-                        '${_slope.toStringAsFixed(1)}%',
-                        Colors.green,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: _buildResultCard(
-                        'Offset',
-                        '${_offset.toStringAsFixed(2)} mV',
-                        Colors.blue,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: _buildResultCard('Status', _status, Colors.green),
-                    ),
+                    Expanded(child: _buildResultCard('Slope', '${_slope.toStringAsFixed(1)}%', Colors.green)),
+                    const SizedBox(width: 10),
+                    Expanded(child: _buildResultCard('Offset', '${_offset.toStringAsFixed(2)} mV', Colors.blue)),
+                    const SizedBox(width: 10),
+                    Expanded(child: _buildResultCard('Status', _status, Colors.green)),
                   ],
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 14),
                 Row(
                   children: [
                     Expanded(
@@ -1444,29 +1183,15 @@ class _CalibrationTabState extends State<CalibrationTab> {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.green.shade600,
                           disabledBackgroundColor: Colors.grey.shade300,
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
                         ),
                         child: _isLoading
-                            ? const SizedBox(
-                          height: 20,
-                          width: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor:
-                            AlwaysStoppedAnimation<Color>(Colors.white),
-                          ),
-                        )
-                            : const Text(
-                          'Finish & Save',
-                          style: TextStyle(
-                              fontSize: 16, fontWeight: FontWeight.w600),
-                        ),
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation<Color>(Colors.white)))
+                            : const Text('Finish & Save', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
                       ),
                     ),
-                    const SizedBox(width: 16),
+                    const SizedBox(width: 10),
                     OutlinedButton(
                       onPressed: () {
                         setState(() {
@@ -1476,28 +1201,16 @@ class _CalibrationTabState extends State<CalibrationTab> {
                         _startCalibration();
                       },
                       style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 16,
-                          horizontal: 24,
-                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 14),
                         side: BorderSide(color: Colors.grey.shade300),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
                       ),
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.refresh,
-                              size: 20, color: Colors.grey.shade700),
-                          const SizedBox(width: 8),
-                          Text(
-                            'Recalibrate',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w600,
-                              color: Colors.grey.shade700,
-                            ),
-                          ),
+                          Icon(Icons.refresh, size: 16, color: Colors.grey.shade700),
+                          const SizedBox(width: 5),
+                          Text('Recalibrate', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade700)),
                         ],
                       ),
                     ),
@@ -1506,8 +1219,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
               ],
             ),
           ),
-          const SizedBox(height: 24),
-          _buildCalibrationHistory(),
         ],
       ),
     );
@@ -1515,21 +1226,13 @@ class _CalibrationTabState extends State<CalibrationTab> {
 
   Widget _buildResultCard(String label, String value, Color color) {
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(8),
-      ),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: Colors.grey.shade50, borderRadius: BorderRadius.circular(7)),
       child: Column(
         children: [
-          Text(label,
-              style: TextStyle(fontSize: 13, color: Colors.grey.shade600)),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(
-                fontSize: 20, fontWeight: FontWeight.bold, color: color),
-          ),
+          Text(label, style: TextStyle(fontSize: 10, color: Colors.grey.shade600)),
+          const SizedBox(height: 5),
+          Text(value, style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: color)),
         ],
       ),
     );

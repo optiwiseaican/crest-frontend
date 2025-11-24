@@ -58,6 +58,7 @@ class LogService {
         'field3': LogFieldConfig(label: 'Batch No', value: ''),
         'customField1': LogFieldConfig(label: '', value: ''),
         'customField2': LogFieldConfig(label: '', value: ''),
+        'mode': LogFieldConfig(label: 'Mode', value: ''),
       };
     }
 
@@ -105,6 +106,7 @@ class LogService {
     required String field3,
     required String customField1,
     required String customField2,
+    required String mode,
   }) async {
     try {
       final headers = await _getHeaders();
@@ -119,6 +121,7 @@ class LogService {
           'field3': field3,
           'custom_field_1': customField1,
           'custom_field_2': customField2,
+          'mode': mode,
         }),
       );
 

@@ -1,5 +1,7 @@
 class LogEntry {
   final int? id;
+  final int? userId;
+  final String? userName;  // ✅ Added userName field
   final String dateTime;
   final double ph;
   final double temperature;
@@ -8,9 +10,12 @@ class LogEntry {
   final String field3;
   final String customField1;
   final String customField2;
+  final String mode;
 
   LogEntry({
     this.id,
+    this.userId,
+    this.userName,  // ✅ Added to constructor
     required this.dateTime,
     required this.ph,
     required this.temperature,
@@ -19,11 +24,14 @@ class LogEntry {
     required this.field3,
     required this.customField1,
     required this.customField2,
+    required this.mode,
   });
 
   factory LogEntry.fromJson(Map<String, dynamic> json) {
     return LogEntry(
       id: json['id'],
+      userId: json['user_id'],
+      userName: json['user_name'],  // ✅ Parse userName from API
       dateTime: json['date_time'],
       ph: (json['ph'] as num).toDouble(),
       temperature: (json['temperature'] as num).toDouble(),
@@ -32,12 +40,15 @@ class LogEntry {
       field3: json['field3'] ?? '',
       customField1: json['custom_field_1'] ?? '',
       customField2: json['custom_field_2'] ?? '',
+      mode: json['mode'] ?? '',
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
       if (id != null) 'id': id,
+      if (userId != null) 'user_id': userId,
+      if (userName != null) 'user_name': userName,  // ✅ Include in JSON
       'date_time': dateTime,
       'ph': ph,
       'temperature': temperature,
@@ -46,6 +57,7 @@ class LogEntry {
       'field3': field3,
       'custom_field_1': customField1,
       'custom_field_2': customField2,
+      'mode': mode,
     };
   }
 

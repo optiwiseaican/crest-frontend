@@ -55,6 +55,10 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
     int sessionTimeout = 3600;
     bool enableBiometric = false;
 
+    const primaryColor = Color(0xFF1E40AF); // Deeper blue for professionalism
+    const accentColor = Color(0xFF3B82F6);
+    const inputBorderRadius = 8.0;
+
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
@@ -62,7 +66,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
           child: Container(
             width: 480,
-            padding: const EdgeInsets.all(32),
+            padding: const EdgeInsets.all(24),
             child: SingleChildScrollView(
               child: Form(
                 key: formKey,
@@ -77,204 +81,173 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                         const Text(
                           'Add New User',
                           style: TextStyle(
-                            fontSize: 24,
+                            fontSize: 20, // Slightly reduced
                             fontWeight: FontWeight.bold,
-                            color: Color(0xFF1E293B),
+                            color: primaryColor,
                           ),
                         ),
                         IconButton(
                           onPressed: () => Navigator.pop(context, false),
-                          icon: const Icon(Icons.close),
+                          icon: const Icon(Icons.close, size: 20),
                           color: Colors.grey.shade600,
                         ),
                       ],
                     ),
-                    const SizedBox(height: 24),
+                    const Divider(height: 24, thickness: 1.0), // Professional divider
 
                     // Full Name
-                    const Text(
-                      'Full Name',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF1E293B),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
                     TextFormField(
                       controller: fullNameController,
+                      style: const TextStyle(fontSize: 14),
                       decoration: InputDecoration(
-                        hintText: 'Enter full name',
-                        hintStyle: TextStyle(color: Colors.grey.shade400),
+                        labelText: 'Full Name', // Using labelText
+                        labelStyle: TextStyle(color: Colors.grey.shade700, fontSize: 13),
+                        hintText: 'e.g., Jane Doe',
+                        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                         filled: true,
                         fillColor: Colors.grey.shade50,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
                           borderSide: BorderSide(color: Colors.grey.shade300),
                         ),
                         enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
                           borderSide: BorderSide(color: Colors.grey.shade300),
                         ),
                         focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFF3B82F6), width: 2),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
+                          borderSide: const BorderSide(color: accentColor, width: 2),
                         ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 14), // Reduced spacing
 
                     // Email
-                    const Text(
-                      'Email Address',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF1E293B),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
                     TextFormField(
                       controller: emailController,
+                      style: const TextStyle(fontSize: 14),
                       decoration: InputDecoration(
+                        labelText: 'Email Address',
+                        labelStyle: TextStyle(color: Colors.grey.shade700, fontSize: 13),
                         hintText: 'Enter email',
-                        hintStyle: TextStyle(color: Colors.grey.shade400),
+                        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                         filled: true,
                         fillColor: Colors.grey.shade50,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
                           borderSide: BorderSide(color: Colors.grey.shade300),
                         ),
                         enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
                           borderSide: BorderSide(color: Colors.grey.shade300),
                         ),
                         focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFF3B82F6), width: 2),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
+                          borderSide: const BorderSide(color: accentColor, width: 2),
                         ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
                       keyboardType: TextInputType.emailAddress,
                       validator: (v) {
-                        if (v?.isEmpty ?? true) return 'Required';
-                        if (!v!.contains('@')) return 'Invalid email';
+                        if (v?.isEmpty ?? true) return 'Email is required';
+                        if (!v!.contains('@')) return 'Invalid email format';
                         return null;
                       },
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 14),
 
                     // Username
-                    const Text(
-                      'Username',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF1E293B),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
                     TextFormField(
                       controller: usernameController,
+                      style: const TextStyle(fontSize: 14),
                       decoration: InputDecoration(
+                        labelText: 'Username',
+                        labelStyle: TextStyle(color: Colors.grey.shade700, fontSize: 13),
                         hintText: 'Enter username',
-                        hintStyle: TextStyle(color: Colors.grey.shade400),
+                        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                         filled: true,
                         fillColor: Colors.grey.shade50,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
                           borderSide: BorderSide(color: Colors.grey.shade300),
                         ),
                         enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
                           borderSide: BorderSide(color: Colors.grey.shade300),
                         ),
                         focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFF3B82F6), width: 2),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
+                          borderSide: const BorderSide(color: accentColor, width: 2),
                         ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
-                      validator: (v) => v?.isEmpty ?? true ? 'Required' : null,
+                      validator: (v) => v?.isEmpty ?? true ? 'Username is required' : null,
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 14),
 
                     // Password
-                    const Text(
-                      'Password',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF1E293B),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
                     TextFormField(
                       controller: passwordController,
+                      style: const TextStyle(fontSize: 14),
                       decoration: InputDecoration(
+                        labelText: 'Password',
+                        labelStyle: TextStyle(color: Colors.grey.shade700, fontSize: 13),
                         hintText: 'Enter password',
-                        hintStyle: TextStyle(color: Colors.grey.shade400),
+                        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
                         filled: true,
                         fillColor: Colors.grey.shade50,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
                           borderSide: BorderSide(color: Colors.grey.shade300),
                         ),
                         enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
                           borderSide: BorderSide(color: Colors.grey.shade300),
                         ),
                         focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFF3B82F6), width: 2),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
+                          borderSide: const BorderSide(color: accentColor, width: 2),
                         ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
                       obscureText: true,
                       validator: (v) {
-                        if (v?.isEmpty ?? true) return 'Required';
-                        if (v!.length < 6) return 'Min 6 characters';
+                        if (v?.isEmpty ?? true) return 'Password is required';
+                        if (v!.length < 6) return 'Password must be at least 6 characters';
                         return null;
                       },
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 14),
 
                     // Role
-                    const Text(
-                      'Role',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF1E293B),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
                     DropdownButtonFormField<String>(
                       value: selectedRole,
+                      style: const TextStyle(fontSize: 14, color: Color(0xFF1E293B)),
+                      isExpanded: true,
                       decoration: InputDecoration(
-                        hintText: 'Select role',
-                        hintStyle: TextStyle(color: Colors.grey.shade400),
+                        labelText: 'Role',
+                        labelStyle: TextStyle(color: Colors.grey.shade700, fontSize: 13),
                         filled: true,
                         fillColor: Colors.grey.shade50,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
                           borderSide: BorderSide(color: Colors.grey.shade300),
                         ),
                         enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
                           borderSide: BorderSide(color: Colors.grey.shade300),
                         ),
                         focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFF3B82F6), width: 2),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
+                          borderSide: const BorderSide(color: accentColor, width: 2),
                         ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
                       items: const [
-                        DropdownMenuItem(value: 'admin', child: Text('Admin')),
-                        DropdownMenuItem(value: 'lab_tech', child: Text('Lab Tech')),
-                        DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
+                        DropdownMenuItem(value: 'admin', child: Text('Admin', style: TextStyle(fontSize: 13))),
+                        DropdownMenuItem(value: 'lab_tech', child: Text('Lab Tech', style: TextStyle(fontSize: 13))),
+                        DropdownMenuItem(value: 'viewer', child: Text('Viewer', style: TextStyle(fontSize: 13))),
                       ],
                       onChanged: (value) {
                         if (value != null) {
@@ -282,44 +255,37 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                         }
                       },
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 14),
 
                     // Session Timeout
-                    const Text(
-                      'Session Timeout',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: Color(0xFF1E293B),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
                     DropdownButtonFormField<int>(
                       value: sessionTimeout,
+                      style: const TextStyle(fontSize: 14, color: Color(0xFF1E293B)),
+                      isExpanded: true,
                       decoration: InputDecoration(
-                        hintText: 'Select session timeout',
-                        hintStyle: TextStyle(color: Colors.grey.shade400),
+                        labelText: 'Session Timeout',
+                        labelStyle: TextStyle(color: Colors.grey.shade700, fontSize: 13),
                         filled: true,
                         fillColor: Colors.grey.shade50,
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
                           borderSide: BorderSide(color: Colors.grey.shade300),
                         ),
                         enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
                           borderSide: BorderSide(color: Colors.grey.shade300),
                         ),
                         focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: Color(0xFF3B82F6), width: 2),
+                          borderRadius: BorderRadius.circular(inputBorderRadius),
+                          borderSide: const BorderSide(color: accentColor, width: 2),
                         ),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
                       items: const [
-                        DropdownMenuItem(value: 1800, child: Text('30 minutes')),
-                        DropdownMenuItem(value: 3600, child: Text('1 hour')),
-                        DropdownMenuItem(value: 7200, child: Text('2 hours')),
-                        DropdownMenuItem(value: 14400, child: Text('4 hours')),
+                        DropdownMenuItem(value: 1800, child: Text('30 minutes', style: TextStyle(fontSize: 13))),
+                        DropdownMenuItem(value: 3600, child: Text('1 hour', style: TextStyle(fontSize: 13))),
+                        DropdownMenuItem(value: 7200, child: Text('2 hours', style: TextStyle(fontSize: 13))),
+                        DropdownMenuItem(value: 14400, child: Text('4 hours', style: TextStyle(fontSize: 13))),
                       ],
                       onChanged: (value) {
                         if (value != null) {
@@ -338,7 +304,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w500,
-                            color: Color(0xFF1E293B),
+                            color: primaryColor,
                           ),
                         ),
                         Switch(
@@ -346,11 +312,11 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                           onChanged: (value) {
                             setDialogState(() => enableBiometric = value);
                           },
-                          activeColor: const Color(0xFF3B82F6),
+                          activeColor: accentColor,
                         ),
                       ],
                     ),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 24),
 
                     // Buttons
                     Row(
@@ -392,18 +358,18 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                               }
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF3B82F6),
+                              backgroundColor: accentColor,
                               foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              padding: const EdgeInsets.symmetric(vertical: 12), // Reduced padding
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(8), // Reduced border radius
                               ),
                               elevation: 0,
                             ),
                             child: const Text(
                               'Create User',
                               style: TextStyle(
-                                fontSize: 15,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -414,17 +380,17 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                           child: OutlinedButton(
                             onPressed: () => Navigator.pop(context, false),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.grey.shade700,
-                              padding: const EdgeInsets.symmetric(vertical: 16),
+                              foregroundColor: primaryColor, // Consistent color
+                              padding: const EdgeInsets.symmetric(vertical: 12),
                               side: BorderSide(color: Colors.grey.shade300),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                             ),
                             child: const Text(
                               'Cancel',
                               style: TextStyle(
-                                fontSize: 15,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -441,6 +407,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
       ),
     );
   }
+
 
   Future<void> _toggleUserStatus(int userId, bool currentStatus) async {
     setState(() {
@@ -486,11 +453,12 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
 
   String _formatSessionTimeout(int seconds) {
     if (seconds < 3600) {
-      return '${(seconds / 60).round()}:00';
+      return '${(seconds / 60).round()} min';
     } else {
       final hours = (seconds / 3600).floor();
       final mins = ((seconds % 3600) / 60).round();
-      return '${hours.toString().padLeft(2, '0')}:${mins.toString().padLeft(2, '0')}:00';
+      if (mins == 0) return '$hours hr';
+      return '${hours}hr ${mins}min';
     }
   }
 
@@ -501,11 +469,13 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
       final now = DateTime.now();
       final diff = now.difference(dt);
 
-      if (diff.inMinutes < 5) return '${diff.inMinutes} min ago';
+      if (diff.inMinutes < 5) return 'Now';
       if (diff.inHours < 1) return '${diff.inMinutes} min ago';
       if (diff.inHours < 24) return '${diff.inHours} hour${diff.inHours > 1 ? "s" : ""} ago';
       if (diff.inDays < 7) return '${diff.inDays} day${diff.inDays > 1 ? "s" : ""} ago';
-      return 'Yesterday';
+
+      // Changed to a shorter format for table cell
+      return '${dt.day}/${dt.month}/${dt.year.toString().substring(2)}';
     } catch (e) {
       return lastLogin;
     }
@@ -520,7 +490,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
           : RefreshIndicator(
         onRefresh: _loadData,
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(16), // Reduced outer padding from 24
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -534,16 +504,16 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                       const Text(
                         'User Management',
                         style: TextStyle(
-                          fontSize: 28,
+                          fontSize: 24, // Reduced font size from 28
                           fontWeight: FontWeight.bold,
                           color: Color(0xFF1E293B),
                         ),
                       ),
-                      const SizedBox(height: 4),
+                      const SizedBox(height: 2), // Reduced spacing
                       Text(
                         'Manage users, roles, and access control',
                         style: TextStyle(
-                          fontSize: 14,
+                          fontSize: 13, // Reduced font size
                           color: Colors.grey.shade600,
                         ),
                       ),
@@ -554,20 +524,20 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                     style: ElevatedButton.styleFrom(
                       backgroundColor: const Color(0xFF3B82F6),
                       foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), // Reduced padding
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(8),
                       ),
                     ),
-                    icon: const Icon(Icons.add, size: 20),
+                    icon: const Icon(Icons.add, size: 18), // Reduced icon size
                     label: const Text(
                       'Add New User',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600), // Reduced font size
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16), // Reduced spacing from 24
 
               // Stats Cards
               Row(
@@ -580,7 +550,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                       Icons.people,
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 12), // Reduced spacing
                   Expanded(
                     child: _buildStatCard(
                       'Active Users',
@@ -589,7 +559,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                       Icons.check_circle,
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 12), // Reduced spacing
                   Expanded(
                     child: _buildStatCard(
                       'Biometric Enrolled',
@@ -598,7 +568,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                       Icons.fingerprint,
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 12), // Reduced spacing
                   Expanded(
                     child: _buildStatCard(
                       'Admins',
@@ -609,36 +579,36 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16), // Reduced spacing from 24
 
               // Users Table
               Container(
                 decoration: BoxDecoration(
                   color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10), // Reduced border radius
                   border: Border.all(color: Colors.grey.shade200),
                 ),
                 child: Column(
                   children: [
                     // Table Header
                     Container(
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), // Reduced vertical padding
                       decoration: BoxDecoration(
                         color: Colors.grey.shade50,
                         borderRadius: const BorderRadius.vertical(
-                          top: Radius.circular(12),
+                          top: Radius.circular(10),
                         ),
                       ),
                       child: Row(
                         children: [
-                          const Expanded(flex: 2, child: Text('Name', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                          const Expanded(flex: 3, child: Text('Email', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                          const Expanded(flex: 2, child: Text('Role', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                          const Expanded(flex: 2, child: Text('Status', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                          const Expanded(flex: 2, child: Text('Biometric', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                          const Expanded(flex: 2, child: Text('Last Login', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                          const Expanded(flex: 2, child: Text('Session Timeout', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-                          const Expanded(flex: 1, child: Text('Actions', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13), textAlign: TextAlign.center)),
+                          const Expanded(flex: 2, child: Text('Name', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))), // Reduced font size
+                          const Expanded(flex: 3, child: Text('Email', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))), // Reduced font size
+                          const Expanded(flex: 2, child: Text('Role', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))), // Reduced font size
+                          const Expanded(flex: 2, child: Text('Status', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))), // Reduced font size
+                          const Expanded(flex: 2, child: Text('Bio', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))), // Reduced text and font size
+                          const Expanded(flex: 2, child: Text('Last Login', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))), // Reduced font size
+                          const Expanded(flex: 2, child: Text('Session', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))), // Reduced text and font size
+                          const Expanded(flex: 1, child: Text('Actions', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12), textAlign: TextAlign.center)), // Reduced font size
                         ],
                       ),
                     ),
@@ -656,7 +626,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                         final biometricEnrolled = _toBool(user['biometric_enrolled']);
 
                         return Container(
-                          padding: const EdgeInsets.all(16),
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), // Reduced padding
                           child: Row(
                             children: [
                               // Name
@@ -664,7 +634,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                                 flex: 2,
                                 child: Text(
                                   user['full_name'] ?? user['username'] ?? 'Unknown',
-                                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500), // Reduced font size
                                 ),
                               ),
 
@@ -673,7 +643,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                                 flex: 3,
                                 child: Text(
                                   user['email'] ?? '',
-                                  style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700), // Reduced font size
                                 ),
                               ),
 
@@ -681,16 +651,16 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                               Expanded(
                                 flex: 2,
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), // Reduced padding
                                   decoration: BoxDecoration(
                                     color: _getRoleColor(user['role'] ?? 'viewer').withOpacity(0.1),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(color: _getRoleColor(user['role'] ?? 'viewer'), width: 1.5),
+                                    borderRadius: BorderRadius.circular(16), // Reduced border radius
+                                    border: Border.all(color: _getRoleColor(user['role'] ?? 'viewer'), width: 1), // Reduced border width
                                   ),
                                   child: Text(
                                     AuthService.getRoleDisplayName(user['role'] ?? 'viewer'),
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 10, // Reduced font size
                                       fontWeight: FontWeight.w600,
                                       color: _getRoleColor(user['role'] ?? 'viewer'),
                                     ),
@@ -703,15 +673,15 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                               Expanded(
                                 flex: 2,
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4), // Reduced padding
                                   decoration: BoxDecoration(
                                     color: isActive ? Colors.green.shade50 : Colors.grey.shade100,
-                                    borderRadius: BorderRadius.circular(20),
+                                    borderRadius: BorderRadius.circular(16),
                                   ),
                                   child: Text(
                                     isActive ? 'Active' : 'Inactive',
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 10, // Reduced font size
                                       fontWeight: FontWeight.w600,
                                       color: isActive ? Colors.green.shade700 : Colors.grey.shade700,
                                     ),
@@ -727,14 +697,14 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                                   children: [
                                     Icon(
                                       biometricEnrolled ? Icons.fingerprint : Icons.fingerprint_outlined,
-                                      size: 20,
+                                      size: 16, // Reduced icon size
                                       color: biometricEnrolled ? Colors.green : Colors.grey.shade400,
                                     ),
-                                    const SizedBox(width: 6),
+                                    const SizedBox(width: 4), // Reduced spacing
                                     Text(
                                       biometricEnrolled ? 'Enrolled' : 'Not enrolled',
                                       style: TextStyle(
-                                        fontSize: 13,
+                                        fontSize: 11, // Reduced font size
                                         color: biometricEnrolled ? Colors.green.shade700 : Colors.grey.shade600,
                                       ),
                                     ),
@@ -747,7 +717,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                                 flex: 2,
                                 child: Text(
                                   _formatLastLogin(user['last_login']),
-                                  style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700), // Reduced font size
                                 ),
                               ),
 
@@ -756,7 +726,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                                 flex: 2,
                                 child: Text(
                                   _formatSessionTimeout(user['session_timeout'] ?? 3600),
-                                  style: TextStyle(fontSize: 13, color: Colors.grey.shade700),
+                                  style: TextStyle(fontSize: 12, color: Colors.grey.shade700), // Reduced font size
                                 ),
                               ),
 
@@ -767,7 +737,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     IconButton(
-                                      icon: const Icon(Icons.edit, size: 18),
+                                      icon: const Icon(Icons.edit, size: 16), // Reduced icon size
                                       onPressed: () {
                                         // TODO: Edit user
                                       },
@@ -776,7 +746,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                                     ),
                                     if (!isCurrentUser)
                                       IconButton(
-                                        icon: const Icon(Icons.delete, size: 18),
+                                        icon: const Icon(Icons.delete, size: 16), // Reduced icon size
                                         onPressed: () {
                                           // TODO: Delete user
                                         },
@@ -803,10 +773,10 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
 
   Widget _buildStatCard(String title, String value, Color color, IconData icon) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16), // Reduced padding from 20
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(10), // Reduced border radius
         border: Border.all(color: Colors.grey.shade200),
       ),
       child: Column(
@@ -815,30 +785,30 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(6), // Reduced padding
                 decoration: BoxDecoration(
                   color: color.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(6), // Reduced border radius
                 ),
-                child: Icon(icon, color: color, size: 20),
+                child: Icon(icon, color: color, size: 18), // Reduced icon size
               ),
               const Spacer(),
             ],
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12), // Reduced spacing
           Text(
             value,
             style: const TextStyle(
-              fontSize: 28,
+              fontSize: 24, // Reduced font size from 28
               fontWeight: FontWeight.bold,
               color: Color(0xFF1E293B),
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2), // Reduced spacing
           Text(
             title,
             style: TextStyle(
-              fontSize: 13,
+              fontSize: 12, // Reduced font size from 13
               color: Colors.grey.shade600,
             ),
           ),

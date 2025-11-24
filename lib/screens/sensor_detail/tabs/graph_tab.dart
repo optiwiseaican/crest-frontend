@@ -18,17 +18,16 @@ class _GraphTabState extends State<GraphTab> {
   final List<PhDataPoint> _dataPoints = [];
 
   // Settings
-  int _intervalSeconds = 5;
+  int _intervalSeconds = 1;
   Timer? _recordTimer;
   bool _isRecording = false;
-
-  // Available intervals
-  final List<int> _availableIntervals = [1, 5, 10, 20];
+  String _selectedMode = 'Live'; // Live, Historical
 
   @override
   void initState() {
     super.initState();
-    // Don't start automatically - wait for user to click Start button
+    // Start recording automatically in Live mode
+    _startRecording();
   }
 
   @override
@@ -42,13 +41,12 @@ class _GraphTabState extends State<GraphTab> {
 
     setState(() {
       _isRecording = true;
-      _dataPoints.clear(); // Clear old data
     });
 
     // Record first point immediately
     _recordDataPoint();
 
-    // Set up periodic recording
+    // Set up periodic recording (1 second for live graph)
     _recordTimer = Timer.periodic(Duration(seconds: _intervalSeconds), (timer) {
       _recordDataPoint();
     });
@@ -80,41 +78,42 @@ class _GraphTabState extends State<GraphTab> {
         temperature: deviceData.temperature,
         timeInSeconds: timeInSeconds,
       ));
+
+      // Keep only last 20 seconds of data for live view
+      if (_dataPoints.length > 20) {
+        _dataPoints.removeAt(0);
+        // Recalculate time offsets
+        final firstTime = _dataPoints.first.timestamp;
+        for (var i = 0; i < _dataPoints.length; i++) {
+          _dataPoints[i] = PhDataPoint(
+            timestamp: _dataPoints[i].timestamp,
+            ph: _dataPoints[i].ph,
+            temperature: _dataPoints[i].temperature,
+            timeInSeconds: _dataPoints[i].timestamp.difference(firstTime).inMilliseconds / 1000.0,
+          );
+        }
+      }
     });
   }
 
-  void _clearData() {
+  void _onModeChanged(String mode) {
     setState(() {
-      _dataPoints.clear();
+      _selectedMode = mode;
     });
 
+    if (mode == 'Live' && !_isRecording) {
+      _startRecording();
+    } else if (mode == 'Historical') {
+      _stopRecording();
+    }
+  }
+
+  void _exportData() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Graph data cleared'),
-        backgroundColor: Colors.green,
-        duration: Duration(seconds: 1),
-      ),
-    );
-  }
-
-  void _changeInterval(int? newInterval) {
-    if (newInterval == null || newInterval == _intervalSeconds) return;
-
-    setState(() {
-      _intervalSeconds = newInterval;
-    });
-
-    // Restart recording with new interval
-    if (_isRecording) {
-      _stopRecording();
-      _startRecording();
-    }
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Interval changed to $_intervalSeconds seconds'),
+        content: Text('Export functionality coming soon'),
         backgroundColor: Colors.blue,
-        duration: const Duration(seconds: 1),
+        duration: Duration(seconds: 2),
       ),
     );
   }
@@ -125,9 +124,10 @@ class _GraphTabState extends State<GraphTab> {
       color: Colors.grey.shade50,
       padding: const EdgeInsets.all(16),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header controls
-          _buildControlBar(),
+          // Header with title and mode selector
+          _buildHeader(),
           const SizedBox(height: 16),
 
           // Graph
@@ -137,172 +137,74 @@ class _GraphTabState extends State<GraphTab> {
 
           const SizedBox(height: 16),
 
-          // Stats footer
-          _buildStatsFooter(),
+          // Stats cards (Average and Range)
+          _buildStatsCards(),
         ],
       ),
     );
   }
 
-  Widget _buildControlBar() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
+  Widget _buildHeader() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        const Text(
+          'Real-Time Graph',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: Colors.black87,
           ),
-        ],
+        ),
+        Row(
+          children: [
+            // Live button
+            _buildModeButton('Live', _selectedMode == 'Live'),
+            const SizedBox(width: 8),
+            // Historical button
+            _buildModeButton('Historical', _selectedMode == 'Historical'),
+            const SizedBox(width: 8),
+            // Export button
+            OutlinedButton.icon(
+              onPressed: _exportData,
+              icon: const Icon(Icons.download, size: 16),
+              label: const Text('Export'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.black87,
+                side: BorderSide(color: Colors.grey.shade300),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildModeButton(String label, bool isSelected) {
+    return ElevatedButton(
+      onPressed: () => _onModeChanged(label),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: isSelected ? Colors.blue : Colors.white,
+        foregroundColor: isSelected ? Colors.white : Colors.black87,
+        elevation: 0,
+        side: BorderSide(
+          color: isSelected ? Colors.blue : Colors.grey.shade300,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(8),
+        ),
       ),
-      child: Row(
-        children: [
-          // Status indicator
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: _isRecording ? Colors.green.shade50 : Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: _isRecording ? Colors.green : Colors.grey.shade300,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: _isRecording ? Colors.green : Colors.grey,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  _isRecording ? 'Recording' : 'Stopped',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: _isRecording ? Colors.green.shade900 : Colors.grey.shade700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(width: 16),
-
-          // Interval selector
-          const Text(
-            'Select Interval',
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: Colors.black87,
-            ),
-          ),
-          const SizedBox(width: 12),
-
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade50,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.grey.shade300),
-            ),
-            child: DropdownButton<int>(
-              value: _intervalSeconds,
-              underline: const SizedBox(),
-              icon: const Icon(Icons.arrow_drop_down, size: 20),
-              items: _availableIntervals.map((interval) {
-                return DropdownMenuItem<int>(
-                  value: interval,
-                  child: Text(
-                    '$interval sec',
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                );
-              }).toList(),
-              onChanged: _changeInterval,
-            ),
-          ),
-
-          const Spacer(),
-
-          // Data points counter
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            decoration: BoxDecoration(
-              color: Colors.blue.shade50,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.blue.shade200),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.show_chart, size: 16, color: Colors.blue.shade700),
-                const SizedBox(width: 6),
-                Text(
-                  '${_dataPoints.length} points',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.blue.shade900,
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(width: 12),
-
-          // Start/Stop button
-          ElevatedButton.icon(
-            onPressed: _isRecording ? _stopRecording : _startRecording,
-            icon: Icon(
-              _isRecording ? Icons.stop : Icons.play_arrow,
-              size: 18,
-            ),
-            label: Text(_isRecording ? 'Stop' : 'Start'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _isRecording ? Colors.red : Colors.green,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-          ),
-
-          const SizedBox(width: 8),
-
-          // Clear button
-          OutlinedButton.icon(
-            onPressed: _dataPoints.isEmpty ? null : _clearData,
-            icon: const Icon(Icons.clear_all, size: 18),
-            label: const Text('Clear'),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Colors.orange,
-              side: BorderSide(
-                color: _dataPoints.isEmpty
-                    ? Colors.grey.shade300
-                    : Colors.orange.withOpacity(0.5),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-          ),
-        ],
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
@@ -314,133 +216,85 @@ class _GraphTabState extends State<GraphTab> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
       ),
       child: _dataPoints.isEmpty
           ? _buildEmptyState()
           : SfCartesianChart(
-        title: ChartTitle(
-          text: 'Real-Time pH Monitoring',
-          textStyle: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            color: Colors.black87,
-          ),
-        ),
         primaryXAxis: NumericAxis(
           title: AxisTitle(
-            text: 'Time (seconds)',
+            text: '',
             textStyle: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Colors.black87,
+              fontSize: 12,
+              color: Colors.black54,
             ),
           ),
           majorGridLines: MajorGridLines(
             width: 1,
-            color: Colors.grey.shade200,
-            dashArray: const [5, 5],
-          ),
-          minorGridLines: MinorGridLines(
-            width: 0.5,
             color: Colors.grey.shade100,
-            dashArray: const [3, 3],
+          ),
+          minorGridLines: const MinorGridLines(width: 0),
+          axisLine: AxisLine(color: Colors.grey.shade300, width: 1),
+          labelStyle: const TextStyle(
+            fontSize: 11,
+            color: Colors.black54,
           ),
           edgeLabelPlacement: EdgeLabelPlacement.shift,
+          labelFormat: '{value}s',
         ),
         primaryYAxis: NumericAxis(
-          title: AxisTitle(
-            text: 'pH Value',
-            textStyle: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Colors.black87,
-            ),
-          ),
           minimum: 0,
-          maximum: 14,
-          interval: 1,
+          maximum: 10,
+          interval: 2,
           majorGridLines: MajorGridLines(
             width: 1,
-            color: Colors.grey.shade200,
-            dashArray: const [5, 5],
-          ),
-          minorGridLines: MinorGridLines(
-            width: 0.5,
             color: Colors.grey.shade100,
-            dashArray: const [3, 3],
           ),
-          minorTicksPerInterval: 1,
-        ),
-        tooltipBehavior: TooltipBehavior(
-          enable: true,
-          color: Colors.black87,
-          textStyle: const TextStyle(
-            color: Colors.white,
+          minorGridLines: const MinorGridLines(width: 0),
+          axisLine: AxisLine(color: Colors.grey.shade300, width: 1),
+          labelStyle: const TextStyle(
             fontSize: 11,
-            fontWeight: FontWeight.w500,
+            color: Colors.black54,
           ),
-          format: 'Time: point.xs\npH: point.y\nTemp: point.temp°C',
-          activationMode: ActivationMode.singleTap,
         ),
-        zoomPanBehavior: ZoomPanBehavior(
-          enablePinching: true,
-          enablePanning: true,
-          enableDoubleTapZooming: true,
-          zoomMode: ZoomMode.x,
-        ),
-        trackballBehavior: TrackballBehavior(
-          enable: true,
-          activationMode: ActivationMode.singleTap,
-          tooltipSettings: const InteractiveTooltip(
-            enable: true,
-            color: Colors.black87,
-            textStyle: TextStyle(
-              color: Colors.white,
-              fontSize: 11,
-            ),
-          ),
-          lineColor: Colors.blue,
-          lineWidth: 1,
-          lineDashArray: const [5, 5],
-        ),
+        plotAreaBorderWidth: 0,
         series: <CartesianSeries<PhDataPoint, double>>[
-          // Main pH line with area
-          SplineAreaSeries<PhDataPoint, double>(
+          // Main pH line
+          SplineSeries<PhDataPoint, double>(
             dataSource: _dataPoints,
             xValueMapper: (PhDataPoint point, _) => point.timeInSeconds,
             yValueMapper: (PhDataPoint point, _) => point.ph,
-            name: 'pH',
-            color: Colors.blue.withValues(alpha: 0.3),
-            borderColor: Colors.black,
-            borderWidth: 3,
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.blue.withValues(alpha: 0.4),
-                Colors.blue.withValues(alpha: 0.05),
-              ],
-            ),
-            markerSettings: const MarkerSettings(
-              isVisible: true,
-              height: 8,
-              width: 8,
-              color: Colors.white,
-              borderColor: Colors.black,
-              borderWidth: 2,
-              shape: DataMarkerType.circle,
-            ),
+            color: Colors.blue,
+            width: 3,
             splineType: SplineType.natural,
-            animationDuration: 250,
+            animationDuration: 0,
           ),
         ],
+        trackballBehavior: TrackballBehavior(
+          enable: true,
+          activationMode: ActivationMode.singleTap,
+          tooltipSettings: InteractiveTooltip(
+            enable: true,
+            color: Colors.white,
+            borderColor: Colors.grey.shade300,
+            borderWidth: 1,
+            textStyle: const TextStyle(
+              color: Colors.black87,
+              fontSize: 11,
+            ),
+            format: 'point.xs\nvalue: point.y',
+          ),
+          lineColor: Colors.grey.shade400,
+          lineWidth: 1,
+          lineDashArray: const [5, 5],
+          markerSettings: const TrackballMarkerSettings(
+            markerVisibility: TrackballVisibilityMode.visible,
+            height: 8,
+            width: 8,
+            color: Colors.blue,
+            borderWidth: 2,
+            borderColor: Colors.white,
+          ),
+        ),
       ),
     );
   }
@@ -466,7 +320,7 @@ class _GraphTabState extends State<GraphTab> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Click "Start" to begin recording pH data',
+            'Graph will start recording automatically',
             style: TextStyle(
               fontSize: 14,
               color: Colors.grey.shade500,
@@ -477,111 +331,74 @@ class _GraphTabState extends State<GraphTab> {
     );
   }
 
-  Widget _buildStatsFooter() {
+  Widget _buildStatsCards() {
     if (_dataPoints.isEmpty) {
-      return const SizedBox();
+      return Row(
+        children: [
+          Expanded(child: _buildStatCard('Average', '-- pH', Colors.blue.shade50)),
+          const SizedBox(width: 16),
+          Expanded(child: _buildStatCard('Range', '-- - --', Colors.blue.shade50)),
+        ],
+      );
     }
 
     final phValues = _dataPoints.map((p) => p.ph).toList();
     final minPh = phValues.reduce((a, b) => a < b ? a : b);
     final maxPh = phValues.reduce((a, b) => a > b ? a : b);
     final avgPh = phValues.reduce((a, b) => a + b) / phValues.length;
-    final currentPh = phValues.last;
-    final duration = _dataPoints.last.timeInSeconds;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _buildStatItem(
-            'Current pH',
-            currentPh.toStringAsFixed(2),
-            Icons.circle,
-            Colors.blue,
-          ),
-          _buildStatItem(
-            'Average pH',
-            avgPh.toStringAsFixed(2),
-            Icons.show_chart,
-            Colors.purple,
-          ),
-          _buildStatItem(
-            'Min pH',
-            minPh.toStringAsFixed(2),
-            Icons.arrow_downward,
-            Colors.orange,
-          ),
-          _buildStatItem(
-            'Max pH',
-            maxPh.toStringAsFixed(2),
-            Icons.arrow_upward,
-            Colors.green,
-          ),
-          _buildStatItem(
-            'Duration',
-            _formatTime(duration),
-            Icons.timer,
-            Colors.red,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatItem(String label, String value, IconData icon, Color color) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+    return Row(
       children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 16, color: color),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey.shade600,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-          ],
+        Expanded(
+          child: _buildStatCard(
+            'Average',
+            '${avgPh.toStringAsFixed(2)} pH',
+            Colors.blue.shade50,
+          ),
         ),
-        const SizedBox(height: 4),
-        Text(
-          value,
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-            color: color,
+        const SizedBox(width: 16),
+        Expanded(
+          child: _buildStatCard(
+            'Range',
+            '${minPh.toStringAsFixed(2)} - ${maxPh.toStringAsFixed(2)}',
+            Colors.blue.shade50,
           ),
         ),
       ],
     );
   }
 
-  String _formatTime(double seconds) {
-    final duration = Duration(seconds: seconds.toInt());
-    if (duration.inHours > 0) {
-      return '${duration.inHours}h ${duration.inMinutes.remainder(60)}m';
-    } else if (duration.inMinutes > 0) {
-      return '${duration.inMinutes}m ${duration.inSeconds.remainder(60)}s';
-    } else {
-      return '${duration.inSeconds}s';
-    }
+  Widget _buildStatCard(String label, String value, Color backgroundColor) {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              color: Colors.grey.shade600,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w600,
+              color: Colors.blue,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -589,7 +406,7 @@ class PhDataPoint {
   final DateTime timestamp;
   final double ph;
   final double temperature;
-  final double timeInSeconds;
+  double timeInSeconds;
 
   PhDataPoint({
     required this.timestamp,

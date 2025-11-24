@@ -68,10 +68,10 @@ class _UserProfileWidgetState extends State<UserProfileWidget> {
   Widget build(BuildContext context) {
     if (_isLoading) {
       return const Padding(
-        padding: EdgeInsets.all(8.0),
+        padding: EdgeInsets.all(6.0),
         child: SizedBox(
-          width: 20,
-          height: 20,
+          width: 16,
+          height: 16,
           child: CircularProgressIndicator(strokeWidth: 2),
         ),
       );
@@ -79,58 +79,67 @@ class _UserProfileWidgetState extends State<UserProfileWidget> {
 
     if (_user == null) {
       return IconButton(
-        icon: const Icon(Icons.account_circle),
+        icon: const Icon(Icons.account_circle, size: 20),
         onPressed: _handleLogout,
       );
     }
 
     return PopupMenuButton<String>(
-      offset: const Offset(0, 50),
+      offset: const Offset(0, 40),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        // Padding adjusted slightly to reduce vertical space
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(8),
           border: Border.all(color: Colors.grey.shade300),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
+          // Ensure vertical contents are centered in the available AppBar height
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             CircleAvatar(
-              radius: 18,
+              radius: 14,
               backgroundColor: _getRoleColor(_user!['role']),
               child: Text(
                 (_user!['username'] as String).substring(0, 1).toUpperCase(),
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
+                  fontSize: 12,
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              // Crucial change: Minimize the Column's vertical space
               mainAxisSize: MainAxisSize.min,
+              // Crucial change: Vertically center the text within the Column's min space
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
                   _user!['username'],
                   style: const TextStyle(
                     fontWeight: FontWeight.w600,
-                    fontSize: 14,
+                    fontSize: 11,
+                    height: 1.0, // Set height to 1.0 to minimize line height
                   ),
                 ),
                 Text(
                   AuthService.getRoleDisplayName(_user!['role']),
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 9,
                     color: _getRoleColor(_user!['role']),
                     fontWeight: FontWeight.w500,
+                    height: 1.0, // Set height to 1.0 to minimize line height
                   ),
                 ),
               ],
             ),
-            const SizedBox(width: 8),
-            const Icon(Icons.arrow_drop_down, size: 20),
+            const SizedBox(width: 6),
+            const Icon(Icons.arrow_drop_down, size: 16),
           ],
         ),
       ),
@@ -144,35 +153,35 @@ class _UserProfileWidgetState extends State<UserProfileWidget> {
                 _user!['full_name'] ?? _user!['username'],
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
-                  fontSize: 16,
+                  fontSize: 13,
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               Text(
                 _user!['email'],
                 style: TextStyle(
                   color: Colors.grey.shade600,
-                  fontSize: 13,
+                  fontSize: 11,
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                 decoration: BoxDecoration(
                   color: _getRoleColor(_user!['role']).withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: _getRoleColor(_user!['role'])),
                 ),
                 child: Text(
                   AuthService.getRoleDisplayName(_user!['role']),
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: 9,
                     fontWeight: FontWeight.w600,
                     color: _getRoleColor(_user!['role']),
                   ),
                 ),
               ),
-              const Divider(height: 24),
+              const Divider(height: 18),
             ],
           ),
         ),
@@ -181,9 +190,9 @@ class _UserProfileWidgetState extends State<UserProfileWidget> {
             value: 'users',
             child: Row(
               children: [
-                Icon(Icons.people, size: 20),
-                SizedBox(width: 12),
-                Text('Manage Users'),
+                Icon(Icons.people, size: 16),
+                SizedBox(width: 10),
+                Text('Manage Users', style: TextStyle(fontSize: 12)),
               ],
             ),
           ),
@@ -192,9 +201,9 @@ class _UserProfileWidgetState extends State<UserProfileWidget> {
             value: 'admin_activity',
             child: Row(
               children: [
-                Icon(Icons.admin_panel_settings, size: 20),
-                SizedBox(width: 12),
-                Text('All Users Activity'),
+                Icon(Icons.admin_panel_settings, size: 16),
+                SizedBox(width: 10),
+                Text('All Users Activity', style: TextStyle(fontSize: 12)),
               ],
             ),
           ),
@@ -202,9 +211,9 @@ class _UserProfileWidgetState extends State<UserProfileWidget> {
           value: 'activity',
           child: Row(
             children: [
-              Icon(Icons.history, size: 20),
-              SizedBox(width: 12),
-              Text('My Activity'),
+              Icon(Icons.history, size: 16),
+              SizedBox(width: 10),
+              Text('My Activity', style: TextStyle(fontSize: 12)),
             ],
           ),
         ),
@@ -212,9 +221,9 @@ class _UserProfileWidgetState extends State<UserProfileWidget> {
           value: 'settings',
           child: Row(
             children: [
-              Icon(Icons.settings, size: 20),
-              SizedBox(width: 12),
-              Text('Settings'),
+              Icon(Icons.settings, size: 16),
+              SizedBox(width: 10),
+              Text('Settings', style: TextStyle(fontSize: 12)),
             ],
           ),
         ),
@@ -223,9 +232,9 @@ class _UserProfileWidgetState extends State<UserProfileWidget> {
           value: 'logout',
           child: Row(
             children: [
-              Icon(Icons.logout, size: 20, color: Colors.red),
-              SizedBox(width: 12),
-              Text('Logout', style: TextStyle(color: Colors.red)),
+              Icon(Icons.logout, size: 16, color: Colors.red),
+              SizedBox(width: 10),
+              Text('Logout', style: TextStyle(color: Colors.red, fontSize: 12)),
             ],
           ),
         ),
