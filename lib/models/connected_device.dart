@@ -1,49 +1,51 @@
-import '../utils/sensor_type.dart';
+import 'package:flutter/material.dart';
+
+enum SensorType {
+  ph(
+    label: 'pH',
+    color: Colors.blue,
+    icon: Icons.water_drop,
+  ),
+  ec(
+    label: 'EC',
+    color: Colors.green,
+    icon: Icons.flash_on,
+  ),
+  doSensor(
+    label: 'DO',
+    color: Colors.purple,
+    icon: Icons.hub_outlined,
+  );
+
+  final String label;
+  final Color color;
+  final IconData icon;
+
+  const SensorType({
+    required this.label,
+    required this.color,
+    required this.icon,
+  });
+}
 
 class ConnectedDevice {
-  final SensorType type;
-  final bool online;
-  final String dataSource; // NEW: "dummy", "real_sensor", "fallback_dummy"
+  final SensorType sensorType;
+  final bool isOnline;
+  final String dataSource;
 
-  ConnectedDevice(this.type, this.online, {this.dataSource = 'dummy'});
+  ConnectedDevice({
+    required this.sensorType,
+    required this.isOnline,
+    required this.dataSource,
+  });
 
-  String get name => switch (type) {
-    SensorType.ph => 'pH Probe',
-    SensorType.ec => 'EC Sensor',
-    SensorType.dox => 'DO Sensor', // <-- ADDED
-  };
-
-  // NEW: Get detailed status text based on connection and data source
-  String get detailedStatus {
-    if (dataSource == 'dummy') {
-      return 'Simulated (dummy mode)';
-    } else if (dataSource == 'real_sensor') {
-      return 'Connected';
-    } else if (dataSource == 'fallback_dummy') {
-      return 'Not found - using dummy data';
-    }
-    return online ? 'Connected' : 'Not connected';
+  Color getStatusColor() {
+    if (!isOnline) return Colors.red;
+    return Colors.green;
   }
 
-  // NEW: Get simple status for UI
-  String get simpleStatus {
-    if (dataSource == 'dummy') {
-      return 'Simulated';
-    } else if (dataSource == 'real_sensor') {
-      return 'Connected';
-    } else if (dataSource == 'fallback_dummy') {
-      return 'Not connected';
-    }
-    return online ? 'Connected' : 'Not connected';
+  String getStatusText() {
+    if (!isOnline) return 'Offline';
+    return 'Real Sensor';
   }
-
-  // NEW: Get status color based on data source
-  // Green = real sensor
-  // Blue = dummy mode (intentional simulation)
-  // Orange = fallback dummy (sensor requested but not found)
-  // Red = completely offline
-  bool get isGreen => dataSource == 'real_sensor';
-  bool get isBlue => dataSource == 'dummy';
-  bool get isOrange => dataSource == 'fallback_dummy';
-  bool get isRed => !online && dataSource != 'dummy';
 }

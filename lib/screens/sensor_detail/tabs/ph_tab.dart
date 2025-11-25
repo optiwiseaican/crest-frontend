@@ -1,11 +1,9 @@
+// ph_tab.dart
 import 'package:flutter/material.dart';
 import '../../../models/device_data.dart';
 import '../../../widgets/common/data_source_banner.dart';
-import '../../../state/device_store.dart'; // Needed only for PhTile if you keep it inline elsewhere
+import '../../../state/device_store.dart';
 
-// -----------------------------------------------------------------------------
-// DESIGN TOKENS
-// -----------------------------------------------------------------------------
 class DS {
   static const radius = 12.0;
   static const gap = 12.0;
@@ -23,9 +21,6 @@ class DS {
   static const brand = Color(0xFF6236FF);
 }
 
-// -----------------------------------------------------------------------------
-// MAIN TAB
-// -----------------------------------------------------------------------------
 class PhTab extends StatelessWidget {
   final DeviceData data;
   const PhTab({super.key, required this.data});
@@ -37,14 +32,13 @@ class PhTab extends StatelessWidget {
       padding: const EdgeInsets.all(10),
       child: Column(
         children: [
-          DataSourceBanner(dataSource: data.dataSource),
+          DataSourceBanner(dataSource: data.dataSource, isOnline: data.sensorsConnected.ph),
           const SizedBox(height: 10),
 
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // ========= LEFT COLUMN =========
                 Expanded(
                   flex: 5,
                   child: Column(
@@ -52,7 +46,6 @@ class PhTab extends StatelessWidget {
                       ProCard(
                         child: Row(
                           children: [
-                            // Slim pH spectrum bar
                             Container(
                               width: 16,
                               height: 110,
@@ -74,10 +67,8 @@ class PhTab extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: DS.gap),
-                            // Re-usable pH tile
                             const SizedBox(width: 110, height: 110, child: PhTile()),
                             const SizedBox(width: DS.gap),
-                            // Mode + reading details
                             Expanded(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -112,7 +103,7 @@ class PhTab extends StatelessWidget {
                                         const Icon(Icons.bolt, color: Colors.blue, size: 18),
                                         const SizedBox(width: 6),
                                         Text(
-                                          '${data.voltageMv.toStringAsFixed(1)} mV',
+                                          '${double.tryParse(data.voltageDisplay)?.toStringAsFixed(1) ?? '0.0'} mV',
                                           style: const TextStyle(
                                             fontSize: 22,
                                             fontWeight: FontWeight.w800,
@@ -146,7 +137,6 @@ class PhTab extends StatelessWidget {
 
                       const SizedBox(height: DS.gap),
 
-                      // Stats row
                       ProCard(
                         dense: true,
                         child: Row(
@@ -155,7 +145,7 @@ class PhTab extends StatelessWidget {
                               child: StatTile(
                                 icon: Icons.thermostat,
                                 label: 'Temperature',
-                                value: '${data.temperature.toStringAsFixed(1)}°C',
+                                value: '${double.tryParse(data.temp)?.toStringAsFixed(1) ?? '0.0'}°C',
                                 color: DS.warn,
                               ),
                             ),
@@ -164,8 +154,8 @@ class PhTab extends StatelessWidget {
                               child: StatTile(
                                 icon: Icons.battery_full,
                                 label: 'Battery',
-                                value: '${data.battery.toStringAsFixed(0)}%',
-                                color: _batteryColor(data.battery),
+                                value: '${data.bat}V',
+                                color: _batteryColor(double.tryParse(data.bat) ?? 0.0),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -173,9 +163,7 @@ class PhTab extends StatelessWidget {
                               child: StatTile(
                                 icon: Icons.bolt,
                                 label: 'Voltage',
-                                value: data.calibrationActive
-                                    ? '${data.voltageMv.toStringAsFixed(0)} mV'
-                                    : '${(data.voltage * 1000).toStringAsFixed(0)} mV',
+                                value: '${double.tryParse(data.voltageDisplay)?.toStringAsFixed(0) ?? '0'} mV',
                                 color: Colors.blue,
                               ),
                             ),
@@ -185,7 +173,6 @@ class PhTab extends StatelessWidget {
 
                       const SizedBox(height: DS.gap),
 
-                      // Device status grid
                       Expanded(
                         child: ProCard(
                           child: Column(
@@ -202,7 +189,7 @@ class PhTab extends StatelessWidget {
                                     Expanded(
                                       child: StatusPane(
                                         title: 'Device ID',
-                                        value: data.deviceId,
+                                        value: data.device,
                                         icon: Icons.memory,
                                       ),
                                     ),
@@ -210,13 +197,12 @@ class PhTab extends StatelessWidget {
                                     Expanded(
                                       child: StatusPane(
                                         title: 'Connection',
-                                        value: data.isConnected ? 'Connected' : 'Disconnected',
-                                        icon: data.isConnected ? Icons.wifi : Icons.wifi_off,
-                                        tint: data.isConnected
+                                        value: data.sensorsConnected.ph ? 'Connected' : 'Disconnected',
+                                        icon: data.sensorsConnected.ph ? Icons.wifi : Icons.wifi_off,
+                                        tint: data.sensorsConnected.ph
                                             ? const Color(0xFFE9F8EF)
                                             : const Color(0xFFFFEFEE),
-                                        iconColor:
-                                        data.isConnected ? DS.good : DS.bad,
+                                        iconColor: data.sensorsConnected.ph ? DS.good : DS.bad,
                                       ),
                                     ),
                                   ],
@@ -232,7 +218,6 @@ class PhTab extends StatelessWidget {
 
                 const SizedBox(width: 10),
 
-                // ========= RIGHT COLUMN =========
                 Expanded(
                   flex: 4,
                   child: ProCard(
@@ -244,14 +229,13 @@ class PhTab extends StatelessWidget {
                           title: 'Calibration Summary',
                         ),
                         const SizedBox(height: 8),
-                        // Rows read like a summary sheet
                         SummaryRow(
                           icon: Icons.trending_up,
                           iconBg: const Color(0xFFEFF9F3),
                           iconColor: DS.good,
                           label: 'Slope',
-                          value: '${data.slope.toStringAsFixed(1)}%',
-                          valueColor: _slopeColor(data.slope),
+                          value: '${data.slopeTotal.toStringAsFixed(1)}%',
+                          valueColor: _slopeColor(data.slopeTotal),
                           bold: true,
                         ),
                         const Divider(height: 18),
@@ -262,8 +246,7 @@ class PhTab extends StatelessWidget {
                           iconBg: data.calibrationActive
                               ? const Color(0xFFFFF4E6)
                               : const Color(0xFFEFF9F3),
-                          iconColor:
-                          data.calibrationActive ? DS.warn : DS.good,
+                          iconColor: data.calibrationActive ? DS.warn : DS.good,
                           label: 'Status',
                           value: data.calibrationActive ? 'Calibrating' : 'Ready',
                           bold: true,
@@ -275,12 +258,10 @@ class PhTab extends StatelessWidget {
                           iconColor: DS.brand,
                           label: 'Reading',
                           value: data.calibrationActive
-                              ? '${data.voltageMv.toStringAsFixed(1)} mV'
-                              : 'pH ${data.ph.toStringAsFixed(2)}',
+                              ? '${double.tryParse(data.voltageDisplay)?.toStringAsFixed(1) ?? '0.0'} mV'
+                              : 'pH ${double.tryParse(data.pH)?.toStringAsFixed(2) ?? '0.00'}',
                         ),
                         const Spacer(),
-                        // Legend footer
-                        // LegendBar(),
                       ],
                     ),
                   ),
@@ -293,10 +274,9 @@ class PhTab extends StatelessWidget {
     );
   }
 
-  // Helpers
   static Color _batteryColor(double b) {
-    if (b > 50) return DS.good;
-    if (b > 20) return DS.warn;
+    if (b > 3.5) return DS.good;
+    if (b > 3.2) return DS.warn;
     return DS.bad;
   }
 
@@ -307,9 +287,6 @@ class PhTab extends StatelessWidget {
   }
 }
 
-// -----------------------------------------------------------------------------
-// BUILDING BLOCKS
-// -----------------------------------------------------------------------------
 class ProCard extends StatelessWidget {
   final Widget child;
   final bool dense;
@@ -506,7 +483,6 @@ class SummaryRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        // Icon avatar
         Container(
           width: 30,
           height: 30,
@@ -540,41 +516,6 @@ class SummaryRow extends StatelessWidget {
   }
 }
 
-class LegendBar extends StatelessWidget {
-  const LegendBar({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    Widget dot(Color c) =>
-        Container(width: 10, height: 10, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(20)));
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: DS.grey100,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: DS.grey200),
-      ),
-      child: Row(
-        children: [
-          dot(DS.good), const SizedBox(width: 6),
-          const Text('Good (95–105%)', style: TextStyle(fontSize: 11)),
-          const SizedBox(width: 12),
-          dot(DS.warn), const SizedBox(width: 6),
-          const Text('OK (90–110%)', style: TextStyle(fontSize: 11)),
-          const SizedBox(width: 12),
-          dot(DS.bad), const SizedBox(width: 6),
-          const Text('Recalibrate', style: TextStyle(fontSize: 11)),
-        ],
-      ),
-    );
-  }
-}
-
-// -----------------------------------------------------------------------------
-// If you already have PhTile defined elsewhere, remove this stub and import it.
-// This keeps the same 110x104 professional tile with LIVE badge & no overflow.
-// -----------------------------------------------------------------------------
 class PhTile extends StatelessWidget {
   const PhTile({super.key});
   Color _statusColor(bool connected) => connected ? Colors.green : Colors.grey;
@@ -605,10 +546,10 @@ class PhTile extends StatelessWidget {
               children: [
                 Positioned(
                   top: 6, left: 6,
-                  child: ValueListenableBuilder(
+                  child: ValueListenableBuilder<DeviceData>(
                     valueListenable: DeviceStore.I.device,
                     builder: (_, deviceData, __) {
-                      final isLive = deviceData.isConnected == true;
+                      final isLive = deviceData.sensorsConnected.ph;
                       return Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
@@ -645,9 +586,12 @@ class PhTile extends StatelessWidget {
                     constraints: const BoxConstraints(maxWidth: 96, maxHeight: 78),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: ValueListenableBuilder(
+                      child: ValueListenableBuilder<DeviceData>(
                         valueListenable: DeviceStore.I.device,
                         builder: (_, deviceData, __) {
+                          final phValue = double.tryParse(deviceData.pH) ?? 0.0;
+                          final tempValue = double.tryParse(deviceData.temp) ?? 0.0;
+
                           return Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
@@ -666,7 +610,7 @@ class PhTile extends StatelessWidget {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                deviceData.ph.toStringAsFixed(2),
+                                phValue.toStringAsFixed(2),
                                 maxLines: 1, softWrap: false, overflow: TextOverflow.fade,
                                 style: const TextStyle(
                                   color: Colors.white, fontSize: 30,
@@ -675,7 +619,7 @@ class PhTile extends StatelessWidget {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${deviceData.temperature.toStringAsFixed(1)}°C',
+                                '${tempValue.toStringAsFixed(1)}°C',
                                 maxLines: 1, overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: Colors.white.withOpacity(.92),

@@ -1,7 +1,9 @@
+// ph_tile.dart
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../../state/device_store.dart';
+import '../../models/device_data.dart';
 
 class PhTile extends StatelessWidget {
   const PhTile();
@@ -10,7 +12,6 @@ class PhTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Prevent OS text scaling from inflating the tile and causing overflow
     final mq = MediaQuery.of(context);
 
     return MediaQuery(
@@ -41,17 +42,15 @@ class PhTile extends StatelessWidget {
               color: Colors.black.withOpacity(0.18),
               borderRadius: BorderRadius.circular(10),
             ),
-            // Use Stack so the LIVE badge doesn't consume vertical space
             child: Stack(
               children: [
-                // LIVE badge
                 Positioned(
                   top: 6,
                   left: 6,
-                  child: ValueListenableBuilder(
+                  child: ValueListenableBuilder<DeviceData>(
                     valueListenable: DeviceStore.I.device,
                     builder: (_, deviceData, __) {
-                      final isLive = deviceData.isConnected == true;
+                      final isLive = deviceData.sensorsConnected.ph;
                       return Container(
                         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                         decoration: BoxDecoration(
@@ -90,20 +89,21 @@ class PhTile extends StatelessWidget {
                   ),
                 ),
 
-                // Center content that scales down if needed
                 Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 96, maxHeight: 78),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: Alignment.center,
-                      child: ValueListenableBuilder(
+                      child: ValueListenableBuilder<DeviceData>(
                         valueListenable: DeviceStore.I.device,
                         builder: (_, deviceData, __) {
+                          final phValue = double.tryParse(deviceData.pH) ?? 0.0;
+                          final tempValue = double.tryParse(deviceData.temp) ?? 0.0;
+
                           return Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              // Label row
                               Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: const [
@@ -121,9 +121,8 @@ class PhTile extends StatelessWidget {
                                 ],
                               ),
                               const SizedBox(height: 4),
-                              // Big number (upper bound font size; FittedBox scales)
                               Text(
-                                deviceData.ph.toStringAsFixed(2),
+                                phValue.toStringAsFixed(2),
                                 maxLines: 1,
                                 softWrap: false,
                                 overflow: TextOverflow.fade,
@@ -135,9 +134,8 @@ class PhTile extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 4),
-                              // Temperature
                               Text(
-                                '${deviceData.temperature.toStringAsFixed(1)}°C',
+                                '${tempValue.toStringAsFixed(1)}°C',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(

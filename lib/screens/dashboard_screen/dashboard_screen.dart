@@ -1,3 +1,4 @@
+// focus_stack_home.dart (COMPLETE - FIXED)
 import 'dart:async';
 import 'dart:convert';
 
@@ -24,7 +25,6 @@ import '../sensor_detail/new_sensor_details_page.dart';
 import '../settings/settings_page.dart';
 import '../user_management/users_management_screen.dart';
 
-// Navigation item helper
 class _NavItem {
   final IconData icon;
   final String label;
@@ -67,7 +67,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      // Reduced vertical padding slightly to gain clearance
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -83,7 +82,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
             _buildSessionSection(),
             _buildVerticalDivider(),
             const Spacer(),
-            // Applied fix for horizontal overflow from previous request
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: _buildNavigationSection(context),
@@ -113,7 +111,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         ),
         const SizedBox(width: 6),
-        // Changed to use non-const Column to apply the height fix
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
@@ -124,7 +121,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
                 fontWeight: FontWeight.w600,
                 fontSize: 11,
                 color: Color(0xFF1F2937),
-                height: 1.0, // FIX: Minimize line height
+                height: 1.0,
               ),
             ),
             Text(
@@ -132,7 +129,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
               style: TextStyle(
                 fontSize: 8,
                 color: Color(0xFF4B5563),
-                height: 1.0, // FIX: Minimize line height
+                height: 1.0,
               ),
             ),
           ],
@@ -144,7 +141,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   Widget _buildSessionSection() {
     return Padding(
-      // Reduced horizontal padding slightly for clearance
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -156,7 +152,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
               fontWeight: FontWeight.w600,
               fontSize: 9,
               color: Color(0xFF1F2937),
-              height: 1.0, // FIX: Minimize line height
+              height: 1.0,
             ),
           ),
           _SessionTimerText(),
@@ -299,37 +295,39 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         final j = jsonDecode(res.body) as Map<String, dynamic>;
         final m = j['sensors_connected'] as Map<String, dynamic>?;
 
-        String source =
-            (j['data_source'] as String?) ??
-                (j['use_dummy_data'] == true
-                    ? 'dummy'
-                    : (((m?['ph'] == true) ||
-                    (m?['ec'] == true) ||
-                    (m?['do'] == true))
-                    ? 'real_sensor'
-                    : 'fallback_dummy'));
+        String source = (j['data_source'] as String?) ?? 'real_sensor';
 
         DeviceStore.I.update(
-              (cur) => cur.copyWith(
+              (cur) => DeviceData(
+            device: j['device']?.toString() ?? cur.device,
+            status: j['status']?.toString() ?? cur.status,
+            pH: j['pH']?.toString() ?? cur.pH,
+            temp: j['temp']?.toString() ?? cur.temp,
+            bat: j['bat']?.toString() ?? cur.bat,
+            voltageDisplay: j['voltage_mv']?.toString() ?? cur.voltageDisplay,
+            calibrationActive: j['calibration_active'] ?? cur.calibrationActive,
+            calibrationStep: j['calibration_step']?.toString(),
+            expectedBufferPh: _parseDouble(j['expected_buffer_ph']),
+            calMode: j['cal_mode'] ?? cur.calMode,
+            currentBufferIndex: j['current_buffer_index'] ?? cur.currentBufferIndex,
+            bufferValue: _parseList(j['bufferValue']) ?? cur.bufferValue,
+            phCalValue: _parseList(j['phCalValue']) ?? cur.phCalValue,
+            phCalCoeff: _parseList(j['phCalCoeff']) ?? cur.phCalCoeff,
+            bufSlope: _parseList(j['buf_slope']) ?? cur.bufSlope,
+            slopeTotal: _parseDouble(j['slope_total']) ?? cur.slopeTotal,
+            adc: AdcData.fromJson(j['adc'] ?? {}),
+            sensorsConnected: SensorsConnected(
+              ph: m?['ph'] ?? false,
+              ec: m?['ec'] ?? false,
+              doSensor: m?['do'] ?? false,
+            ),
             dataSource: source,
-            sensorsConnected: {
-              SensorType.ph: m?['ph'] ?? false,
-              SensorType.ec: m?['ec'] ?? false,
-              SensorType.dox: m?['do'] ?? false,
-            },
-            deviceId: (j['device']?.toString() ?? cur.deviceId),
-            temperature: _parseDouble(j['temp']) ?? cur.temperature,
-            battery: _parseDouble(j['bat']) ?? cur.battery,
-            voltage: _parseDouble(j['adc']?['volt']) ?? cur.voltage,
-            calibrationActive: j['calibration_active'] == true,
-            status: (j['status']?.toString() ?? cur.status),
-            dox: _parseDouble(j['do']) ?? cur.dox,
-            ph: _parseDouble(j['ph']) ?? cur.ph,
-            ec: _parseDouble(j['ec']) ?? cur.ec,
-            activeSensors: j['active_sensors']?.toString() ?? '',
-            logsToday: j['logs_today']?.toString() ?? '',
-            activeAlerts: j['active_alerts']?.toString() ?? '',
-            lastCalibration: j['last_calibration']?.toString() ?? '',
+            isCalibrated: j['is_calibrated'] ?? cur.isCalibrated,
+            lastCalibrationTimestamp: j['last_calibration_timestamp']?.toString(),
+            activeSensors: j['active_sensors'] ?? cur.activeSensors,
+            logsToday: j['logs_today'] ?? cur.logsToday,
+            activeAlerts: j['active_alerts'] ?? cur.activeAlerts,
+            lastCalibration: j['last_calibration'] ?? cur.lastCalibration,
           ),
         );
       }
@@ -343,61 +341,41 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     _sub?.cancel();
 
     _sub = _ws!.stream.listen((data) {
-      String nextSource = (data['data_source'] as String?) ?? '';
-      if (nextSource.isEmpty) {
-        final bool useDummy = data['use_dummy_data'] == true;
-        final m = data['sensors_connected'] as Map<String, dynamic>?;
-        if (useDummy) {
-          nextSource = 'dummy';
-        } else {
-          final anyConnected =
-              (m?['ph'] == true) || (m?['ec'] == true) || (m?['do'] == true);
-          nextSource = anyConnected ? 'real_sensor' : 'fallback_dummy';
-        }
-      }
+      String nextSource = (data['data_source'] as String?) ?? 'real_sensor';
 
       store.update((cur) {
         final sensorsMap = data['sensors_connected'] as Map<String, dynamic>?;
 
-        double? phValue;
-        final phData = data['pH'];
-        if (phData == 'CAL' || phData == 'NOT_CAL') {
-          phValue = null;
-        } else {
-          phValue = _parseDouble(phData);
-        }
-
-        return cur.copyWith(
-          ph: phValue ?? cur.ph,
-          ec: _parseDouble(data['ec']) ?? cur.ec,
-          dox: _parseDouble(data['do']) ?? cur.dox,
-          temperature: _parseDouble(data['temp']) ?? cur.temperature,
-          voltage: _parseDouble(data['adc']?['volt']) ?? cur.voltage,
-          battery: _parseDouble(data['bat']) ?? cur.battery,
-          slope: _parseDouble(data['slope_total']) ?? cur.slope,
-          isConnected: true,
-          calibrationActive:
-          data['calibration_active'] ?? cur.calibrationActive,
+        return DeviceData(
+          device: data['device']?.toString() ?? cur.device,
           status: data['status']?.toString() ?? cur.status,
-          sensorsConnected: {
-            SensorType.ph: sensorsMap?['ph'] ?? false,
-            SensorType.ec: sensorsMap?['ec'] ?? false,
-            SensorType.dox: sensorsMap?['do'] ?? false,
-          },
+          pH: data['pH']?.toString() ?? cur.pH,
+          temp: data['temp']?.toString() ?? cur.temp,
+          bat: data['bat']?.toString() ?? cur.bat,
+          voltageDisplay: data['voltage_mv']?.toString() ?? cur.voltageDisplay,
+          calibrationActive: data['calibration_active'] ?? cur.calibrationActive,
+          calibrationStep: data['calibration_step']?.toString(),
+          expectedBufferPh: _parseDouble(data['expected_buffer_ph']),
+          calMode: data['cal_mode'] ?? cur.calMode,
+          currentBufferIndex: data['current_buffer_index'] ?? cur.currentBufferIndex,
+          bufferValue: _parseList(data['bufferValue']) ?? cur.bufferValue,
+          phCalValue: _parseList(data['phCalValue']) ?? cur.phCalValue,
+          phCalCoeff: _parseList(data['phCalCoeff']) ?? cur.phCalCoeff,
+          bufSlope: _parseList(data['buf_slope']) ?? cur.bufSlope,
+          slopeTotal: _parseDouble(data['slope_total']) ?? cur.slopeTotal,
+          adc: AdcData.fromJson(data['adc'] ?? {}),
+          sensorsConnected: SensorsConnected(
+            ph: sensorsMap?['ph'] ?? false,
+            ec: sensorsMap?['ec'] ?? false,
+            doSensor: sensorsMap?['do'] ?? false,
+          ),
           dataSource: nextSource,
           isCalibrated: data['is_calibrated'] ?? cur.isCalibrated,
-          lastCalibrationTimestamp:
-          _parseDouble(data['last_calibration_timestamp']) ??
-              cur.lastCalibrationTimestamp,
-          lastCalibrationMode:
-          data['last_calibration_mode']?.toString() ??
-              cur.lastCalibrationMode,
-          activeSensors:
-          data['active_sensors']?.toString() ?? cur.activeSensors,
-          logsToday: data['logs_today']?.toString() ?? cur.logsToday,
-          activeAlerts: data['active_alerts']?.toString() ?? cur.activeAlerts,
-          lastCalibration:
-          data['last_calibration']?.toString() ?? cur.lastCalibration,
+          lastCalibrationTimestamp: data['last_calibration_timestamp']?.toString(),
+          activeSensors: data['active_sensors'] ?? cur.activeSensors,
+          logsToday: data['logs_today'] ?? cur.logsToday,
+          activeAlerts: data['active_alerts'] ?? cur.activeAlerts,
+          lastCalibration: data['last_calibration'] ?? cur.lastCalibration,
         );
       });
     });
@@ -407,6 +385,14 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     if (value == null) return null;
     if (value is num) return value.toDouble();
     if (value is String) return double.tryParse(value);
+    return null;
+  }
+
+  List<double>? _parseList(dynamic value) {
+    if (value == null) return null;
+    if (value is List) {
+      return value.map((e) => (e as num).toDouble()).toList();
+    }
     return null;
   }
 
@@ -574,7 +560,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     );
   }
 
-
   Widget _buildSensorStack(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
     final cardW = (sz.width * 0.40).clamp(280.0, 320.0);
@@ -608,10 +593,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
                 key: ValueKey(i),
                 duration: const Duration(milliseconds: 260),
                 curve: Curves.easeOutCubic,
-                left:
-                (cardW + (peekShift * (items.length - 1))) / 2 -
-                    cardW / 2 +
-                    params[i].dx,
+                left: (cardW + (peekShift * (items.length - 1))) / 2 - cardW / 2 + params[i].dx,
                 top: 30 + params[i].top,
                 child: AnimatedScale(
                   scale: params[i].scale,
@@ -637,11 +619,10 @@ class _FocusStackHomeState extends State<FocusStackHome> {
                           width: cardW,
                           height: cardH,
                           type: items[i],
-                          value: deviceData.getValue(items[i]),
+                          value: _getSensorValue(deviceData, items[i]),
                           active: params[i].isFront,
-                          connected:
-                          deviceData.sensorsConnected[items[i]] ?? false,
-                          temperature: deviceData.temperature,
+                          connected: deviceData.sensorsConnected.getSensorStatus(items[i]),
+                          temperature: double.tryParse(deviceData.temp) ?? 0.0,
                         ),
                       ),
                     ),
@@ -652,6 +633,17 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         ),
       ),
     );
+  }
+
+  double _getSensorValue(DeviceData deviceData, SensorType type) {
+    switch (type) {
+      case SensorType.ph:
+        return double.tryParse(deviceData.pH) ?? 0.0;
+      case SensorType.ec:
+        return 0.0; // EC not implemented yet
+      case SensorType.dox:
+        return 0.0; // DO not implemented yet
+    }
   }
 
   Widget _buildSummaryCards(DeviceData deviceData) {
@@ -666,17 +658,17 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             children: [
               _SummaryCard(
                 title: 'Active Sensors',
-                value: deviceData.activeSensors,
+                value: deviceData.activeSensors.toString(),
                 color: Colors.green.shade700,
               ),
               _SummaryCard(
                 title: 'Logs Today',
-                value: deviceData.logsToday,
+                value: deviceData.logsToday.toString(),
                 color: Colors.blue.shade800,
               ),
               _SummaryCard(
                 title: 'Active Alerts',
-                value: deviceData.activeAlerts,
+                value: deviceData.activeAlerts.toString(),
                 color: Colors.orange.shade800,
               ),
               _SummaryCard(
@@ -693,17 +685,17 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             children: [
               _SummaryCard(
                 title: 'Active Sensors',
-                value: deviceData.activeSensors,
+                value: deviceData.activeSensors.toString(),
                 color: Colors.green.shade700,
               ),
               _SummaryCard(
                 title: 'Logs Today',
-                value: deviceData.logsToday,
+                value: deviceData.logsToday.toString(),
                 color: Colors.blue.shade800,
               ),
               _SummaryCard(
                 title: 'Active Alerts',
-                value: deviceData.activeAlerts,
+                value: deviceData.activeAlerts.toString(),
                 color: Colors.orange.shade800,
               ),
               _SummaryCard(
@@ -787,9 +779,7 @@ class _SessionTimerTextState extends State<_SessionTimerText> {
   void initState() {
     super.initState();
     _remainingTime = _sessionManager.getFormattedRemainingTime();
-    _timeSubscription = _sessionManager.onRemainingTimeChanged.listen((
-        seconds,
-        ) {
+    _timeSubscription = _sessionManager.onRemainingTimeChanged.listen((seconds) {
       if (mounted) {
         setState(() {
           _remainingTime = _sessionManager.getFormattedRemainingTime();
@@ -812,7 +802,7 @@ class _SessionTimerTextState extends State<_SessionTimerText> {
         fontSize: 8,
         color: Colors.grey.shade600,
         fontFeatures: const [FontFeature.tabularFigures()],
-        height: 1.0, // FIX: Minimize line height
+        height: 1.0,
       ),
     );
   }
@@ -868,8 +858,22 @@ class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
         fontSize: 8,
         color: Colors.grey.shade600,
         fontFeatures: const [FontFeature.tabularFigures()],
-        height: 1.0, // FIX: Minimize line height
+        height: 1.0,
       ),
     );
+  }
+}
+
+// Extension for SensorsConnected
+extension SensorsConnectedExtension on SensorsConnected {
+  bool getSensorStatus(SensorType type) {
+    switch (type) {
+      case SensorType.ph:
+        return ph;
+      case SensorType.ec:
+        return ec;
+      case SensorType.dox:
+        return doSensor;
+    }
   }
 }

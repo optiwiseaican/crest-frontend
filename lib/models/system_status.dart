@@ -1,47 +1,30 @@
-// lib/models/system_status.dart
-class SensorStatus {
-  final bool connected;    // physical connection (true/false)
-  final bool simulated;    // using dummy data (true/false)
-
-  const SensorStatus({required this.connected, required this.simulated});
-
-  factory SensorStatus.fromJson(Map<String, dynamic> j) => SensorStatus(
-    connected: j['connected'] == true,
-    simulated: j['simulated'] == true,
-  );
-}
-
 class SystemStatus {
-  final bool socketConnected;   // frontend ↔ backend WS link
-  final bool useDummyData;      // global simulated flag from backend
-  final Map<String, SensorStatus> sensors;
+  final bool websocketConnected;
+  final Map<String, bool> sensorStatus;
 
-  const SystemStatus({
-    required this.socketConnected,
-    required this.useDummyData,
-    required this.sensors,
+  SystemStatus({
+    required this.websocketConnected,
+    required this.sensorStatus,
   });
 
-  factory SystemStatus.fromJson(Map<String, dynamic> j) {
-    final m = <String, SensorStatus>{};
-    final sj = j['sensors'] as Map<String, dynamic>? ?? {};
-    for (final entry in sj.entries) {
-      m[entry.key] = SensorStatus.fromJson((entry.value as Map).cast<String, dynamic>());
-    }
+  factory SystemStatus.fromJson(Map<String, dynamic> json) {
     return SystemStatus(
-      socketConnected: j['socket_connected'] == true,
-      useDummyData: j['use_dummy_data'] == true,
-      sensors: m,
+      websocketConnected: json['websocket_connected'] ?? false,
+      sensorStatus: {
+        'ph': json['sensor_status']?['ph'] ?? false,
+        'ec': json['sensor_status']?['ec'] ?? false,
+        'do': json['sensor_status']?['do'] ?? false,
+      },
     );
   }
 
   SystemStatus copyWith({
-    bool? socketConnected,
-    bool? useDummyData,
-    Map<String, SensorStatus>? sensors,
-  }) => SystemStatus(
-    socketConnected: socketConnected ?? this.socketConnected,
-    useDummyData: useDummyData ?? this.useDummyData,
-    sensors: sensors ?? this.sensors,
-  );
+    bool? websocketConnected,
+    Map<String, bool>? sensorStatus,
+  }) {
+    return SystemStatus(
+      websocketConnected: websocketConnected ?? this.websocketConnected,
+      sensorStatus: sensorStatus ?? this.sensorStatus,
+    );
+  }
 }

@@ -1,3 +1,4 @@
+// graph_tab.dart (COMPLETE - FIXED)
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
@@ -14,19 +15,16 @@ class GraphTab extends StatefulWidget {
 }
 
 class _GraphTabState extends State<GraphTab> {
-  // Data storage
   final List<PhDataPoint> _dataPoints = [];
 
-  // Settings
   int _intervalSeconds = 1;
   Timer? _recordTimer;
   bool _isRecording = false;
-  String _selectedMode = 'Live'; // Live, Historical
+  String _selectedMode = 'Live';
 
   @override
   void initState() {
     super.initState();
-    // Start recording automatically in Live mode
     _startRecording();
   }
 
@@ -43,10 +41,8 @@ class _GraphTabState extends State<GraphTab> {
       _isRecording = true;
     });
 
-    // Record first point immediately
     _recordDataPoint();
 
-    // Set up periodic recording (1 second for live graph)
     _recordTimer = Timer.periodic(Duration(seconds: _intervalSeconds), (timer) {
       _recordDataPoint();
     });
@@ -66,7 +62,9 @@ class _GraphTabState extends State<GraphTab> {
     final deviceData = DeviceStore.I.device.value;
     final now = DateTime.now();
 
-    // Calculate time in seconds from start
+    final phValue = double.tryParse(deviceData.pH) ?? 0.0;
+    final tempValue = double.tryParse(deviceData.temp) ?? 0.0;
+
     final timeInSeconds = _dataPoints.isEmpty
         ? 0.0
         : now.difference(_dataPoints.first.timestamp).inMilliseconds / 1000.0;
@@ -74,15 +72,13 @@ class _GraphTabState extends State<GraphTab> {
     setState(() {
       _dataPoints.add(PhDataPoint(
         timestamp: now,
-        ph: deviceData.ph,
-        temperature: deviceData.temperature,
+        ph: phValue,
+        temperature: tempValue,
         timeInSeconds: timeInSeconds,
       ));
 
-      // Keep only last 20 seconds of data for live view
       if (_dataPoints.length > 20) {
         _dataPoints.removeAt(0);
-        // Recalculate time offsets
         final firstTime = _dataPoints.first.timestamp;
         for (var i = 0; i < _dataPoints.length; i++) {
           _dataPoints[i] = PhDataPoint(
@@ -126,18 +122,15 @@ class _GraphTabState extends State<GraphTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header with title and mode selector
           _buildHeader(),
           const SizedBox(height: 16),
 
-          // Graph
           Expanded(
             child: _buildGraph(),
           ),
 
           const SizedBox(height: 16),
 
-          // Stats cards (Average and Range)
           _buildStatsCards(),
         ],
       ),
@@ -158,13 +151,10 @@ class _GraphTabState extends State<GraphTab> {
         ),
         Row(
           children: [
-            // Live button
             _buildModeButton('Live', _selectedMode == 'Live'),
             const SizedBox(width: 8),
-            // Historical button
             _buildModeButton('Historical', _selectedMode == 'Historical'),
             const SizedBox(width: 8),
-            // Export button
             OutlinedButton.icon(
               onPressed: _exportData,
               icon: const Icon(Icons.download, size: 16),
@@ -258,7 +248,6 @@ class _GraphTabState extends State<GraphTab> {
         ),
         plotAreaBorderWidth: 0,
         series: <CartesianSeries<PhDataPoint, double>>[
-          // Main pH line
           SplineSeries<PhDataPoint, double>(
             dataSource: _dataPoints,
             xValueMapper: (PhDataPoint point, _) => point.timeInSeconds,

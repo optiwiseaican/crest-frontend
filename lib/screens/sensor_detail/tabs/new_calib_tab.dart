@@ -1,3 +1,4 @@
+// new_calib_tab.dart (COMPLETE)
 import 'dart:async';
 import 'dart:convert';
 
@@ -34,14 +35,12 @@ class _CalibrationTabState extends State<CalibrationTab> {
   bool _isCapturing = false;
   bool _isLoadingHistory = false;
 
-  // Timer settings
   int _captureDelaySeconds = 15;
   int _captureCountdown = 15;
   Timer? _captureTimer;
   bool _timerRunning = false;
   DateTime? _stepStartTime;
 
-  // Fixed 5-point buffer values
   final List<double> _bufferValues = [4.01, 6.86, 7.00, 9.18, 10.01];
   final List<String> _bufferNames = [
     'pH 4.01 (Acidic)',
@@ -54,16 +53,13 @@ class _CalibrationTabState extends State<CalibrationTab> {
   double _currentVoltage = 0.0;
   double _currentTemperature = 0.0;
 
-  // Storage for captured data
   List<double> _capturedVoltages = [0.0, 0.0, 0.0, 0.0, 0.0];
   List<String> _capturedTimestamps = ['', '', '', '', ''];
 
-  // Results
   double _slope = 98.2;
   double _offset = 0.03;
   String _status = 'Excellent';
 
-  // History
   List<CalibrationData> _calibrationHistory = [];
 
   Timer? _voltageTimer;
@@ -179,8 +175,8 @@ class _CalibrationTabState extends State<CalibrationTab> {
     _voltageTimer = Timer.periodic(const Duration(milliseconds: 500), (timer) {
       if (mounted && _isCalibrating) {
         setState(() {
-          _currentVoltage = widget.deviceData.voltage * 1000;
-          _currentTemperature = widget.deviceData.temperature;
+          _currentVoltage = double.tryParse(widget.deviceData.voltageDisplay) ?? 0.0;
+          _currentTemperature = double.tryParse(widget.deviceData.temp) ?? 0.0;
         });
       }
     });
@@ -345,7 +341,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
 
     try {
       await CalibrationHistoryService.saveCalibration(
-        deviceId: widget.deviceData.deviceId,
+        deviceId: widget.deviceData.device,
         mode: '5_point',
         temperature: _currentTemperature,
         slopeAverage: _slope,
@@ -522,14 +518,12 @@ class _CalibrationTabState extends State<CalibrationTab> {
     return _buildCalibrationSetupScreen();
   }
 
-  // ✅ NEW: Side-by-side layout
   Widget _buildCalibrationSetupScreen() {
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Left side: Calibration setup (2/3 width)
           Expanded(
             flex: 2,
             child: SingleChildScrollView(
@@ -544,7 +538,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
             ),
           ),
           const SizedBox(width: 16),
-          // Right side: Calibration history (1/3 width)
           Expanded(
             flex: 1,
             child: _buildCalibrationHistoryCompact(),
@@ -654,10 +647,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
         ],
       ),
     );
-  }
-
-  String _getPerformedBy(CalibrationData calibration) {
-    return 'Current User';
   }
 
   Widget _buildInfoColumn(String label, String value, {Color? color}) {
@@ -806,7 +795,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
     );
   }
 
-  // ✅ NEW: Compact calibration history for right side
   Widget _buildCalibrationHistoryCompact() {
     return Container(
       height: double.infinity,
@@ -896,7 +884,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
     );
   }
 
-  // Progress screen remains unchanged but optimized
   Widget _buildCalibrationProgressScreen() {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),

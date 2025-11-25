@@ -1,3 +1,4 @@
+// new_sensor_details_page.dart
 import 'dart:async';
 import 'package:crest_ui/screens/sensor_detail/tabs/calibrate_tab.dart';
 import 'package:crest_ui/screens/sensor_detail/tabs/data_log.dart';
@@ -37,7 +38,6 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
   @override
   void initState() {
     super.initState();
-    // Assuming 5 tabs: Measurement, Graph, Data Log, Calibration, Settings
     _tabController = TabController(length: 5, vsync: this);
   }
 
@@ -70,17 +70,22 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
   }
 
   bool get _isConnected {
-    return widget.deviceData.sensorsConnected[widget.sensorType] ?? false;
+    switch (widget.sensorType) {
+      case SensorType.ph:
+        return widget.deviceData.sensorsConnected.ph;
+      case SensorType.ec:
+        return widget.deviceData.sensorsConnected.ec;
+      case SensorType.dox:
+        return widget.deviceData.sensorsConnected.doSensor;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // Header with back button - MINIMIZED HEIGHT
         Container(
           color: Colors.white,
-          // MINIMIZED VERTICAL PADDING
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: Row(
             children: [
@@ -88,7 +93,6 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
                 icon: const Icon(Icons.arrow_back),
                 onPressed: widget.onBack,
                 iconSize: 18,
-                // Reduced padding to minimize button size
                 padding: const EdgeInsets.all(0),
                 constraints: const BoxConstraints(),
               ),
@@ -117,7 +121,6 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
                 ],
               ),
               const Spacer(),
-              // Status Pill (Compact)
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
@@ -159,13 +162,10 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
           ),
         ),
 
-        // Tab Bar - MINIMIZED HEIGHT & ERROR FIX
         Container(
-          // REMOVED direct color: Colors.white,
-          // Reduced vertical padding on the TabBar container for tighter fit
           padding: const EdgeInsets.symmetric(vertical: 0),
           decoration: BoxDecoration(
-            color: Colors.white, // <--- FIX: Color moved inside BoxDecoration
+            color: Colors.white,
             border: Border(
               bottom: BorderSide(color: Colors.grey.shade200, width: 1),
             ),
@@ -183,7 +183,6 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
             unselectedLabelStyle: const TextStyle(fontSize: 12),
             tabAlignment: TabAlignment.start,
             isScrollable: true,
-            // Set fixed tab height for minimum size
             indicatorSize: TabBarIndicatorSize.tab,
             tabs: const [
               Tab(height: 32, text: 'Measurement'),
@@ -195,7 +194,6 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
           ),
         ),
 
-        // Tab Content
         Expanded(
           child: TabBarView(
             controller: _tabController,
@@ -203,7 +201,6 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
               MeasurementTab(deviceData: widget.deviceData),
               GraphTab(data: widget.deviceData),
               DataLogTab(),
-              // CalibrateTab is here
               CalibrationTab(
                 sensorType: widget.sensorType,
                 deviceData: widget.deviceData,
@@ -213,91 +210,6 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
           ),
         ),
       ],
-    );
-  }
-
-  // Updated placeholder tabs (already compact)
-  Widget _buildMeasurementTab() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.analytics_outlined, size: 40, color: Colors.blue.shade300),
-          const SizedBox(height: 10),
-          const Text(
-            'Measurement Tab',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Real-time sensor readings will appear here',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGraphTab() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.show_chart, size: 40, color: Colors.green.shade300),
-          const SizedBox(height: 10),
-          const Text(
-            'Graph Tab',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Historical data visualization will appear here',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDataLogTab() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.table_chart, size: 40, color: Colors.orange.shade300),
-          const SizedBox(height: 10),
-          const Text(
-            'Data Log Tab',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Logged sensor data will appear here',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSettingsTab() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.settings, size: 40, color: Colors.grey.shade400),
-          const SizedBox(height: 10),
-          const Text(
-            'Settings Tab',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            'Sensor-specific settings will appear here',
-            style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
-          ),
-        ],
-      ),
     );
   }
 }

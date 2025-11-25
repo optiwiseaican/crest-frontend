@@ -1,4 +1,4 @@
-
+// device_bar.dart
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
@@ -27,16 +27,16 @@ class DeviceBar extends StatelessWidget {
         separatorBuilder: (_, __) => const SizedBox(width: 10),
         itemBuilder: (_, i) {
           final d = devices[i];
-          final bool online = d.online;
+          final bool online = d.isOnline;
           final Color accent = online
               ? const Color(0xFF16A34A)
               : const Color(0xFFDC2626);
-          final String statusText = online ? 'Connected' : 'Not connected';
+          final String statusText = d.getStatusText();
 
           return InkWell(
             onTap: () => ScaffoldMessenger.of(
               context,
-            ).showSnackBar(SnackBar(content: Text('${d.name} • $statusText'))),
+            ).showSnackBar(SnackBar(content: Text('${d.sensorType.label} • $statusText'))),
             borderRadius: BorderRadius.circular(22),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -49,22 +49,20 @@ class DeviceBar extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
-                    d.type == SensorType.ph
-                        ? Icons.science
-                        : Icons.water_drop_outlined,
+                    d.sensorType.icon,
                     size: 18,
                     color: cs.primary,
                   ),
                   const SizedBox(width: 8),
                   Text(
-                    d.name,
+                    d.sensorType.label,
                     style: const TextStyle(
                       fontWeight: FontWeight.w700,
                       letterSpacing: .2,
                     ),
                   ),
                   const SizedBox(width: 10),
-                  DataSourcePill(dataSource: dataSource),
+                  DataSourcePill(dataSource: dataSource, isOnline: online),
                   const SizedBox(width: 10),
                   Container(
                     width: 8,
