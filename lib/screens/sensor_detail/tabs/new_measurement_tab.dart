@@ -91,7 +91,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
 
     try {
       if (shouldPrint) {
-        // ✅ Use new create-and-print endpoint
+        // Use create-and-print endpoint
         final result = await LogService.createLogAndPrint(
           ph: phValue,
           temperature: tempValue,
@@ -117,7 +117,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
             );
           }
 
-          // Show appropriate message
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -325,11 +324,16 @@ class _MeasurementTabState extends State<MeasurementTab> {
             width: 300,
             child: Column(
               children: [
+                // 1. pH Card (Primary)
+                _buildPHCard(),
+                const SizedBox(height: 12),
+                // 2. Temperature Card
                 _buildAmbientSensorCard(),
                 const SizedBox(height: 12),
-                // NEW: Voltage Card added here
+                // 3. Voltage Card
                 _buildVoltageCard(),
                 const SizedBox(height: 12),
+                // 4. Details
                 _buildSensorDetailsCard(),
               ],
             ),
@@ -350,9 +354,65 @@ class _MeasurementTabState extends State<MeasurementTab> {
     );
   }
 
-  // ✅ NEW WIDGET FOR LIVE MV READING
+  // ✅ NEW WIDGET FOR LIVE PH READING
+  Widget _buildPHCard() {
+    final phString = widget.deviceData.pH;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('pH Level', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.teal.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.teal.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.water_drop, size: 10, color: Colors.teal.shade700),
+                    const SizedBox(width: 4),
+                    Text('Live', style: TextStyle(fontSize: 9, color: Colors.teal.shade800, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                phString,
+                style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: Colors.teal.shade700, height: 1.0),
+              ),
+              const SizedBox(width: 4),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('pH', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.grey.shade600)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text('Acidity / Alkalinity Index', style: TextStyle(fontSize: 10, color: Colors.grey)),
+        ],
+      ),
+    );
+  }
+
+  // ✅ WIDGET FOR LIVE MV READING
   Widget _buildVoltageCard() {
-    // Gets the live string from DeviceData which comes from websocket
     final mvValue = widget.deviceData.voltageDisplay;
 
     return Container(
