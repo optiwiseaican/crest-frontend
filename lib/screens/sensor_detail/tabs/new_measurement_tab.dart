@@ -327,6 +327,9 @@ class _MeasurementTabState extends State<MeasurementTab> {
               children: [
                 _buildAmbientSensorCard(),
                 const SizedBox(height: 12),
+                // NEW: Voltage Card added here
+                _buildVoltageCard(),
+                const SizedBox(height: 12),
                 _buildSensorDetailsCard(),
               ],
             ),
@@ -342,6 +345,64 @@ class _MeasurementTabState extends State<MeasurementTab> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  // ✅ NEW WIDGET FOR LIVE MV READING
+  Widget _buildVoltageCard() {
+    // Gets the live string from DeviceData which comes from websocket
+    final mvValue = widget.deviceData.voltageDisplay;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text('Probe Potential', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade50,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: Colors.orange.shade200),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.flash_on, size: 10, color: Colors.orange.shade800),
+                    const SizedBox(width: 4),
+                    Text('Live', style: TextStyle(fontSize: 9, color: Colors.orange.shade800, fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                mvValue,
+                style: TextStyle(fontSize: 36, fontWeight: FontWeight.bold, color: Colors.orange.shade800, height: 1.0),
+              ),
+              const SizedBox(width: 4),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('mV', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.grey.shade600)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text('Raw Sensor Voltage', style: TextStyle(fontSize: 10, color: Colors.grey)),
         ],
       ),
     );
@@ -363,7 +424,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Text('Ambient Temperature Sensor', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+              const Text('Ambient Temperature', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
@@ -392,15 +453,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
           ),
           const SizedBox(height: 12),
           _buildAmbientRow(Icons.thermostat, 'Temperature', '${tempValue.toStringAsFixed(1)} °C'),
-          _buildAmbientRow(Icons.water_drop, 'Humidity', '58% RH'),
-          _buildAmbientRow(Icons.speed, 'Pressure', '1012 hPa'),
-          const SizedBox(height: 8),
-          _buildAmbientRow(Icons.trending_up, 'Range', '-10°C to 50°C'),
-          _buildAmbientRow(Icons.update, 'Last Updated', '5 seconds ago'),
-          const SizedBox(height: 12),
-          const Text('Recent Trend', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          _buildMiniTrendGraph(),
         ],
       ),
     );
@@ -416,16 +468,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
           Expanded(child: Text(label, style: TextStyle(fontSize: 10, color: Colors.grey.shade600))),
           Text(value, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
         ],
-      ),
-    );
-  }
-
-  Widget _buildMiniTrendGraph() {
-    return Container(
-      height: 60,
-      decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(6)),
-      child: Center(
-        child: Text('📈 Trend Graph', style: TextStyle(fontSize: 10, color: Colors.blue.shade700)),
       ),
     );
   }
@@ -446,10 +488,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
           const SizedBox(height: 10),
           _buildDetailRow('Model', 'DHT22 v1.2'),
           _buildDetailRow('Accuracy', 'Temperature: ±0.5°C, Humidity: ±2% RH'),
-          _buildDetailRow('Last Calibration', '2023-10-26 14:30 UTC'),
-          _buildDetailRow('Calibration Status', 'Calibrated'),
-          _buildDetailRow('Location', 'Server Room A, Rack 5'),
-          _buildDetailRow('Firmware Version', 'FW: 1.0.3'),
         ],
       ),
     );
