@@ -56,45 +56,62 @@ class DeviceData {
   });
 
   factory DeviceData.fromJson(Map<String, dynamic> json) {
+    // Helper function to safely parse doubles
+    double _parseDouble(dynamic value, double defaultValue) {
+      if (value == null) return defaultValue;
+      if (value is double) return value;
+      if (value is int) return value.toDouble();
+      if (value is String) return double.tryParse(value) ?? defaultValue;
+      return defaultValue;
+    }
+
+    // Helper function to safely parse ints
+    int _parseInt(dynamic value, int defaultValue) {
+      if (value == null) return defaultValue;
+      if (value is int) return value;
+      if (value is double) return value.toInt();
+      if (value is String) return int.tryParse(value) ?? defaultValue;
+      return defaultValue;
+    }
+
+    // Helper function to safely parse double lists
+    List<double> _parseDoubleList(dynamic value) {
+      if (value == null) return [];
+      if (value is! List) return [];
+      return value.map((e) {
+        if (e is double) return e;
+        if (e is int) return e.toDouble();
+        if (e is String) return double.tryParse(e) ?? 0.0;
+        return 0.0;
+      }).toList();
+    }
+
     return DeviceData(
-      device: json['device'] ?? 'EPT2006',
-      status: json['status'] ?? 'INIT',
+      device: json['device']?.toString() ?? 'EPT2006',
+      status: json['status']?.toString() ?? 'INIT',
       pH: json['pH']?.toString() ?? '0.00',
       temp: json['temp']?.toString() ?? '0.0',
       bat: json['bat']?.toString() ?? '0.00',
       voltageDisplay: json['voltage_mv']?.toString() ?? '0.00',
-      calibrationActive: json['calibration_active'] ?? false,
-      calibrationStep: json['calibration_step'],
-      expectedBufferPh: json['expected_buffer_ph']?.toDouble(),
-      calMode: json['cal_mode'] ?? 5,
-      currentBufferIndex: json['current_buffer_index'] ?? 0,
-      bufferValue: (json['bufferValue'] as List<dynamic>?)
-          ?.map((e) => (e as num).toDouble())
-          .toList() ??
-          [],
-      phCalValue: (json['phCalValue'] as List<dynamic>?)
-          ?.map((e) => (e as num).toDouble())
-          .toList() ??
-          [],
-      phCalCoeff: (json['phCalCoeff'] as List<dynamic>?)
-          ?.map((e) => (e as num).toDouble())
-          .toList() ??
-          [],
-      bufSlope: (json['buf_slope'] as List<dynamic>?)
-          ?.map((e) => (e as num).toDouble())
-          .toList() ??
-          [],
-      slopeTotal: json['slope_total']?.toDouble() ?? 0.0,
+      calibrationActive: json['calibration_active'] == true,
+      calibrationStep: json['calibration_step']?.toString(),
+      expectedBufferPh: _parseDouble(json['expected_buffer_ph'], 0.0),
+      calMode: _parseInt(json['cal_mode'], 5),
+      currentBufferIndex: _parseInt(json['current_buffer_index'], 0),
+      bufferValue: _parseDoubleList(json['bufferValue']),
+      phCalValue: _parseDoubleList(json['phCalValue']),
+      phCalCoeff: _parseDoubleList(json['phCalCoeff']),
+      bufSlope: _parseDoubleList(json['buf_slope']),
+      slopeTotal: _parseDouble(json['slope_total'], 0.0),
       adc: AdcData.fromJson(json['adc'] ?? {}),
-      sensorsConnected:
-      SensorsConnected.fromJson(json['sensors_connected'] ?? {}),
-      dataSource: json['data_source'] ?? 'real_sensor',
-      isCalibrated: json['is_calibrated'] ?? false,
-      lastCalibrationTimestamp: json['last_calibration_timestamp'],
-      activeSensors: json['active_sensors'] ?? 0,
-      logsToday: json['logs_today'] ?? 0,
-      activeAlerts: json['active_alerts'] ?? 0,
-      lastCalibration: json['last_calibration'] ?? 'Never',
+      sensorsConnected: SensorsConnected.fromJson(json['sensors_connected'] ?? {}),
+      dataSource: json['data_source']?.toString() ?? 'real_sensor',
+      isCalibrated: json['is_calibrated'] == true,
+      lastCalibrationTimestamp: json['last_calibration_timestamp']?.toString(),
+      activeSensors: _parseInt(json['active_sensors'], 0),
+      logsToday: _parseInt(json['logs_today'], 0),
+      activeAlerts: _parseInt(json['active_alerts'], 0),
+      lastCalibration: json['last_calibration']?.toString() ?? 'Never',
     );
   }
 }
@@ -111,13 +128,40 @@ class AdcData {
   });
 
   factory AdcData.fromJson(Map<String, dynamic> json) {
+    // Helper function to safely parse int lists
+    List<int> _parseIntList(dynamic value) {
+      if (value == null) return [];
+      if (value is! List) return [];
+      return value.map((e) {
+        if (e is int) return e;
+        if (e is double) return e.toInt();
+        if (e is String) return int.tryParse(e) ?? 0;
+        return 0;
+      }).toList();
+    }
+
+    // Helper function to safely parse doubles
+    double _parseDouble(dynamic value) {
+      if (value == null) return 0.0;
+      if (value is double) return value;
+      if (value is int) return value.toDouble();
+      if (value is String) return double.tryParse(value) ?? 0.0;
+      return 0.0;
+    }
+
+    // Helper function to safely parse ints
+    int _parseInt(dynamic value) {
+      if (value == null) return 0;
+      if (value is int) return value;
+      if (value is double) return value.toInt();
+      if (value is String) return int.tryParse(value) ?? 0;
+      return 0;
+    }
+
     return AdcData(
-      ain0Samples: (json['ain0_samples'] as List<dynamic>?)
-          ?.map((e) => (e as num).toInt())
-          .toList() ??
-          [],
-      ain0Avg: json['ain0_avg'] ?? 0,
-      volt: json['volt']?.toDouble() ?? 0.0,
+      ain0Samples: _parseIntList(json['ain0_samples']),
+      ain0Avg: _parseInt(json['ain0_avg']),
+      volt: _parseDouble(json['volt']),
     );
   }
 }
@@ -134,10 +178,22 @@ class SensorsConnected {
   });
 
   factory SensorsConnected.fromJson(Map<String, dynamic> json) {
+    // Helper function to safely parse booleans
+    bool _parseBool(dynamic value) {
+      if (value == null) return false;
+      if (value is bool) return value;
+      if (value is int) return value != 0;
+      if (value is String) {
+        final lower = value.toLowerCase();
+        return lower == 'true' || lower == '1';
+      }
+      return false;
+    }
+
     return SensorsConnected(
-      ph: json['ph'] ?? false,
-      ec: json['ec'] ?? false,
-      doSensor: json['do'] ?? false,
+      ph: _parseBool(json['ph']),
+      ec: _parseBool(json['ec']),
+      doSensor: _parseBool(json['do']),
     );
   }
 }
