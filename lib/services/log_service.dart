@@ -142,6 +142,57 @@ class LogService {
     }
   }
 
+  // frontend/lib/services/log_service.dart
+// Add this new method to LogService class
+
+  static Future<Map<String, dynamic>> createLogAndPrint({
+    required double ph,
+    required double temperature,
+    required String field1,
+    required String field2,
+    required String field3,
+    required String customField1,
+    required String customField2,
+    required String mode,
+  }) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.post(
+        Uri.parse('${AppConstants.baseUrl}/api/logs/create-and-print'),
+        headers: headers,
+        body: jsonEncode({
+          'ph': ph,
+          'temperature': temperature,
+          'field1': field1,
+          'field2': field2,
+          'field3': field3,
+          'custom_field_1': customField1,
+          'custom_field_2': customField2,
+          'mode': mode,
+        }),
+      );
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        throw Exception('Session expired. Please login again.');
+      }
+
+      if (response.statusCode != 200 && response.statusCode != 201) {
+        throw Exception('Failed to create and print log: ${response.statusCode}');
+      }
+
+      final data = jsonDecode(response.body);
+      return {
+        'log': LogEntry.fromJson(data['log']),
+        'printed': data['printed'] ?? false,
+        'message': data['message'] ?? 'Log created',
+      };
+    } catch (e) {
+      print('Create and print log error: $e');
+      rethrow;
+    }
+  }
+
   static Future<List<LogEntry>> getTemporaryLogs() async {
     try {
       final headers = await _getHeaders();

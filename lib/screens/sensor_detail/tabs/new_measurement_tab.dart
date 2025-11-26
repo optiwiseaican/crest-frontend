@@ -83,39 +83,83 @@ class _MeasurementTabState extends State<MeasurementTab> {
     }
   }
 
-  Future<void> _createManualLog() async {
+
+  Future<void> _createManualLog({bool shouldPrint = false}) async {
     final deviceData = DeviceStore.I.device.value;
     final phValue = double.tryParse(deviceData.pH) ?? 0.0;
     final tempValue = double.tryParse(deviceData.temp) ?? 0.0;
 
     try {
-      final log = await LogService.createLog(
-        ph: phValue,
-        temperature: tempValue,
-        field1: _batchNumber,
-        field2: _productName,
-        field3: _plantCompany,
-        customField1: '',
-        customField2: '',
-        mode: 'Manual',
-      );
+      if (shouldPrint) {
+        // ✅ Use new create-and-print endpoint
+        final result = await LogService.createLogAndPrint(
+          ph: phValue,
+          temperature: tempValue,
+          field1: _batchNumber,
+          field2: _productName,
+          field3: _plantCompany,
+          customField1: '',
+          customField2: '',
+          mode: 'Manual',
+        );
 
-      if (mounted) {
-        setState(() => _logs.insert(0, log));
-        if (_logsScrollController.hasClients) {
-          _logsScrollController.animateTo(
-            0,
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOut,
+        if (mounted) {
+          final log = result['log'] as LogEntry;
+          final printed = result['printed'] as bool;
+
+          setState(() => _logs.insert(0, log));
+
+          if (_logsScrollController.hasClients) {
+            _logsScrollController.animateTo(
+              0,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOut,
+            );
+          }
+
+          // Show appropriate message
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                  printed
+                      ? '✓ Log saved and receipt printed'
+                      : '✓ Log saved (printer unavailable)'
+              ),
+              backgroundColor: printed ? Colors.green : Colors.orange,
+              duration: const Duration(seconds: 2),
+            ),
           );
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✓ Manual log entry created'),
-            backgroundColor: Colors.green,
-            duration: Duration(seconds: 1),
-          ),
+      } else {
+        // Original create log without printing
+        final log = await LogService.createLog(
+          ph: phValue,
+          temperature: tempValue,
+          field1: _batchNumber,
+          field2: _productName,
+          field3: _plantCompany,
+          customField1: '',
+          customField2: '',
+          mode: 'Manual',
         );
+
+        if (mounted) {
+          setState(() => _logs.insert(0, log));
+          if (_logsScrollController.hasClients) {
+            _logsScrollController.animateTo(
+              0,
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOut,
+            );
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('✓ Manual log entry created'),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 1),
+            ),
+          );
+        }
       }
     } catch (e) {
       _showError('Error creating log: $e');
@@ -517,11 +561,28 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
+                    // Save button (no print)
                     Expanded(
                       child: ElevatedButton.icon(
-                        onPressed: _isIntervalLogging ? null : _createManualLog,
-                        icon: const Icon(Icons.circle, size: 10),
-                        label: const Text('Start Logging', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                        onPressed: _isIntervalLogging ? null : () => _createManualLog(shouldPrint: false),
+                        icon: const Icon(Icons.save, size: 16),
+                        label: const Text('Save Log', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: Colors.grey.shade700,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // Print button (save + print)
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _isIntervalLogging ? null : () => _createManualLog(shouldPrint: true),
+                        icon: const Icon(Icons.print, size: 16),
+                        label: const Text('Save & Print', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600)),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: primaryColor,
                           foregroundColor: Colors.white,
@@ -531,22 +592,22 @@ class _MeasurementTabState extends State<MeasurementTab> {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 12),
-                    Row(
-                      children: [
-                        Icon(
-                          _isIntervalLogging ? Icons.circle : Icons.circle_outlined,
-                          size: 10,
-                          color: _isIntervalLogging ? Colors.green : Colors.grey.shade500,
-                        ),
-                        const SizedBox(width: 4),
-                        Text('Logging Inactive', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.grey.shade600)),
-                      ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Icon(
+                      _isIntervalLogging ? Icons.circle : Icons.circle_outlined,
+                      size: 10,
+                      color: _isIntervalLogging ? Colors.green : Colors.grey.shade500,
                     ),
+                    const SizedBox(width: 4),
+                    Text('Logging Inactive', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Colors.grey.shade600)),
                   ],
                 ),
                 const SizedBox(height: 4),
-                Text('Click to record a single log entry immediately', style: TextStyle(fontSize: 9, color: Colors.grey.shade500)),
+                Text('Click "Save & Print" to record and print receipt', style: TextStyle(fontSize: 9, color: Colors.grey.shade500)),
               ],
             )
                 : Column(
@@ -624,6 +685,8 @@ class _MeasurementTabState extends State<MeasurementTab> {
       ),
     );
   }
+
+
 
   Widget _buildLogsTable() {
     return Container(
