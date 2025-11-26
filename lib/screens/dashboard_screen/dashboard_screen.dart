@@ -1,13 +1,12 @@
-// focus_stack_home.dart (COMPLETE - FIXED)
+// focus_stack_home.dart
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui'; // Needed for FontFeature
 
-import 'package:crest_ui/screens/alert/alert_screen.dart';
-
-import '../audit_trail/audit_trail.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
+// Internal imports
 import '../../config/constants.dart';
 import '../../main.dart';
 import '../../models/card_params.dart';
@@ -17,13 +16,13 @@ import '../../services/websocket_service.dart';
 import '../../state/device_store.dart';
 import '../../utils/sensor_type.dart';
 import '../../utils/session_manager.dart';
-import '../../widgets/common/status_pill.dart';
-import '../../widgets/user_profile_widget.dart';
+import '../audit_trail/audit_trail.dart';
 import '../devices/devices_page.dart';
 import '../home/widgets/sensor_card.dart';
 import '../sensor_detail/new_sensor_details_page.dart';
 import '../settings/settings_page.dart';
 import '../user_management/users_management_screen.dart';
+import 'package:crest_ui/screens/alert/alert_screen.dart';
 
 class _NavItem {
   final IconData icon;
@@ -64,6 +63,11 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     return items;
   }
 
+  void _restartApp(BuildContext context) {
+    // restart/reload the application by pushing the root route and removing all previous routes
+    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -86,12 +90,84 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
               scrollDirection: Axis.horizontal,
               child: _buildNavigationSection(context),
             ),
-            const SizedBox(width: 8),
-            const UserProfileWidget(),
+            const SizedBox(width: 12),
+            // REFRESH BUTTON
+            IconButton(
+              onPressed: () => _restartApp(context),
+              tooltip: 'Restart Application',
+              icon: const Icon(Icons.refresh, color: Color(0xFF4B5563), size: 20),
+              splashRadius: 20,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+            ),
+            const SizedBox(width: 16),
+            // CUSTOM USER PROFILE (No Popup)
+            _buildStaticUserProfile(),
           ],
         ),
       ),
     );
+  }
+
+  Widget _buildStaticUserProfile() {
+    final username = user?['username'] ?? user?['full_name'] ?? 'User';
+    final role = user?['role'] ?? 'Viewer';
+    final initial = username.isNotEmpty ? username[0].toUpperCase() : 'U';
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Avatar
+        Container(
+          width: 32,
+          height: 32,
+          decoration: const BoxDecoration(
+            color: Color(0xFFDC2626), // Red color from screenshot
+            shape: BoxShape.circle,
+          ),
+          child: Center(
+            child: Text(
+              initial,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+                fontSize: 16,
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        // Name and Role
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              username,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                color: Color(0xFF1F2937),
+                height: 1.2,
+              ),
+            ),
+            Text(
+              _capitalize(role),
+              style: const TextStyle(
+                fontSize: 12,
+                color: Color(0xFFDC2626), // Red color for role text
+                height: 1.0,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  String _capitalize(String s) {
+    if (s.isEmpty) return s;
+    return s[0].toUpperCase() + s.substring(1);
   }
 
   Widget _buildLogoSection() {
