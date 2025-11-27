@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../../config/constants.dart';
 import '../../services/auth_service.dart';
 
+
 class AlertScreen extends StatefulWidget {
   const AlertScreen({Key? key}) : super(key: key);
 
@@ -12,9 +13,7 @@ class AlertScreen extends StatefulWidget {
   State<AlertScreen> createState() => _AlertScreenState();
 }
 
-class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStateMixin {
-  late TabController _tabController;
-
+class _AlertScreenState extends State<AlertScreen> {
   // Data State
   List<AlertItem> _alerts = [];
   bool _isLoadingAlerts = false;
@@ -26,18 +25,16 @@ class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStat
   // UI State
   bool _showActiveOnly = true;
 
+  // Styles
+  final Color _primaryColor = const Color(0xFF2563EB); // Royal Blue
+  final Color _backgroundColor = const Color(0xFFF3F4F6); // Cool Gray
+  final double _borderRadius = 16.0;
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 1, vsync: this); // Only 1 tab for pH per request
     _loadAlerts();
     _loadThresholdSettings();
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
   }
 
   // --- API Calls ---
@@ -67,7 +64,7 @@ class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStat
         }
       }
     } catch (e) {
-      print('Error loading alerts: $e');
+      debugPrint('Error loading alerts: $e');
       if (mounted) setState(() => _isLoadingAlerts = false);
     }
   }
@@ -78,7 +75,6 @@ class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStat
       final token = await AuthService.getToken();
       if (token == null) return;
 
-      // Note: Endpoint matching alert_routes.py @router.get("-settings") -> /api/alerts-settings
       final response = await http.get(
         Uri.parse('${AppConstants.baseUrl}/api/alerts-settings'),
         headers: {'Authorization': 'Bearer $token'},
@@ -92,14 +88,13 @@ class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStat
           setState(() {
             _thresholdSettings = {
               'ph': AlertThresholdSetting.fromJson(settings['ph'] ?? {}),
-              // Add other sensors here when backend supports them
             };
             _isLoadingSettings = false;
           });
         }
       }
     } catch (e) {
-      print('Error loading settings: $e');
+      debugPrint('Error loading settings: $e');
       if (mounted) setState(() => _isLoadingSettings = false);
     }
   }
@@ -118,16 +113,25 @@ class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStat
         body: jsonEncode({
           'settings': {
             'ph': _thresholdSettings['ph']?.toJson(),
-            // Maintain other sensor settings if they existed
           },
         }),
       );
 
       if (response.statusCode == 200 && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Threshold settings saved'), backgroundColor: Colors.green),
+          SnackBar(
+            content: Row(
+              children: const [
+                Icon(Icons.check_circle, color: Colors.white),
+                SizedBox(width: 8),
+                Text('Settings saved successfully'),
+              ],
+            ),
+            backgroundColor: Colors.green.shade600,
+            behavior: SnackBarBehavior.floating,
+          ),
         );
-        _loadAlerts();
+        _loadAlerts(); // Refresh alerts in case settings changed current state
       }
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -147,7 +151,7 @@ class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStat
       );
       _loadAlerts();
     } catch (e) {
-      print('Error dismissing alert: $e');
+      debugPrint('Error dismissing alert: $e');
     }
   }
 
@@ -155,26 +159,72 @@ class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: const Color(0xFFF3F4F6), // Light grey background
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHeader(),
-            const SizedBox(height: 24),
-            _buildAlertCenter(),
-            const SizedBox(height: 24),
-            _buildThresholdSettings(),
-          ],
+    // Use LayoutBuilder to determine if we are on a wide screen (Tablet/Web) or phone
+    return Scaffold(
+      backgroundColor: _backgroundColor,
+      body: SafeArea(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            // Threshold for split screen (e.g., 900px wide)
+            bool isWideScreen = constraints.maxWidth > 900;
+
+            return RefreshIndicator(
+              onRefresh: _loadAlerts,
+              child: SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildHeader(),
+                    const SizedBox(height: 32),
+                    if (isWideScreen)
+                      _buildSplitLayout() // Left & Right Layout
+                    else
+                      _buildStackedLayout(), // Mobile Layout
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
   }
 
+  Widget _buildSplitLayout() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Left Side: Configuration (Fixed width or flex)
+        Expanded(
+          flex: 4,
+          child: _buildConfigCard(),
+        ),
+        const SizedBox(width: 24),
+        // Right Side: Alerts List
+        Expanded(
+          flex: 5,
+          child: _buildAlertsCard(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStackedLayout() {
+    return Column(
+      children: [
+        _buildConfigCard(),
+        const SizedBox(height: 24),
+        _buildAlertsCard(),
+      ],
+    );
+  }
+
+  // --- Header ---
   Widget _buildHeader() {
     final activeCount = _alerts.where((a) => a.isActive).length;
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
@@ -182,30 +232,39 @@ class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStat
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Alert Center',
-              style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF111827)),
+              'System Monitoring',
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF111827),
+                letterSpacing: -0.5,
+              ),
             ),
             const SizedBox(height: 4),
             Text(
-              'Monitor system alerts and notifications',
+              'Real-time alerts and threshold management',
               style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
             ),
           ],
         ),
         if (activeCount > 0)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFFEF4444),
-              borderRadius: BorderRadius.circular(20),
+              color: Colors.red.shade50,
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: Colors.red.shade100),
             ),
             child: Row(
               children: [
-                const Icon(Icons.notifications_active, color: Colors.white, size: 16),
+                Container(
+                  width: 8, height: 8,
+                  decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle),
+                ),
                 const SizedBox(width: 8),
                 Text(
-                  '$activeCount Active',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
+                  '$activeCount Issues Detected',
+                  style: TextStyle(color: Colors.red.shade700, fontWeight: FontWeight.bold),
                 ),
               ],
             ),
@@ -214,280 +273,150 @@ class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStat
     );
   }
 
-  Widget _buildAlertCenter() {
-    final filteredAlerts = _showActiveOnly ? _alerts.where((a) => a.isActive).toList() : _alerts;
-
-    return Column(
-      children: [
-        // Controls
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Switch(
-                  value: _showActiveOnly,
-                  onChanged: (val) => setState(() => _showActiveOnly = val),
-                  activeColor: const Color(0xFF2563EB),
-                ),
-                const Text('Show Active Only', style: TextStyle(fontWeight: FontWeight.w500)),
-              ],
-            ),
-            OutlinedButton.icon(
-              onPressed: _loadAlerts,
-              icon: const Icon(Icons.refresh, size: 16),
-              label: const Text('Refresh'),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-
-        // List
-        if (_isLoadingAlerts)
-          const Center(child: CircularProgressIndicator())
-        else if (filteredAlerts.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(32),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-            child: Column(
-              children: [
-                Icon(Icons.check_circle_outline, size: 48, color: Colors.green.shade400),
-                const SizedBox(height: 16),
-                const Text('No alerts found', style: TextStyle(fontWeight: FontWeight.w600)),
-              ],
-            ),
-          )
-        else
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: filteredAlerts.length,
-            separatorBuilder: (_, __) => const SizedBox(height: 12),
-            itemBuilder: (context, index) => _buildAlertCard(filteredAlerts[index]),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildAlertCard(AlertItem alert) {
+  // --- Left Side: Configuration Section ---
+  Widget _buildConfigCard() {
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        borderRadius: BorderRadius.circular(_borderRadius),
         boxShadow: [
-          BoxShadow(color: Colors.black.withOpacity(0.02), blurRadius: 4, offset: const Offset(0, 2)),
+          BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 15, offset: const Offset(0, 4)),
         ],
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: alert.color.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(alert.icon, color: alert.color, size: 20),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      alert.title,
-                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-                    ),
-                    if (alert.isActive)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: alert.color,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: const Text('Active', style: TextStyle(color: Colors.white, fontSize: 10)),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(alert.details, style: TextStyle(color: Colors.grey.shade600, fontSize: 13)),
-                const SizedBox(height: 8),
-                Text(alert.timeAgo, style: TextStyle(color: Colors.grey.shade400, fontSize: 12)),
-              ],
-            ),
-          ),
-          if (alert.isActive)
-            IconButton(
-              icon: const Icon(Icons.close, color: Colors.grey),
-              onPressed: () => _dismissAlert(alert.id),
-              tooltip: 'Dismiss',
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildThresholdSettings() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)],
-      ),
-      padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Alert Threshold Settings',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 20),
-
-          // Custom Tab Bar
-          Container(
-            height: 40,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: TabBar(
-              controller: _tabController,
-              indicator: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                color: Colors.white,
-                boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 2)],
-              ),
-              labelColor: Colors.black,
-              unselectedLabelColor: Colors.grey,
-              tabs: const [
-                Tab(text: 'pH Sensor'),
+          // Header
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(8)),
+                  child: Icon(Icons.tune, color: _primaryColor, size: 20),
+                ),
+                const SizedBox(width: 12),
+                const Text(
+                  'Configuration',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1F2937)),
+                ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
+          const Divider(height: 1),
 
+          // Body
           _isLoadingSettings
-              ? const Center(child: Padding(padding: EdgeInsets.all(20), child: CircularProgressIndicator()))
-              : _buildPhSettingsForm(),
+              ? const SizedBox(height: 300, child: Center(child: CircularProgressIndicator()))
+              : Padding(
+            padding: const EdgeInsets.all(24),
+            child: _buildPhSettingsForm(),
+          ),
         ],
       ),
     );
   }
 
   Widget _buildPhSettingsForm() {
+    // Get setting or default
     final setting = _thresholdSettings['ph'] ??
         AlertThresholdSetting(mode: 'Both', minValue: 0, maxValue: 14, enabled: false, severity: 'Warning');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Mode Selection
-        const Text('Alert Mode:', style: TextStyle(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            border: Border.all(color: Colors.grey.shade300),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: setting.mode,
-              isExpanded: true,
-              items: ['Min Only', 'Max Only', 'Both', 'Event Specific'].map((String value) {
-                return DropdownMenuItem<String>(value: value, child: Text(value));
-              }).toList(),
-              onChanged: (val) {
-                if (val != null) {
-                  // Map "Event Specific" to backend logic if needed, or handle in UI
-                  setState(() => _thresholdSettings['ph'] = setting.copyWith(mode: val));
-                }
-              },
-            ),
-          ),
+        // Sub-heading since we removed tabs
+        const Text(
+          "pH Sensor Thresholds",
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Color(0xFF6B7280),),
+        ),
+        const SizedBox(height: 16),
+
+        _buildDropdownField(
+          label: 'Alert Mode',
+          value: setting.mode,
+          items: ['Min Only', 'Max Only', 'Both', 'Event Specific'],
+          onChanged: (val) {
+            if (val != null) setState(() => _thresholdSettings['ph'] = setting.copyWith(mode: val));
+          },
         ),
         const SizedBox(height: 20),
 
-        // Dynamic Inputs based on Mode
         if (setting.mode != 'Event Specific') ...[
           Row(
             children: [
               if (setting.mode == 'Both' || setting.mode == 'Min Only')
                 Expanded(
-                  child: _buildTextField('Min Value (pH)', setting.minValue.toString(), (val) {
-                    setState(() => _thresholdSettings['ph'] = setting.copyWith(minValue: double.tryParse(val) ?? 0));
-                  }),
+                  child: _buildNumberInput(
+                    label: 'Min Value',
+                    value: setting.minValue.toString(),
+                    onChanged: (val) => setState(() => _thresholdSettings['ph'] = setting.copyWith(minValue: double.tryParse(val) ?? 0)),
+                  ),
                 ),
               if (setting.mode == 'Both') const SizedBox(width: 16),
               if (setting.mode == 'Both' || setting.mode == 'Max Only')
                 Expanded(
-                  child: _buildTextField('Max Value (pH)', setting.maxValue.toString(), (val) {
-                    setState(() => _thresholdSettings['ph'] = setting.copyWith(maxValue: double.tryParse(val) ?? 14));
-                  }),
+                  child: _buildNumberInput(
+                    label: 'Max Value',
+                    value: setting.maxValue.toString(),
+                    onChanged: (val) => setState(() => _thresholdSettings['ph'] = setting.copyWith(maxValue: double.tryParse(val) ?? 14)),
+                  ),
                 ),
             ],
           ),
         ] else ...[
-          // Mock fields for "Event Specific" to match screenshot
-          Row(
+          // Event Specific Mock
+          Column(
             children: [
-              Expanded(child: _buildTextField('Event Name', 'e.g. Calibration Cycle', (_) {})),
-              const SizedBox(width: 16),
-              Expanded(child: _buildTextField('Condition', 'e.g. pH > 7.2', (_) {})),
+              _buildTextInput(label: 'Event Name', hint: 'e.g. Daily Cycle'),
+              const SizedBox(height: 16),
+              _buildTextInput(label: 'Trigger Condition', hint: 'e.g. value > 7.5 for 10m'),
             ],
-          ),
+          )
         ],
 
-        const SizedBox(height: 20),
+        const SizedBox(height: 24),
 
-        // Enable & Severity
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Row(
-              children: [
-                Switch(
-                  value: setting.enabled,
-                  onChanged: (val) => setState(() => _thresholdSettings['ph'] = setting.copyWith(enabled: val)),
-                  activeColor: const Color(0xFF2563EB),
-                ),
-                const Text('Enable Alerts', style: TextStyle(fontWeight: FontWeight.w600)),
-              ],
+            Expanded(
+              flex: 2,
+              child: _buildDropdownField(
+                label: 'Severity Level',
+                value: setting.severity,
+                items: ['Info', 'Warning', 'Critical'],
+                onChanged: (val) {
+                  if (val != null) setState(() => _thresholdSettings['ph'] = setting.copyWith(severity: val));
+                },
+              ),
             ),
-            SizedBox(
-              width: 200,
+            const SizedBox(width: 16),
+            Expanded(
+              flex: 2,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Severity', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
-                  const SizedBox(height: 4),
+                  Text('Status', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade700)),
+                  const SizedBox(height: 8),
                   Container(
+                    height: 48,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    height: 40,
                     decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey.shade300),
+                      color: Colors.grey.shade50,
                       borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: Colors.grey.shade300),
                     ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: setting.severity,
-                        isExpanded: true,
-                        items: ['Info', 'Warning', 'Critical'].map((String value) {
-                          return DropdownMenuItem<String>(value: value, child: Text(value));
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            setState(() => _thresholdSettings['ph'] = setting.copyWith(severity: val));
-                          }
-                        },
-                      ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(setting.enabled ? 'Enabled' : 'Disabled', style: const TextStyle(fontWeight: FontWeight.w500)),
+                        Switch(
+                          value: setting.enabled,
+                          onChanged: (val) => setState(() => _thresholdSettings['ph'] = setting.copyWith(enabled: val)),
+                          activeColor: _primaryColor,
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -498,49 +427,22 @@ class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStat
 
         const SizedBox(height: 24),
 
-        // Alert Preview Box
+        // Preview Box
         Container(
-          width: double.infinity,
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: const Color(0xFF2563EB), width: 1),
-            boxShadow: [
-              BoxShadow(color: Colors.blue.withOpacity(0.05), blurRadius: 4, offset: const Offset(0, 2)),
-            ],
+            color: const Color(0xFFF0FDF4),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.green.withOpacity(0.3)),
           ),
-          child: Row(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(Icons.notifications_active_outlined, color: Color(0xFFF59E0B)), // Amber bell
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Alert Preview', style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF1F2937))),
-                    const SizedBox(height: 4),
-                    RichText(
-                      text: TextSpan(
-                        style: const TextStyle(color: Color(0xFF4B5563), fontSize: 13),
-                        children: [
-                          const TextSpan(text: 'pH Sensor reading exceeds configured '),
-                          TextSpan(text: setting.mode, style: const TextStyle(fontWeight: FontWeight.w600)),
-                          const TextSpan(text: ' threshold. Severity: '),
-                          TextSpan(
-                              text: setting.severity,
-                              style: TextStyle(
-                                  color: setting.severity == 'Critical' ? Colors.red : (setting.severity == 'Warning' ? Colors.orange : Colors.blue),
-                                  fontWeight: FontWeight.bold
-                              )
-                          ),
-                          const TextSpan(text: '.'),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              const Text('LOGIC PREVIEW', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.green)),
+              const SizedBox(height: 4),
+              Text(
+                'If pH readings exceed configured ${setting.mode} limits, a ${setting.severity.toUpperCase()} alert will trigger.',
+                style: TextStyle(color: Colors.green.shade900, fontSize: 13, height: 1.4),
               ),
             ],
           ),
@@ -548,38 +450,243 @@ class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStat
 
         const SizedBox(height: 24),
 
-        // Save Button
         SizedBox(
-          width: 200,
-          height: 45,
+          width: double.infinity,
+          height: 50,
           child: ElevatedButton(
             onPressed: _saveThresholdSettings,
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2563EB),
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              backgroundColor: _primaryColor,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               elevation: 0,
             ),
-            child: const Text('Save Threshold Settings', style: TextStyle(fontWeight: FontWeight.w600)),
+            child: const Text('Save Changes', style: TextStyle(fontWeight: FontWeight.w600)),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildTextField(String label, String initialValue, Function(String) onChanged) {
+  // --- Right Side: Alerts Section ---
+  Widget _buildAlertsCard() {
+    final filteredAlerts = _showActiveOnly ? _alerts.where((a) => a.isActive).toList() : _alerts;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(_borderRadius),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 15, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Column(
+        children: [
+          // Header
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(color: Colors.orange.shade50, borderRadius: BorderRadius.circular(8)),
+                      child: const Icon(Icons.notifications_outlined, color: Colors.orange, size: 20),
+                    ),
+                    const SizedBox(width: 12),
+                    const Text(
+                      'Recent Alerts',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Color(0xFF1F2937)),
+                    ),
+                  ],
+                ),
+                // Toggle
+                Row(
+                  children: [
+                    Text('Active Only', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade600)),
+                    const SizedBox(width: 8),
+                    Transform.scale(
+                      scale: 0.8,
+                      child: Switch(
+                        value: _showActiveOnly,
+                        onChanged: (val) => setState(() => _showActiveOnly = val),
+                        activeColor: _primaryColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+
+          // List
+          if (_isLoadingAlerts)
+            const Padding(padding: EdgeInsets.all(50), child: Center(child: CircularProgressIndicator()))
+          else if (filteredAlerts.isEmpty)
+            _buildEmptyState()
+          else
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: filteredAlerts.length,
+              separatorBuilder: (context, index) => const Divider(height: 1),
+              itemBuilder: (context, index) => _buildAlertItem(filteredAlerts[index]),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 60),
+      child: Column(
+        children: [
+          Icon(Icons.check_circle_outline_rounded, size: 48, color: Colors.green.shade300),
+          const SizedBox(height: 16),
+          const Text('All Clear', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+          const SizedBox(height: 4),
+          Text('No active alerts in the system.', style: TextStyle(color: Colors.grey.shade500, fontSize: 13)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAlertItem(AlertItem alert) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Icon
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: alert.color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(alert.icon, color: alert.color, size: 20),
+          ),
+          const SizedBox(width: 16),
+          // Content
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      alert.title,
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: Color(0xFF1F2937)),
+                    ),
+                    Text(
+                      alert.timeAgo,
+                      style: TextStyle(color: Colors.grey.shade400, fontSize: 11),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                    alert.details,
+                    style: TextStyle(color: Colors.grey.shade600, fontSize: 13, height: 1.4)
+                ),
+                if (alert.isActive) ...[
+                  const SizedBox(height: 8),
+                  GestureDetector(
+                    onTap: () => _dismissAlert(alert.id),
+                    child: Text(
+                        'Dismiss Alert',
+                        style: TextStyle(color: Colors.grey.shade500, fontSize: 12, fontWeight: FontWeight.w600, decoration: TextDecoration.underline)
+                    ),
+                  ),
+                ]
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --- Input Widgets ---
+
+  Widget _buildDropdownField({
+    required String label,
+    required String value,
+    required List<String> items,
+    required Function(String?) onChanged,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey)),
-        const SizedBox(height: 6),
+        Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade700)),
+        const SizedBox(height: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: Colors.grey.shade50,
+            border: Border.all(color: Colors.grey.shade300),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: DropdownButtonHideUnderline(
+            child: DropdownButton<String>(
+              value: value,
+              isExpanded: true,
+              style: const TextStyle(color: Colors.black87, fontWeight: FontWeight.w500, fontSize: 14),
+              items: items.map((String val) {
+                return DropdownMenuItem<String>(value: val, child: Text(val));
+              }).toList(),
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNumberInput({required String label, required String value, required Function(String) onChanged}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade700)),
+        const SizedBox(height: 8),
         TextFormField(
-          initialValue: initialValue,
+          initialValue: value,
           onChanged: onChanged,
+          keyboardType: TextInputType.number,
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
           decoration: InputDecoration(
+            filled: true,
+            fillColor: Colors.grey.shade50,
             contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
             enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: _primaryColor, width: 2)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTextInput({required String label, required String hint}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade700)),
+        const SizedBox(height: 8),
+        TextFormField(
+          style: const TextStyle(fontWeight: FontWeight.w500, fontSize: 14),
+          decoration: InputDecoration(
+            hintText: hint,
+            filled: true,
+            fillColor: Colors.grey.shade50,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+            enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: Colors.grey.shade300)),
+            focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide(color: _primaryColor, width: 2)),
           ),
         ),
       ],
@@ -588,8 +695,6 @@ class _AlertScreenState extends State<AlertScreen> with SingleTickerProviderStat
 }
 
 // --- Models ---
-
-// ... inside alert_screen.dart, scroll to the bottom ...
 
 class AlertItem {
   final String id;
@@ -612,7 +717,6 @@ class AlertItem {
     required this.icon,
   });
 
-  // ✅ Helper to safely parse booleans from Int/String/Bool
   static bool _parseBool(dynamic value) {
     if (value == null) return false;
     if (value is bool) return value;
@@ -623,30 +727,27 @@ class AlertItem {
 
   factory AlertItem.fromJson(Map<String, dynamic> json) {
     final severity = json['severity']?.toString().toLowerCase() ?? 'info';
-    Color c = Colors.blue;
+    Color c = const Color(0xFF3B82F6);
     IconData i = Icons.info_outline;
 
     if (severity == 'critical') {
-      c = const Color(0xFFEF4444); // Red
+      c = const Color(0xFFEF4444);
       i = Icons.error_outline;
     } else if (severity == 'warning') {
-      c = const Color(0xFFF59E0B); // Amber
+      c = const Color(0xFFF59E0B);
       i = Icons.warning_amber_rounded;
     }
 
-    // Parse timestamp safely
     String timeStr = 'Just now';
     if (json['created_at'] != null) {
       try {
         final dt = DateTime.parse(json['created_at'].toString());
         final diff = DateTime.now().difference(dt);
         if (diff.inMinutes < 1) timeStr = 'Just now';
-        else if (diff.inMinutes < 60) timeStr = '${diff.inMinutes} min ago';
-        else if (diff.inHours < 24) timeStr = '${diff.inHours} hr ago';
-        else timeStr = '${diff.inDays} days ago';
-      } catch (_) {
-        // Keep default
-      }
+        else if (diff.inMinutes < 60) timeStr = '${diff.inMinutes}m ago';
+        else if (diff.inHours < 24) timeStr = '${diff.inHours}h ago';
+        else timeStr = '${diff.inDays}d ago';
+      } catch (_) {}
     }
 
     return AlertItem(
@@ -655,10 +756,7 @@ class AlertItem {
       type: json['sensor_type']?.toString().toUpperCase() ?? 'SYSTEM',
       timeAgo: timeStr,
       details: json['message'] ?? '',
-
-      // ✅ FIX: Use the helper to parse the integer '1' from SQLite
       isActive: _parseBool(json['is_active']),
-
       color: c,
       icon: i,
     );

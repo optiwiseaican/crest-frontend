@@ -47,8 +47,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   List<_NavItem> get _navItems {
     final List<_NavItem> items = [
       _NavItem(Icons.home, 'Home', '/home'),
-      _NavItem(Icons.auto_graph_outlined, 'Graph', '/graph'),
-      _NavItem(Icons.list_alt_outlined, 'Logs', '/logs'),
+      _NavItem(Icons.auto_graph_outlined, 'Graph & Logs', '/graph'),
       _NavItem(Icons.notifications_none_outlined, 'Alerts', '/alerts'),
       _NavItem(Icons.memory_outlined, 'Devices', '/devices'),
       _NavItem(Icons.fact_check_outlined, 'Audit', '/audit'),
@@ -605,11 +604,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         );
       case '/graph':
         return const Center(
-          child: Text('Graph Page', style: TextStyle(fontSize: 18)),
-        );
-      case '/logs':
-        return const Center(
-          child: Text('Logs Page', style: TextStyle(fontSize: 18)),
+          child: Text('Graph & Logs', style: TextStyle(fontSize: 18)),
         );
       case '/alerts':
         return const AlertScreen();
