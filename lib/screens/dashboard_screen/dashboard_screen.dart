@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui'; // Needed for FontFeature
 
+import 'package:crest_ui/screens/graph_log/graph_nd_log_page.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -603,9 +604,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           ),
         );
       case '/graph':
-        return const Center(
-          child: Text('Graph & Logs', style: TextStyle(fontSize: 18)),
-        );
+        return GraphAndLogPage();
       case '/alerts':
         return const AlertScreen();
       case '/devices':
