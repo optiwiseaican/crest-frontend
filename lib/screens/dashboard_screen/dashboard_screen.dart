@@ -1,4 +1,4 @@
-// focus_stack_home.dart
+// focus_stack_home.dart (COMPLETE - UPDATED)
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ui'; // Needed for FontFeature
@@ -64,8 +64,16 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   void _restartApp(BuildContext context) {
-    // restart/reload the application by pushing the root route and removing all previous routes
+    // restart/reload the application by pushing the root route
     Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+  }
+
+  Future<void> _logout(BuildContext context) async {
+    // Call auth service logout and navigate to login screen
+    await AuthService.logout();
+    if (context.mounted) {
+      Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+    }
   }
 
   @override
@@ -91,6 +99,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
               child: _buildNavigationSection(context),
             ),
             const SizedBox(width: 12),
+
             // REFRESH BUTTON
             IconButton(
               onPressed: () => _restartApp(context),
@@ -100,7 +109,19 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
               padding: EdgeInsets.zero,
               constraints: const BoxConstraints(),
             ),
+            const SizedBox(width: 8),
+
+            // LOGOUT BUTTON
+            IconButton(
+              onPressed: () => _logout(context),
+              tooltip: 'Logout',
+              icon: const Icon(Icons.logout, color: Color(0xFF4B5563), size: 20),
+              splashRadius: 20,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(),
+            ),
             const SizedBox(width: 16),
+
             // CUSTOM USER PROFILE (No Popup)
             _buildStaticUserProfile(),
           ],
