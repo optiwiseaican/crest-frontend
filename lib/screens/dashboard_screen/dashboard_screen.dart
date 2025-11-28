@@ -6,6 +6,7 @@ import 'dart:ui'; // Needed for FontFeature
 import 'package:crest_ui/screens/graph_log/graph_nd_log_page.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart'; // Added for persistence
 
 // Internal imports
 import '../../config/constants.dart';
@@ -347,10 +348,14 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   SensorType? _selectedSensor;
   bool _showSensorDetail = false;
 
+  // VIEW TOGGLE STATE
+  bool _isGridView = false;
+
   @override
   void initState() {
     super.initState();
     _checkAuthAndInit();
+    _loadViewPreference(); // Load saved preference
   }
 
   Future<void> _checkAuthAndInit() async {
@@ -373,6 +378,31 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
     if (mounted) {
       setState(() => _isInitialized = true);
+    }
+  }
+
+  // LOAD PREFERENCE
+  Future<void> _loadViewPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      setState(() {
+        _isGridView = prefs.getBool('sensor_grid_view') ?? false;
+      });
+    } catch (e) {
+      // Handle error gracefully or ignore
+    }
+  }
+
+  // TOGGLE AND SAVE PREFERENCE
+  Future<void> _toggleViewMode(bool value) async {
+    setState(() {
+      _isGridView = value;
+    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('sensor_grid_view', value);
+    } catch (e) {
+      // Handle error
     }
   }
 
@@ -493,27 +523,33 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     return null;
   }
 
+  // Logic for Stack View (Bring to front / Open)
   void _bringToFront(BuildContext context, int idx, DeviceData deviceData) {
     final selectedType = items[idx];
 
     if (idx == focused) {
-      if (selectedType == SensorType.ph) {
-        setState(() {
-          _selectedSensor = selectedType;
-          _showSensorDetail = true;
-        });
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${selectedType.label} detail is coming soon!'),
-            backgroundColor: selectedType.accentColor,
-            duration: const Duration(seconds: 2),
-          ),
-        );
-      }
+      _openSensorDetail(selectedType);
       return;
     }
     setState(() => focused = idx);
+  }
+
+  // Logic for Grid View (Open directly)
+  void _openSensorDetail(SensorType type) {
+    if (type == SensorType.ph) {
+      setState(() {
+        _selectedSensor = type;
+        _showSensorDetail = true;
+      });
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('${type.label} detail is coming soon!'),
+          backgroundColor: type.accentColor,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   void _closeSensorDetail() {
@@ -596,8 +632,14 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           child: Column(
             children: [
               _buildHomeTitle(),
+              const SizedBox(height: 10),
+              // TOGGLE SWITCH
+              _buildViewToggle(),
               const SizedBox(height: 16),
-              _buildSensorStack(deviceData),
+              // CONDITIONAL SENSOR VIEW
+              _isGridView
+                  ? _buildSensorGrid(deviceData)
+                  : _buildSensorStack(deviceData),
               const SizedBox(height: 20),
               _buildSummaryCards(deviceData),
             ],
@@ -621,14 +663,48 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           child: Column(
             children: [
               _buildHomeTitle(),
+              const SizedBox(height: 10),
+              _buildViewToggle(),
               const SizedBox(height: 16),
-              _buildSensorStack(deviceData),
+              _isGridView
+                  ? _buildSensorGrid(deviceData)
+                  : _buildSensorStack(deviceData),
               const SizedBox(height: 20),
               _buildSummaryCards(deviceData),
             ],
           ),
         );
     }
+  }
+
+  Widget _buildViewToggle() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text(
+          'Stack View',
+          style: TextStyle(
+            fontSize: 12,
+            color: !_isGridView ? Colors.blue.shade700 : Colors.grey,
+            fontWeight: !_isGridView ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+        Switch(
+          value: _isGridView,
+          onChanged: _toggleViewMode,
+          activeColor: Colors.blue,
+          activeTrackColor: Colors.blue.shade100,
+        ),
+        Text(
+          'Grid View',
+          style: TextStyle(
+            fontSize: 12,
+            color: _isGridView ? Colors.blue.shade700 : Colors.grey,
+            fontWeight: _isGridView ? FontWeight.bold : FontWeight.normal,
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _buildHomeTitle() {
@@ -651,6 +727,49 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     );
   }
 
+  // --- NEW GRID VIEW ---
+  Widget _buildSensorGrid(DeviceData deviceData) {
+    // Normal view, arrange line by line
+    final sz = MediaQuery.of(context).size;
+    final cardW = (sz.width * 0.40).clamp(280.0, 300.0);
+    final cardH = (sz.height * 0.30).clamp(180.0, 200.0);
+
+    return Center(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 16,
+        runSpacing: 16,
+        children: items.map((type) {
+          return GestureDetector(
+            onTap: () => _openSensorDetail(type),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(.04),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: SensorCard(
+                width: cardW,
+                height: cardH,
+                type: type,
+                value: _getSensorValue(deviceData, type),
+                active: true, // Always "active" color in grid view
+                connected: deviceData.sensorsConnected.getSensorStatus(type),
+                temperature: double.tryParse(deviceData.temp) ?? 0.0,
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  // --- ORIGINAL STACK VIEW ---
   Widget _buildSensorStack(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
     final cardW = (sz.width * 0.40).clamp(280.0, 320.0);

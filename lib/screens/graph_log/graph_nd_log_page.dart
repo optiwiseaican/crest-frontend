@@ -928,6 +928,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
       color = Colors.blue;
     } else if (mode.toLowerCase().contains('manual')) {
       color = Colors.grey.shade700;
+      
     } else {
       color = Colors.amber;
     }
