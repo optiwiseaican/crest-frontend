@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart'; // Added for persistence
 
 import '../../../config/constants.dart';
 import '../../../models/calibration_row.dart';
@@ -37,8 +38,10 @@ class _CalibrationTabState extends State<CalibrationTab> {
   bool _isCapturing = false;
   bool _isLoadingHistory = false;
 
-  int _captureDelaySeconds = 15;
-  int _captureCountdown = 15;
+  // UPDATED: Default is now 30 seconds
+  int _captureDelaySeconds = 30;
+  int _captureCountdown = 30;
+
   Timer? _captureTimer;
   bool _timerRunning = false;
   DateTime? _stepStartTime;
@@ -66,6 +69,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
   @override
   void initState() {
     super.initState();
+    _loadCaptureTimerPreference(); // Load saved timer value
     _configFuture = _loadCalibrationConfig();
     _loadCalibrationHistory();
   }
@@ -75,6 +79,21 @@ class _CalibrationTabState extends State<CalibrationTab> {
     _voltageTimer?.cancel();
     _captureTimer?.cancel();
     super.dispose();
+  }
+
+  // NEW: Load timer preference
+  Future<void> _loadCaptureTimerPreference() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (mounted) {
+        setState(() {
+          // Default to 30 if not found
+          _captureDelaySeconds = prefs.getInt('calibration_capture_timer') ?? 30;
+        });
+      }
+    } catch (e) {
+      print('Error loading timer preference: $e');
+    }
   }
 
   Future<Map<String, dynamic>> _loadCalibrationConfig() async {
@@ -567,16 +586,26 @@ class _CalibrationTabState extends State<CalibrationTab> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               final value = int.tryParse(controller.text);
               if (value != null && value > 0 && value <= 300) {
+                // UPDATED: Save to SharedPreferences
+                try {
+                  final prefs = await SharedPreferences.getInstance();
+                  await prefs.setInt('calibration_capture_timer', value);
+                } catch (e) {
+                  print('Error saving timer preference: $e');
+                }
+
                 setState(() => _captureDelaySeconds = value);
-                Navigator.pop(context);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Timer set to $_captureDelaySeconds s'),
-                  ),
-                );
+                if (context.mounted) {
+                  Navigator.pop(context);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Timer set to $_captureDelaySeconds s'),
+                    ),
+                  );
+                }
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
