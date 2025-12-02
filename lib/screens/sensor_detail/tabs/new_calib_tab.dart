@@ -478,16 +478,33 @@ class _CalibrationTabState extends State<CalibrationTab> {
 
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
+        final slopeValue = (data['slope_average'] ?? 98.2).toDouble();
+
+        // ✅ NEW: Get status from API or calculate based on slope
+        String calculatedStatus;
+        if (data.containsKey('slope_status')) {
+          calculatedStatus = data['slope_status'];
+        } else {
+          // Fallback: Calculate status if backend doesn't provide it
+          if (slopeValue >= 90 && slopeValue <= 110) {
+            calculatedStatus = 'Excellent';
+          } else if (slopeValue < 90) {
+            calculatedStatus = 'Below Standard';
+          } else {
+            calculatedStatus = 'Above Standard';
+          }
+        }
+
         setState(() {
           _completedSteps[_currentStep] = true;
           _isCalibrating = false;
           _isCompleted = true;
-          _slope = (data['slope_average'] ?? 98.2).toDouble();
+          _slope = slopeValue;
           _offset = (data['offset'] ?? 0.03).toDouble();
-          _status = 'Excellent';
+          _status = calculatedStatus;  // ✅ NEW: Use calculated/API status
         });
         _voltageTimer?.cancel();
-        print('✅ Calibration completed successfully!');
+        print('✅ Calibration completed successfully! Status: $calculatedStatus');
       } else {
         throw Exception('Finalize failed: ${response.body}');
       }
@@ -677,9 +694,75 @@ class _CalibrationTabState extends State<CalibrationTab> {
             onPressed: () => Navigator.pop(context),
             child: const Text('Close'),
           ),
+          ElevatedButton.icon(
+            onPressed: () async {
+              await _printCalibration(cal);
+            },
+            icon: const Icon(Icons.print, size: 16),
+            label: const Text('Print'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.blue.shade600,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            ),
+          ),
         ],
       ),
     );
+  }
+
+  Future<void> _printCalibration(CalibrationData cal) async {
+    try {
+      final token = await AuthService.getToken();
+      if (token == null) throw Exception('Not authenticated');
+
+      final response = await http.post(
+        Uri.parse('${AppConstants.baseUrl}/api/calibration/print'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'device_id': cal.deviceId,
+          'mode': cal.mode,
+          'timestamp': cal.timestamp,
+          'temperature': cal.temperature,
+          'slope_average': cal.slopeAverage,
+          'points': cal.points.map((p) => {
+            'step': p.step,
+            'buffer_name': p.bufferName,
+            'captured_voltage': p.capturedVoltage,
+            'datetime': p.datetime,
+          }).toList(),
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final printed = data['printed'] ?? false;
+        final message = data['message'] ?? '';
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(printed ? '✅ Printed successfully' : '⚠️ $message'),
+              backgroundColor: printed ? Colors.green : Colors.orange,
+            ),
+          );
+        }
+      } else {
+        throw Exception('Print failed: ${response.body}');
+      }
+    } catch (e) {
+      print('❌ Error printing calibration: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Print error: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   Widget _detailRow(String label, String value) {
@@ -1647,7 +1730,11 @@ class _CalibrationTabState extends State<CalibrationTab> {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: _buildResultCard('Status', _status, Colors.green),
+                      child: _buildResultCard(
+                        'Status',
+                        _status,
+                        _getStatusColor(_status),  // ✅ NEW: Dynamic color
+                      ),
                     ),
                   ],
                 ),
@@ -1732,6 +1819,20 @@ class _CalibrationTabState extends State<CalibrationTab> {
         ],
       ),
     );
+  }
+
+  // ✅ NEW: Get color based on calibration status
+  Color _getStatusColor(String status) {
+    switch (status) {
+      case 'Excellent':
+        return Colors.green;
+      case 'Below Standard':
+        return Colors.orange.shade700;
+      case 'Above Standard':
+        return Colors.blue.shade700;
+      default:
+        return Colors.grey;
+    }
   }
 
   Widget _buildResultCard(String label, String value, Color color) {

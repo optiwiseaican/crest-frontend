@@ -6,7 +6,7 @@ import 'dart:ui'; // Needed for FontFeature
 import 'package:crest_ui/screens/graph_log/graph_nd_log_page.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart'; // Added for persistence
+import 'package:shared_preferences/shared_preferences.dart';
 
 // Internal imports
 import '../../config/constants.dart';
@@ -65,12 +65,10 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 
   void _restartApp(BuildContext context) {
-    // restart/reload the application by pushing the root route
     Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
   }
 
   Future<void> _logout(BuildContext context) async {
-    // Call auth service logout and navigate to login screen
     await AuthService.logout();
     if (context.mounted) {
       Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
@@ -101,7 +99,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
             ),
             const SizedBox(width: 12),
 
-            // REFRESH BUTTON
             IconButton(
               onPressed: () => _restartApp(context),
               tooltip: 'Restart Application',
@@ -112,7 +109,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
             ),
             const SizedBox(width: 8),
 
-            // LOGOUT BUTTON
             IconButton(
               onPressed: () => _logout(context),
               tooltip: 'Logout',
@@ -123,7 +119,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
             ),
             const SizedBox(width: 16),
 
-            // CUSTOM USER PROFILE (No Popup)
             _buildStaticUserProfile(),
           ],
         ),
@@ -139,12 +134,11 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Avatar
         Container(
           width: 32,
           height: 32,
           decoration: const BoxDecoration(
-            color: Color(0xFFDC2626), // Red color from screenshot
+            color: Color(0xFFDC2626),
             shape: BoxShape.circle,
           ),
           child: Center(
@@ -159,7 +153,6 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         ),
         const SizedBox(width: 8),
-        // Name and Role
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
@@ -177,7 +170,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
               _capitalize(role),
               style: const TextStyle(
                 fontSize: 12,
-                color: Color(0xFFDC2626), // Red color for role text
+                color: Color(0xFFDC2626),
                 height: 1.0,
               ),
             ),
@@ -348,14 +341,13 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   SensorType? _selectedSensor;
   bool _showSensorDetail = false;
 
-  // VIEW TOGGLE STATE
   bool _isGridView = false;
 
   @override
   void initState() {
     super.initState();
     _checkAuthAndInit();
-    _loadViewPreference(); // Load saved preference
+    _loadViewPreference();
   }
 
   Future<void> _checkAuthAndInit() async {
@@ -381,7 +373,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     }
   }
 
-  // LOAD PREFERENCE
   Future<void> _loadViewPreference() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -389,11 +380,10 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         _isGridView = prefs.getBool('sensor_grid_view') ?? false;
       });
     } catch (e) {
-      // Handle error gracefully or ignore
+      // Handle error gracefully
     }
   }
 
-  // TOGGLE AND SAVE PREFERENCE
   Future<void> _toggleViewMode(bool value) async {
     setState(() {
       _isGridView = value;
@@ -523,7 +513,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     return null;
   }
 
-  // Logic for Stack View (Bring to front / Open)
   void _bringToFront(BuildContext context, int idx, DeviceData deviceData) {
     final selectedType = items[idx];
 
@@ -534,7 +523,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     setState(() => focused = idx);
   }
 
-  // Logic for Grid View (Open directly)
   void _openSensorDetail(SensorType type) {
     if (type == SensorType.ph) {
       setState(() {
@@ -631,12 +619,17 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
           child: Column(
             children: [
-              _buildHomeTitle(),
-              const SizedBox(height: 10),
-              // TOGGLE SWITCH
-              _buildViewToggle(),
+              // UPDATED HEADER ROW
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _buildHomeTitle(), // Aligned Left
+                  _buildViewToggle(), // Aligned Right
+                ],
+              ),
               const SizedBox(height: 16),
-              // CONDITIONAL SENSOR VIEW
+
               _isGridView
                   ? _buildSensorGrid(deviceData)
                   : _buildSensorStack(deviceData),
@@ -658,13 +651,19 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       case '/settings':
         return const SettingsScreenWrapper();
       default:
+      // Also updated the default case to match home layout
         return SingleChildScrollView(
           padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
           child: Column(
             children: [
-              _buildHomeTitle(),
-              const SizedBox(height: 10),
-              _buildViewToggle(),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  _buildHomeTitle(),
+                  _buildViewToggle(),
+                ],
+              ),
               const SizedBox(height: 16),
               _isGridView
                   ? _buildSensorGrid(deviceData)
@@ -707,8 +706,10 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     );
   }
 
+  // Updated to left-align text
   Widget _buildHomeTitle() {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.start, // Left Align
       children: [
         Text(
           'Sensor Dashboard',
@@ -720,16 +721,14 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         ),
         const SizedBox(height: 2),
         Text(
-          'Select a sensor module to view detailed measurements',
+          'Select a sensor module',
           style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
         ),
       ],
     );
   }
 
-  // --- NEW GRID VIEW ---
   Widget _buildSensorGrid(DeviceData deviceData) {
-    // Normal view, arrange line by line
     final sz = MediaQuery.of(context).size;
     final cardW = (sz.width * 0.40).clamp(280.0, 300.0);
     final cardH = (sz.height * 0.30).clamp(180.0, 200.0);
@@ -758,7 +757,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
                 height: cardH,
                 type: type,
                 value: _getSensorValue(deviceData, type),
-                active: true, // Always "active" color in grid view
+                active: true,
                 connected: deviceData.sensorsConnected.getSensorStatus(type),
                 temperature: double.tryParse(deviceData.temp) ?? 0.0,
               ),
@@ -769,7 +768,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     );
   }
 
-  // --- ORIGINAL STACK VIEW ---
   Widget _buildSensorStack(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
     final cardW = (sz.width * 0.40).clamp(280.0, 320.0);
@@ -850,9 +848,9 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       case SensorType.ph:
         return double.tryParse(deviceData.pH) ?? 0.0;
       case SensorType.ec:
-        return 0.0; // EC not implemented yet
+        return 0.0;
       case SensorType.dox:
-        return 0.0; // DO not implemented yet
+        return 0.0;
     }
   }
 
@@ -1074,7 +1072,6 @@ class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
   }
 }
 
-// Extension for SensorsConnected
 extension SensorsConnectedExtension on SensorsConnected {
   bool getSensorStatus(SensorType type) {
     switch (type) {

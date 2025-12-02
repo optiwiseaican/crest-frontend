@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
 import '../../utils/session_manager.dart';
 
+// If you have a specific math import issue, keep your helper.
+// Otherwise 'dart:math' is standard. I kept yours at the bottom.
+import 'dart:math' as math_lib;
+
 class LoginScreen extends StatefulWidget {
   const LoginScreen({Key? key}) : super(key: key);
 
@@ -11,7 +15,6 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   final _formKey = GlobalKey<FormState>();
-  // UPDATED: Changed from _usernameController to match the UI
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
@@ -30,7 +33,6 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isLoading = true);
 
     try {
-      // UPDATED: Using _emailController.text for the username/email field
       final result = await AuthService.login(
         _emailController.text,
         _passwordController.text,
@@ -38,7 +40,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
       if (mounted) {
         if (result['success'] == true) {
-          // Start session timer
           final sessionTimeout = result['session_timeout'] as int? ?? 3600;
           final expiresAt = result['expires_at'] as String? ?? '';
 
@@ -47,13 +48,14 @@ class _LoginScreenState extends State<LoginScreen> {
             expiresAt: expiresAt,
           );
 
-          // Navigate to dashboard
           Navigator.of(context).pushReplacementNamed('/home');
         } else {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(result['error'] ?? 'Login failed'),
               backgroundColor: Colors.red,
+              behavior: SnackBarBehavior.floating, // Better for small screens
+              margin: EdgeInsets.only(bottom: 20, left: 10, right: 10),
             ),
           );
         }
@@ -76,8 +78,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Media query to ensure we fit even on very small screens
+    final size = MediaQuery.of(context).size;
+
     return Scaffold(
-      // New gradient background
+      // resizeToAvoidBottomInset: false helps prevent "overflow" errors
+      // when the keyboard opens on small screens, though it might cover inputs.
+      resizeToAvoidBottomInset: false,
       body: Container(
         width: double.infinity,
         height: double.infinity,
@@ -86,108 +93,101 @@ class _LoginScreenState extends State<LoginScreen> {
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Color(0xFFF0F4FF), // Lighter blue
+              Color(0xFFF0F4FF),
               Colors.white,
             ],
           ),
         ),
         child: Center(
-          // Ensures no scrolling on larger screens, but allows it on small ones
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
-              child: Card(
-                elevation: 0,
-                color: Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(color: Colors.grey.shade200, width: 1),
-                ),
-                child: Padding(
-                  padding:
-                  const EdgeInsets.symmetric(horizontal: 32, vertical: 40),
-                  child: Form(
-                    key: _formKey,
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      // --- THIS IS THE FIX ---
-                      // Changed from .center to .stretch to make children fill the width
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      // --- END OF FIX ---
-                      children: [
-                        // Logo
-                        _buildLogo(), // Wrapped in Center inside the function
-                        const SizedBox(height: 24),
-
-                        // Title
-                        const Text(
-                          'Welcome to ElectroLab',
-                          style: TextStyle(
-                            fontSize: 22,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF0B469C),
+          child: ConstrainedBox(
+            // Max width for small screens, but ensures it doesn't stretch too wide on desktops
+            constraints: const BoxConstraints(maxWidth: 380, maxHeight: 460),
+            child: Card(
+              elevation: 2,
+              color: Colors.white,
+              margin: const EdgeInsets.all(8), // Reduced margin
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: Colors.grey.shade200, width: 1),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(16), // Reduced padding
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // 1. Compact Header (Row instead of Column)
+                      Row(
+                        children: [
+                          _buildSmallLogo(),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'CREST Nxgen',
+                                  style: TextStyle(
+                                    fontSize: 16, // Smaller font
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF0B469C),
+                                  ),
+                                ),
+                                Text(
+                                  'Electrochemistry Platform',
+                                  style: TextStyle(
+                                    fontSize: 10, // Smaller font
+                                    color: Colors.grey.shade600,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
                           ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Professional Electrochemistry Platform',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Colors.grey.shade600,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 32),
+                        ],
+                      ),
 
-                        // User ID / Email
-                        _buildTextFieldWithLabel(
-                          icon: Icons.email_outlined,
-                          label: 'User ID / Email',
-                          hint: 'Enter your email',
-                          controller: _emailController,
-                          validator: (value) {
-                            if (value == null || value.isEmpty) {
-                              return 'Please enter your User ID or Email';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 20),
+                      const SizedBox(height: 16), // Reduced spacing
 
-                        // Password
-                        _buildTextFieldWithLabel(
-                          icon: Icons.lock_outline,
-                          label: 'Password',
-                          hint: 'Enter your password',
-                          controller: _passwordController,
-                          isPassword: true,
-                          validator: (value) {
-                            if (value == null || value.isEmpty) {
-                              return 'Please enter your password';
-                            }
-                            return null;
-                          },
-                        ),
-                        const SizedBox(height: 32),
+                      // 2. Input Fields (Dense)
+                      _buildCompactTextField(
+                        icon: Icons.email_outlined,
+                        hint: 'User ID / Email',
+                        controller: _emailController,
+                        validator: (value) =>
+                        (value?.isEmpty ?? true) ? 'Required' : null,
+                      ),
 
-                        // Login Button
-                        _buildLoginButton(), // This will now be full width
-                        const SizedBox(height: 24),
+                      const SizedBox(height: 10), // Reduced spacing
 
-                        // "or" Divider
-                        _buildDividerWithText('or'),
-                        const SizedBox(height: 24),
+                      _buildCompactTextField(
+                        icon: Icons.lock_outline,
+                        hint: 'Password',
+                        controller: _passwordController,
+                        isPassword: true,
+                        validator: (value) =>
+                        (value?.isEmpty ?? true) ? 'Required' : null,
+                      ),
 
-                        // Biometric Box
-                        _buildBiometricBox(),
-                        const SizedBox(height: 32),
+                      const SizedBox(height: 16),
 
-                        // Footer Link
-                        _buildFooter(), // Wrapped in Center inside the function
-                      ],
-                    ),
+                      // 3. Action Row: Login Button + Compact Biometric
+                      Row(
+                        children: [
+                          Expanded(child: _buildLoginButton()),
+                          const SizedBox(width: 10),
+                          _buildCompactBiometricButton(),
+                        ],
+                      ),
+
+                      const Spacer(),
+
+                      // 4. Compact Footer
+                      _buildFooter(),
+                    ],
                   ),
                 ),
               ),
@@ -198,211 +198,149 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  // --- NEW HELPER WIDGETS ---
+  // --- COMPACT WIDGETS ---
 
-  Widget _buildLogo() {
-    // This widget is a child of a Column with stretch alignment,
-    // so we wrap it in a Center to keep it from stretching.
-    return Center(
-      child: Container(
-        width: 64,
-        height: 64,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          gradient: const LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Color(0xFF3B82F6), // Blue
-              Color(0xFF2563EB), // Darker Blue
-            ],
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.blue.withOpacity(0.3),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
+  Widget _buildSmallLogo() {
+    return Container(
+      width: 40, // Much smaller (was 64)
+      height: 40,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF3B82F6), Color(0xFF2563EB)],
         ),
-        child: const Icon(
-          Icons.flash_on, // Lightning bolt icon
-          size: 40,
-          color: Colors.white,
-        ),
+      ),
+      child: const Icon(
+        Icons.flash_on,
+        size: 24, // Smaller icon
+        color: Colors.white,
       ),
     );
   }
 
-  Widget _buildTextFieldWithLabel({
+  Widget _buildCompactTextField({
     required IconData icon,
-    required String label,
     required String hint,
     required TextEditingController controller,
     bool isPassword = false,
     String? Function(String?)? validator,
   }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, size: 16, color: Colors.grey.shade700),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF334155),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        TextFormField(
-          controller: controller,
-          decoration: InputDecoration(
-            hintText: hint,
-            hintStyle: TextStyle(color: Colors.grey.shade400),
-            suffixIcon: isPassword
-                ? IconButton(
-              icon: Icon(
-                _obscurePassword
-                    ? Icons.visibility_off_outlined
-                    : Icons.visibility_outlined,
-                color: Colors.grey.shade500,
-              ),
-              onPressed: () {
-                setState(() => _obscurePassword = !_obscurePassword);
-              },
-            )
-                : null,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: BorderSide.none,
-            ),
-            filled: true,
-            fillColor: Colors.grey.shade100,
-            contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+    return TextFormField(
+      controller: controller,
+      style: const TextStyle(fontSize: 12), // Small text
+      decoration: InputDecoration(
+        isDense: true, // Crucial for small screens
+        prefixIcon: Icon(icon, size: 16, color: Colors.grey.shade600),
+        hintText: hint,
+        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 12),
+        suffixIcon: isPassword
+            ? IconButton(
+          iconSize: 16,
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
+          icon: Icon(
+            _obscurePassword
+                ? Icons.visibility_off_outlined
+                : Icons.visibility_outlined,
+            color: Colors.grey.shade500,
           ),
-          obscureText: isPassword ? _obscurePassword : false,
-          validator: validator,
-          enabled: !_isLoading,
-          onFieldSubmitted: isPassword ? (_) => _handleLogin() : null,
+          onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+        )
+            : null,
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide.none,
         ),
-      ],
+        filled: true,
+        fillColor: Colors.grey.shade100,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      ),
+      obscureText: isPassword ? _obscurePassword : false,
+      validator: validator,
+      enabled: !_isLoading,
+      onFieldSubmitted: isPassword ? (_) => _handleLogin() : null,
     );
   }
 
   Widget _buildLoginButton() {
-    return ElevatedButton(
-      onPressed: _isLoading ? null : _handleLogin,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: const Color(0xFF2563EB), // Blue
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(vertical: 18),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+    return SizedBox(
+      height: 40, // Fixed small height
+      child: ElevatedButton(
+        onPressed: _isLoading ? null : _handleLogin,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: const Color(0xFF2563EB),
+          foregroundColor: Colors.white,
+          padding: EdgeInsets.zero,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          elevation: 0,
         ),
-        elevation: 0,
-      ),
-      child: _isLoading
-          ? const SizedBox(
-        height: 20,
-        width: 20,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-        ),
-      )
-          : const Text(
-        'Login',
-        style: TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDividerWithText(String text) {
-    return Row(
-      children: [
-        Expanded(child: Divider(color: Colors.grey.shade300, height: 1)),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Text(
-            text,
-            style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
+        child: _isLoading
+            ? const SizedBox(
+          height: 16,
+          width: 16,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
           ),
+        )
+            : const Text(
+          'Login',
+          style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
-        Expanded(child: Divider(color: Colors.grey.shade300, height: 1)),
-      ],
+      ),
     );
   }
 
-  Widget _buildBiometricBox() {
-    return CustomPaint(
-      painter: _DashedBorderPainter(
-        color: Colors.grey.shade300,
-        strokeWidth: 1.5,
-        radius: 16,
-      ),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-        child: Column(
-          children: [
-            Icon(Icons.fingerprint, size: 48, color: Colors.grey.shade400),
-            const SizedBox(height: 16),
-            const Text(
-              'Login with Fingerprint',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF334155),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'Touch the sensor to continue',
-              style: TextStyle(color: Colors.grey.shade500, fontSize: 12),
-            ),
-          ],
+  // A compact version of the Biometric box that fits in a button row
+  Widget _buildCompactBiometricButton() {
+    return Tooltip(
+      message: "Login with Fingerprint",
+      child: InkWell(
+        onTap: () {
+          // Add biometric logic here
+        },
+        child: CustomPaint(
+          painter: _DashedBorderPainter(
+            color: Colors.grey.shade400,
+            strokeWidth: 1.5,
+            radius: 8,
+          ),
+          child: Container(
+            width: 40,
+            height: 40,
+            alignment: Alignment.center,
+            child: Icon(Icons.fingerprint, size: 22, color: Colors.blue.shade700),
+          ),
         ),
       ),
     );
   }
 
   Widget _buildFooter() {
-    // This widget is a child of a Column with stretch alignment,
-    // so we wrap it in a Center to keep it from stretching.
-    return Center(
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min, // prevent Row from stretching
-        children: [
-          Icon(Icons.help_outline, size: 16, color: Colors.grey.shade600),
-          const SizedBox(width: 8),
-          Text(
-            'Need help? ',
-            style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-          ),
-          Text(
-            'Contact support',
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Text('Help: ', style: TextStyle(color: Colors.grey.shade600, fontSize: 10)),
+        GestureDetector(
+          onTap: () {
+            // Contact support logic
+          },
+          child: Text(
+            'Contact Support',
             style: TextStyle(
                 color: Colors.blue.shade700,
-                fontWeight: FontWeight.w600,
-                fontSize: 12),
+                fontWeight: FontWeight.bold,
+                fontSize: 10),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
-// Custom painter for the dashed border
+// Custom painter (Kept same logic, just imported math properly)
 class _DashedBorderPainter extends CustomPainter {
   final Color color;
   final double strokeWidth;
@@ -414,8 +352,8 @@ class _DashedBorderPainter extends CustomPainter {
     this.color = Colors.grey,
     this.strokeWidth = 1.0,
     this.radius = 8.0,
-    this.dashWidth = 5.0,
-    this.dashSpace = 5.0,
+    this.dashWidth = 4.0, // Smaller dash
+    this.dashSpace = 3.0, // Smaller space
   });
 
   @override
@@ -426,8 +364,6 @@ class _DashedBorderPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
 
     final path = Path();
-    final RRect rrect =
-    RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius));
 
     // Top border
     for (double i = radius; i < size.width - radius; i += dashWidth + dashSpace) {
@@ -452,29 +388,20 @@ class _DashedBorderPainter extends CustomPainter {
 
     // Draw corners
     path.addArc(
-      Rect.fromCircle(
-          center: Offset(radius, radius), radius: radius),
-      -Math.pi, // 180 deg
-      Math.pi / 2, // 90 deg
+      Rect.fromCircle(center: Offset(radius, radius), radius: radius),
+      -math_lib.pi, math_lib.pi / 2,
     );
     path.addArc(
-      Rect.fromCircle(
-          center: Offset(size.width - radius, radius), radius: radius),
-      -Math.pi / 2, // 270 deg
-      Math.pi / 2, // 90 deg
+      Rect.fromCircle(center: Offset(size.width - radius, radius), radius: radius),
+      -math_lib.pi / 2, math_lib.pi / 2,
     );
     path.addArc(
-      Rect.fromCircle(
-          center: Offset(size.width - radius, size.height - radius),
-          radius: radius),
-      0, // 0 deg
-      Math.pi / 2, // 90 deg
+      Rect.fromCircle(center: Offset(size.width - radius, size.height - radius), radius: radius),
+      0, math_lib.pi / 2,
     );
     path.addArc(
-      Rect.fromCircle(
-          center: Offset(radius, size.height - radius), radius: radius),
-      Math.pi / 2, // 90 deg
-      Math.pi / 2, // 90 deg
+      Rect.fromCircle(center: Offset(radius, size.height - radius), radius: radius),
+      math_lib.pi / 2, math_lib.pi / 2,
     );
 
     canvas.drawPath(path, paint);
@@ -484,7 +411,7 @@ class _DashedBorderPainter extends CustomPainter {
   bool shouldRepaint(CustomPainter oldDelegate) => false;
 }
 
-// Helper to use Math.pi
+// Helper to use Math.pi (Kept for compatibility with your existing code structure)
 abstract class Math {
   static double get pi => 3.1415926535897932;
 }
