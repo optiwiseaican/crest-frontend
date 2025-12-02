@@ -834,6 +834,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
                   dataRowMaxHeight: 48,
                   headingRowColor: MaterialStateProperty.all(Colors.grey.shade50),
                   columns: const [
+                    DataColumn(label: Text('ID', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600))), // ✅ NEW
                     DataColumn(label: Text('Timestamp', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
                     DataColumn(label: Text('Batch', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
                     DataColumn(label: Text('pH Value', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
@@ -847,6 +848,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
 
                     return DataRow(
                       cells: [
+                        DataCell(Text(log.displayId, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600))), // ✅ NEW
                         DataCell(Text(timestamp, style: const TextStyle(fontSize: 11))),
                         DataCell(Text(log.field1.isEmpty ? '-' : log.field1, style: const TextStyle(fontSize: 11))),
                         DataCell(_buildValueChip(log.ph.toStringAsFixed(2), Colors.blue)),

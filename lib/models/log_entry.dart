@@ -1,5 +1,6 @@
 class LogEntry {
   final int? id;
+  final String displayId; // ✅ NEW
   final int? userId;
   final String? userName;  // ✅ Added userName field
   final String dateTime;
@@ -14,6 +15,7 @@ class LogEntry {
 
   LogEntry({
     this.id,
+    required this.displayId,
     this.userId,
     this.userName,  // ✅ Added to constructor
     required this.dateTime,
@@ -30,6 +32,8 @@ class LogEntry {
   factory LogEntry.fromJson(Map<String, dynamic> json) {
     return LogEntry(
       id: json['id'],
+      displayId: 'ID-${(json['id'] ?? 0).toString().padLeft(3, '0')}', // ✅ NEW
+
       userId: json['user_id'],
       userName: json['user_name'],  // ✅ Parse userName from API
       dateTime: json['date_time'],

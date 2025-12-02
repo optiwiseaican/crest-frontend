@@ -850,6 +850,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                     dataRowMaxHeight: 32,
                     headingRowColor: MaterialStateProperty.all(Colors.grey.shade50),
                     columns: const [
+                      DataColumn(label: Text('ID', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
                       DataColumn(label: Text('Timestamp', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
                       DataColumn(label: Text('Value', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
                       DataColumn(label: Text('Temperature', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
@@ -863,6 +864,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
 
                       return DataRow(
                         cells: [
+                          DataCell(Text(log.displayId, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600))), // ✅ NEW
                           DataCell(Text(timestamp, style: const TextStyle(fontSize: 10))),
                           DataCell(Text('${log.ph.toStringAsFixed(2)} pH', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600))),
                           DataCell(Text('${log.temperature.toStringAsFixed(1)} °C', style: const TextStyle(fontSize: 10))),

@@ -331,6 +331,8 @@ class _DataLogTabState extends State<DataLogTab> {
             },
           ),
         ),
+        const DataColumn(label: Text('ID', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))), // ✅ NEW
+
         const DataColumn(
           label: Text(
             'Timestamp',
@@ -396,6 +398,8 @@ class _DataLogTabState extends State<DataLogTab> {
                 },
               ),
             ),
+            DataCell(Text(log.displayId, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))), // ✅ NEW
+
             DataCell(
               Text(
                 timestamp,
