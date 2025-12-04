@@ -1,5 +1,143 @@
+// users_management_screen.dart (COMPLETE - LIQUID GLASS UI)
+import 'dart:ui'; // Required for ImageFilter
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
+
+// --- VISUAL CONSTANTS ---
+const Color kLiquidPrimary = Color(0xFF2563EB);
+const Color kTextDark = Color(0xFF1E293B);
+const Color kTextLight = Color(0xFF64748B);
+
+// --- REUSABLE GLASS COMPONENTS ---
+
+class MeshGradientBackground extends StatelessWidget {
+  const MeshGradientBackground({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(color: Color(0xFFF8FAFC)),
+      child: Stack(
+        children: [
+          _buildOrb(
+            top: -100,
+            left: -100,
+            color: Colors.blue.shade200,
+            size: 600,
+            opacity: 0.15,
+          ),
+          _buildOrb(
+            bottom: -100,
+            right: -100,
+            color: Colors.purple.shade200,
+            size: 700,
+            opacity: 0.15,
+          ),
+          _buildOrb(
+            top: MediaQuery.of(context).size.height * 0.4,
+            left: MediaQuery.of(context).size.width * 0.3,
+            color: Colors.cyan.shade100,
+            size: 400,
+            opacity: 0.2,
+          ),
+          BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+            child: Container(color: Colors.white.withOpacity(0.4)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOrb({
+    double? top,
+    double? bottom,
+    double? left,
+    double? right,
+    required Color color,
+    required double size,
+    required double opacity,
+  }) {
+    return Positioned(
+      top: top,
+      bottom: bottom,
+      left: left,
+      right: right,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [color.withOpacity(opacity), Colors.transparent],
+            radius: 0.6,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class GlassContainer extends StatelessWidget {
+  final Widget child;
+  final double? width;
+  final double? height;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry margin;
+  final double borderRadius;
+  final double surfaceOpacity;
+
+  const GlassContainer({
+    super.key,
+    required this.child,
+    this.width,
+    this.height,
+    this.padding = const EdgeInsets.all(16),
+    this.margin = EdgeInsets.zero,
+    this.borderRadius = 16,
+    this.surfaceOpacity = 0.65,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: margin,
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(borderRadius),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withOpacity(0.05),
+            blurRadius: 16,
+            offset: const Offset(0, 8),
+            spreadRadius: -2,
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(surfaceOpacity),
+              borderRadius: BorderRadius.circular(borderRadius),
+              border: Border.all(
+                color: Colors.white.withOpacity(0.6),
+                width: 1.0,
+              ),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// --- MAIN SCREEN ---
 
 class UsersManagementScreen extends StatefulWidget {
   const UsersManagementScreen({Key? key}) : super(key: key);
@@ -14,17 +152,13 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
   Map<String, int> _stats = {};
   bool _isLoading = true;
 
-  // Design constants
-  static const primaryColor = Color(0xFF1E40AF);
-  static const accentColor = Color(0xFF3B82F6);
-  static const inputBorderRadius = 8.0;
-
   @override
   void initState() {
     super.initState();
     _loadData();
   }
 
+  // --- LOGIC HELPERS ---
   bool _toBool(dynamic value) {
     if (value == null) return false;
     if (value is bool) return value;
@@ -33,760 +167,737 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
     return false;
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-
-    try {
-      final currentUser = await AuthService.getCurrentUser();
-      final users = await AuthService.getAllUsers();
-      final stats = await AuthService.getUserStats();
-
-      if (mounted) {
-        setState(() {
-          _currentUser = currentUser;
-          _users = users;
-          _stats = stats;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error loading data: $e'), backgroundColor: Colors.red),
-        );
-      }
-    }
-  }
-
-  // Wrapper to handle the dialog result and refresh list
-  Future<void> _handleCreateUser() async {
-    final success = await _showCreateUserDialog();
-    if (success == true) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('User created successfully'), backgroundColor: Colors.green),
-        );
-        _loadData(); // This ensures the list updates immediately
-      }
-    }
-  }
-
-  // Wrapper to handle the edit dialog result and refresh list
-  Future<void> _handleEditUser(Map<String, dynamic> user) async {
-    final success = await _showEditUserDialog(user);
-    if (success == true) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('User updated successfully'), backgroundColor: Colors.green),
-        );
-        _loadData(); // This ensures the list updates immediately
-      }
-    }
-  }
-
-  Future<bool?> _showCreateUserDialog() async {
-    final formKey = GlobalKey<FormState>();
-    final usernameController = TextEditingController();
-    final emailController = TextEditingController();
-    final passwordController = TextEditingController();
-    final fullNameController = TextEditingController();
-    String selectedRole = 'lab_tech';
-    int sessionTimeout = 3600;
-    bool enableBiometric = false;
-    bool isSubmitting = false;
-
-    return await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: Container(
-            width: 480,
-            padding: const EdgeInsets.all(24),
-            child: SingleChildScrollView(
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildDialogHeader(context, 'Add New User'),
-                    const Divider(height: 24, thickness: 1.0),
-                    _buildTextField(fullNameController, 'Full Name', 'e.g., Jane Doe'),
-                    const SizedBox(height: 14),
-                    _buildTextField(emailController, 'Email Address', 'Enter email', isEmail: true),
-                    const SizedBox(height: 14),
-                    _buildTextField(usernameController, 'Username', 'Enter username'),
-                    const SizedBox(height: 14),
-                    _buildTextField(passwordController, 'Password', 'Enter password', isPassword: true),
-                    const SizedBox(height: 14),
-                    _buildRoleDropdown(selectedRole, (val) => setDialogState(() => selectedRole = val!)),
-                    const SizedBox(height: 14),
-                    _buildTimeoutDropdown(sessionTimeout, (val) => setDialogState(() => sessionTimeout = val!)),
-                    const SizedBox(height: 20),
-                    _buildSwitch('Enable Biometric Access', enableBiometric, (val) => setDialogState(() => enableBiometric = val)),
-                    const SizedBox(height: 24),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: isSubmitting
-                                ? null
-                                : () async {
-                              if (formKey.currentState!.validate()) {
-                                setDialogState(() => isSubmitting = true);
-                                final result = await AuthService.createUser(
-                                  username: usernameController.text,
-                                  email: emailController.text,
-                                  password: passwordController.text,
-                                  role: selectedRole,
-                                  fullName: fullNameController.text.isEmpty ? null : fullNameController.text,
-                                  sessionTimeout: sessionTimeout,
-                                  enableBiometric: enableBiometric,
-                                );
-
-                                if (mounted) {
-                                  setDialogState(() => isSubmitting = false);
-                                  if (result['success'] == true) {
-                                    Navigator.pop(context, true); // Return success
-                                  } else {
-                                    _showErrorInDialog(context, result['error'] ?? 'Failed to create user');
-                                  }
-                                }
-                              }
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: accentColor,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            child: isSubmitting
-                                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                                : const Text('Create User', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.pop(context, false),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: primaryColor,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              side: BorderSide(color: Colors.grey.shade300),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            child: const Text('Cancel', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // ✅ NEW: Edit User Dialog Implementation
-  Future<bool?> _showEditUserDialog(Map<String, dynamic> user) async {
-    final formKey = GlobalKey<FormState>();
-    final userId = user['id'];
-    final usernameController = TextEditingController(text: user['username']);
-    final emailController = TextEditingController(text: user['email']);
-    final fullNameController = TextEditingController(text: user['full_name']);
-
-    String selectedRole = user['role'] ?? 'viewer';
-    int sessionTimeout = user['session_timeout'] ?? 3600;
-    bool enableBiometric = _toBool(user['biometric_enrolled']);
-    bool isSubmitting = false;
-
-    return await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          child: Container(
-            width: 480,
-            padding: const EdgeInsets.all(24),
-            child: SingleChildScrollView(
-              child: Form(
-                key: formKey,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildDialogHeader(context, 'Edit User: ${user['username']}'),
-                    const Divider(height: 24, thickness: 1.0),
-
-                    // Full Name
-                    _buildTextField(fullNameController, 'Full Name', 'e.g., Jane Doe'),
-                    const SizedBox(height: 14),
-
-                    // Email
-                    _buildTextField(emailController, 'Email Address', 'Enter email', isEmail: true),
-                    const SizedBox(height: 14),
-
-                    // Username (Read Only)
-                    TextField(
-                      controller: usernameController,
-                      enabled: false, // Cannot change username
-                      style: const TextStyle(fontSize: 14, color: Colors.grey),
-                      decoration: InputDecoration(
-                        labelText: 'Username (Cannot be changed)',
-                        filled: true,
-                        fillColor: Colors.grey.shade100,
-                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(inputBorderRadius)),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // Role
-                    _buildRoleDropdown(selectedRole, (val) => setDialogState(() => selectedRole = val!)),
-                    const SizedBox(height: 14),
-
-                    // Session Timeout
-                    _buildTimeoutDropdown(sessionTimeout, (val) => setDialogState(() => sessionTimeout = val!)),
-                    const SizedBox(height: 20),
-
-                    // Biometric
-                    _buildSwitch('Biometric Access Enrolled', enableBiometric, (val) => setDialogState(() => enableBiometric = val)),
-                    const SizedBox(height: 24),
-
-                    // Buttons
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: isSubmitting
-                                ? null
-                                : () async {
-                              if (formKey.currentState!.validate()) {
-                                setDialogState(() => isSubmitting = true);
-
-                                // Call Update API
-                                final result = await AuthService.updateUser(
-                                  userId: userId,
-                                  email: emailController.text,
-                                  role: selectedRole,
-                                  fullName: fullNameController.text.isEmpty ? null : fullNameController.text,
-                                  sessionTimeout: sessionTimeout,
-                                  biometricEnrolled: enableBiometric,
-                                );
-
-                                if (mounted) {
-                                  setDialogState(() => isSubmitting = false);
-                                  if (result['success'] == true) {
-                                    Navigator.pop(context, true); // Return success
-                                  } else {
-                                    _showErrorInDialog(context, result['error'] ?? 'Failed to update user');
-                                  }
-                                }
-                              }
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: accentColor,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            child: isSubmitting
-                                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2))
-                                : const Text('Save Changes', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.pop(context, false),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: primaryColor,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              side: BorderSide(color: Colors.grey.shade300),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            ),
-                            child: const Text('Cancel', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  // --- Helper Methods for Dialog Widgets to reduce code duplication ---
-
-  Widget _buildDialogHeader(BuildContext context, String title) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: primaryColor)),
-        IconButton(
-          onPressed: () => Navigator.pop(context, false),
-          icon: const Icon(Icons.close, size: 20),
-          color: Colors.grey.shade600,
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTextField(TextEditingController controller, String label, String hint, {bool isEmail = false, bool isPassword = false}) {
-    return TextFormField(
-      controller: controller,
-      style: const TextStyle(fontSize: 14),
-      obscureText: isPassword,
-      keyboardType: isEmail ? TextInputType.emailAddress : TextInputType.text,
-      decoration: InputDecoration(
-        labelText: label,
-        labelStyle: TextStyle(color: Colors.grey.shade700, fontSize: 13),
-        hintText: hint,
-        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
-        filled: true,
-        fillColor: Colors.grey.shade50,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(inputBorderRadius), borderSide: BorderSide(color: Colors.grey.shade300)),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(inputBorderRadius), borderSide: BorderSide(color: Colors.grey.shade300)),
-        focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(inputBorderRadius), borderSide: const BorderSide(color: accentColor, width: 2)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      ),
-      validator: (v) {
-        if (v?.isEmpty ?? true) return '$label is required';
-        if (isEmail && !v!.contains('@')) return 'Invalid email format';
-        if (isPassword && v!.length < 6) return 'Password must be at least 6 chars';
-        return null;
-      },
-    );
-  }
-
-  Widget _buildRoleDropdown(String value, void Function(String?) onChanged) {
-    return DropdownButtonFormField<String>(
-      value: value,
-      style: const TextStyle(fontSize: 14, color: Color(0xFF1E293B)),
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: 'Role',
-        filled: true,
-        fillColor: Colors.grey.shade50,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(inputBorderRadius)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      ),
-      items: const [
-        DropdownMenuItem(value: 'admin', child: Text('Admin')),
-        DropdownMenuItem(value: 'lab_tech', child: Text('Lab Tech')),
-        DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
-      ],
-      onChanged: onChanged,
-    );
-  }
-
-  Widget _buildTimeoutDropdown(int value, void Function(int?) onChanged) {
-    return DropdownButtonFormField<int>(
-      value: value,
-      style: const TextStyle(fontSize: 14, color: Color(0xFF1E293B)),
-      isExpanded: true,
-      decoration: InputDecoration(
-        labelText: 'Session Timeout',
-        filled: true,
-        fillColor: Colors.grey.shade50,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(inputBorderRadius)),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      ),
-      items: const [
-        DropdownMenuItem(value: 1800, child: Text('30 minutes')),
-        DropdownMenuItem(value: 3600, child: Text('1 hour')),
-        DropdownMenuItem(value: 7200, child: Text('2 hours')),
-        DropdownMenuItem(value: 14400, child: Text('4 hours')),
-      ],
-      onChanged: onChanged,
-    );
-  }
-
-  Widget _buildSwitch(String label, bool value, void Function(bool) onChanged) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: primaryColor)),
-        Switch(value: value, onChanged: onChanged, activeColor: accentColor),
-      ],
-    );
-  }
-
-  void _showErrorInDialog(BuildContext context, String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message), backgroundColor: Colors.red));
-  }
-
-  // --- End Helper Methods ---
-
-  Future<void> _toggleUserStatus(int userId, bool currentStatus) async {
-    // Optimistic UI update
-    setState(() {
-      final userIndex = _users.indexWhere((u) => u['id'] == userId);
-      if (userIndex != -1) {
-        _users[userIndex]['is_active'] = !currentStatus;
-      }
-    });
-
-    final result = await AuthService.updateUserStatus(userId, !currentStatus);
-
-    if (mounted) {
-      if (result['success'] == true) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('User ${!currentStatus ? "activated" : "deactivated"}'),
-            backgroundColor: Colors.green,
-            duration: const Duration(seconds: 1),
-          ),
-        );
-        _loadData(); // Re-fetch to ensure sync with stats
-      } else {
-        // Revert on failure
-        setState(() {
-          final userIndex = _users.indexWhere((u) => u['id'] == userId);
-          if (userIndex != -1) {
-            _users[userIndex]['is_active'] = currentStatus;
-          }
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result['error'] ?? 'Failed to update user'), backgroundColor: Colors.red),
-        );
-      }
-    }
-  }
-
   Color _getRoleColor(String role) {
     final colorHex = AuthService.getRoleColor(role);
-    return Color(int.parse(colorHex.substring(1), radix: 16) + 0xFF000000);
+    try {
+      return Color(int.parse(colorHex.substring(1), radix: 16) + 0xFF000000);
+    } catch (e) {
+      return Colors.grey;
+    }
   }
 
   String _formatSessionTimeout(int seconds) {
-    if (seconds < 3600) {
-      return '${(seconds / 60).round()} min';
-    } else {
-      final hours = (seconds / 3600).floor();
-      final mins = ((seconds % 3600) / 60).round();
-      if (mins == 0) return '$hours hr';
-      return '${hours}hr ${mins}min';
-    }
+    if (seconds < 3600) return '${(seconds / 60).round()} min';
+    final hours = (seconds / 3600).floor();
+    final mins = ((seconds % 3600) / 60).round();
+    return mins == 0 ? '$hours hr' : '${hours}hr ${mins}min';
   }
 
   String _formatLastLogin(String? lastLogin) {
     if (lastLogin == null) return 'Never';
     try {
       final dt = DateTime.parse(lastLogin);
-      final now = DateTime.now();
-      final diff = now.difference(dt);
-
+      final diff = DateTime.now().difference(dt);
       if (diff.inMinutes < 5) return 'Now';
-      if (diff.inHours < 1) return '${diff.inMinutes} min ago';
-      if (diff.inHours < 24) return '${diff.inHours} hour${diff.inHours > 1 ? "s" : ""} ago';
-      if (diff.inDays < 7) return '${diff.inDays} day${diff.inDays > 1 ? "s" : ""} ago';
-
+      if (diff.inHours < 1) return '${diff.inMinutes}m ago';
+      if (diff.inHours < 24) return '${diff.inHours}h ago';
       return '${dt.day}/${dt.month}/${dt.year.toString().substring(2)}';
     } catch (e) {
-      return lastLogin;
+      return 'Unknown';
     }
   }
 
+  Future<void> _loadData() async {
+    setState(() => _isLoading = true);
+    try {
+      final results = await Future.wait([
+        AuthService.getCurrentUser(),
+        AuthService.getAllUsers(),
+        AuthService.getUserStats(),
+      ]);
+
+      if (mounted) {
+        setState(() {
+          _currentUser = results[0] as Map<String, dynamic>?;
+          _users = results[1] as List<Map<String, dynamic>>;
+          _stats = results[2] as Map<String, int>;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _toggleUserStatus(int userId, bool currentStatus) async {
+    final result = await AuthService.updateUserStatus(userId, !currentStatus);
+    if (mounted && result['success'] == true) {
+      _loadData();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('User ${!currentStatus ? "activated" : "deactivated"}'),
+          backgroundColor: Colors.green,
+          behavior: SnackBarBehavior.floating,
+          width: 300,
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleCreateUser() async {
+    final success = await _showCreateUserDialog();
+    if (success == true) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('User created'),
+            backgroundColor: Colors.green,
+            behavior: SnackBarBehavior.floating,
+            width: 200,
+          ),
+        );
+        _loadData();
+      }
+    }
+  }
+
+  Future<void> _handleEditUser(Map<String, dynamic> user) async {
+    final success = await _showEditUserDialog(user);
+    if (success == true) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('User updated'),
+            backgroundColor: Colors.green,
+            behavior: SnackBarBehavior.floating,
+            width: 200,
+          ),
+        );
+        _loadData();
+      }
+    }
+  }
+
+  // --- UI BUILD ---
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF6F8FB),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-        onRefresh: _loadData,
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Header
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: MeshGradientBackground()),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                  // --- HEADER ---
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
-                        'User Management',
-                        style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF1E293B)),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: const [
+                          Text(
+                            'User Management',
+                            style: TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w800,
+                              color: kTextDark,
+                            ),
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Manage access, roles and security',
+                            style: TextStyle(fontSize: 13, color: kTextLight),
+                          ),
+                        ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Manage users, roles, and access control',
-                        style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+                      ElevatedButton.icon(
+                        onPressed: _handleCreateUser,
+                        icon: const Icon(Icons.add, size: 18),
+                        label: const Text(
+                          'Add User',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: kLiquidPrimary,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 16,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          elevation: 4,
+                          shadowColor: kLiquidPrimary.withOpacity(0.4),
+                        ),
                       ),
                     ],
                   ),
-                  ElevatedButton.icon(
-                    onPressed: _handleCreateUser, // ✅ Calls the wrapper
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF3B82F6),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  const SizedBox(height: 24),
+
+                  // --- STATS ROW ---
+                  SizedBox(
+                    height: 90,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: _buildStatCard(
+                            'Total Users',
+                            _stats['total_users']?.toString() ?? '0',
+                            Colors.blue,
+                            Icons.group_rounded,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _buildStatCard(
+                            'Active',
+                            _stats['active_users']?.toString() ?? '0',
+                            Colors.green,
+                            Icons.check_circle_rounded,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _buildStatCard(
+                            'Biometric',
+                            _stats['biometric_enrolled']?.toString() ?? '0',
+                            Colors.purple,
+                            Icons.fingerprint_rounded,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: _buildStatCard(
+                            'Admins',
+                            _stats['admins']?.toString() ?? '0',
+                            Colors.orange,
+                            Icons.admin_panel_settings_rounded,
+                          ),
+                        ),
+                      ],
                     ),
-                    icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Add New User', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                   ),
-                ],
-              ),
-              const SizedBox(height: 16),
+                  const SizedBox(height: 24),
 
-              // Stats Cards
-              Row(
-                children: [
-                  Expanded(child: _buildStatCard('Total Users', _stats['total_users']?.toString() ?? '0', Colors.blue, Icons.people)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _buildStatCard('Active Users', _stats['active_users']?.toString() ?? '0', Colors.green, Icons.check_circle)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _buildStatCard('Biometric Enrolled', _stats['biometric_enrolled']?.toString() ?? '0', Colors.purple, Icons.fingerprint)),
-                  const SizedBox(width: 12),
-                  Expanded(child: _buildStatCard('Admins', _stats['admins']?.toString() ?? '0', Colors.orange, Icons.admin_panel_settings)),
-                ],
-              ),
-              const SizedBox(height: 16),
-
-              // Users Table
-              Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.grey.shade200),
-                ),
-                child: Column(
-                  children: [
-                    // Table Header
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
-                        borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
-                      ),
-                      child: Row(
+                  // --- USER TABLE (Expanded) ---
+                  Expanded(
+                    child: GlassContainer(
+                      padding: EdgeInsets.zero,
+                      child: Column(
                         children: [
-                          const Expanded(flex: 2, child: Text('Name', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
-                          const Expanded(flex: 3, child: Text('Email', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
-                          const Expanded(flex: 2, child: Text('Role', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
-                          const Expanded(flex: 2, child: Text('Status', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
-                          const Expanded(flex: 2, child: Text('Bio', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
-                          const Expanded(flex: 2, child: Text('Last Login', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
-                          const Expanded(flex: 2, child: Text('Session', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12))),
-                          const Expanded(flex: 1, child: Text('Actions', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12), textAlign: TextAlign.center)),
+                          // Fixed Header
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 20,
+                              vertical: 16,
+                            ),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: kTextLight.withOpacity(0.2),
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  flex: 3,
+                                  child: _buildHeaderText('User Profile'),
+                                ),
+                                Expanded(
+                                  flex: 3,
+                                  child: _buildHeaderText('Email'),
+                                ),
+                                Expanded(
+                                  flex: 2,
+                                  child: _buildHeaderText('Role'),
+                                ),
+                                Expanded(
+                                  flex: 2,
+                                  child: _buildHeaderText('Status'),
+                                ),
+                                Expanded(
+                                  flex: 2,
+                                  child: _buildHeaderText('Session'),
+                                ),
+                                Expanded(
+                                  flex: 2,
+                                  child: _buildHeaderText('Last Login'),
+                                ),
+                                Expanded(
+                                  flex: 1,
+                                  child: Center(
+                                    child: _buildHeaderText('Action'),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          // Scrollable Body
+                          Expanded(
+                            child: _isLoading
+                                ? const Center(
+                                    child: CircularProgressIndicator(),
+                                  )
+                                : _users.isEmpty
+                                ? Center(
+                                    child: Text(
+                                      "No users found",
+                                      style: TextStyle(
+                                        color: kTextLight.withOpacity(0.6),
+                                      ),
+                                    ),
+                                  )
+                                : ListView.separated(
+                                    padding: EdgeInsets.zero,
+                                    itemCount: _users.length,
+                                    separatorBuilder: (_, __) => Divider(
+                                      height: 1,
+                                      color: kTextLight.withOpacity(0.1),
+                                    ),
+                                    itemBuilder: (context, index) =>
+                                        _buildUserRow(_users[index]),
+                                  ),
+                          ),
                         ],
                       ),
                     ),
-
-                    // Table Rows
-                    _users.isEmpty
-                        ? Padding(padding: const EdgeInsets.all(20), child: Text("No users found.", style: TextStyle(color: Colors.grey.shade500)))
-                        : ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: _users.length,
-                      separatorBuilder: (_, __) => Divider(height: 1, color: Colors.grey.shade200),
-                      itemBuilder: (context, index) {
-                        final user = _users[index];
-                        final isCurrentUser = user['id'] == _currentUser?['id'];
-                        final isActive = _toBool(user['is_active']);
-                        final biometricEnrolled = _toBool(user['biometric_enrolled']);
-
-                        return Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                          child: Row(
-                            children: [
-                              // Name
-                              Expanded(
-                                flex: 2,
-                                child: Text(
-                                  user['full_name'] ?? user['username'] ?? 'Unknown',
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                                ),
-                              ),
-
-                              // Email
-                              Expanded(
-                                flex: 3,
-                                child: Text(user['email'] ?? '', style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-                              ),
-
-                              // Role
-                              Expanded(
-                                flex: 2,
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                    decoration: BoxDecoration(
-                                      color: _getRoleColor(user['role'] ?? 'viewer').withOpacity(0.1),
-                                      borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(color: _getRoleColor(user['role'] ?? 'viewer'), width: 1),
-                                    ),
-                                    child: Text(
-                                      AuthService.getRoleDisplayName(user['role'] ?? 'viewer'),
-                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: _getRoleColor(user['role'] ?? 'viewer')),
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                              // Status
-                              Expanded(
-                                flex: 2,
-                                child: Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: GestureDetector(
-                                    onTap: isCurrentUser ? null : () => _toggleUserStatus(user['id'], isActive),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: isActive ? Colors.green.shade50 : Colors.grey.shade100,
-                                        borderRadius: BorderRadius.circular(16),
-                                        border: Border.all(color: isActive ? Colors.green.shade200 : Colors.grey.shade300),
-                                      ),
-                                      child: Text(
-                                        isActive ? 'Active' : 'Inactive',
-                                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: isActive ? Colors.green.shade700 : Colors.grey.shade700),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-
-                              // Biometric
-                              Expanded(
-                                flex: 2,
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      biometricEnrolled ? Icons.fingerprint : Icons.fingerprint_outlined,
-                                      size: 16,
-                                      color: biometricEnrolled ? Colors.green : Colors.grey.shade400,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      biometricEnrolled ? 'Enrolled' : 'Not enrolled',
-                                      style: TextStyle(fontSize: 11, color: biometricEnrolled ? Colors.green.shade700 : Colors.grey.shade600),
-                                    ),
-                                  ],
-                                ),
-                              ),
-
-                              // Last Login
-                              Expanded(
-                                flex: 2,
-                                child: Text(_formatLastLogin(user['last_login']), style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-                              ),
-
-                              // Session Timeout
-                              Expanded(
-                                flex: 2,
-                                child: Text(_formatSessionTimeout(user['session_timeout'] ?? 3600), style: TextStyle(fontSize: 12, color: Colors.grey.shade700)),
-                              ),
-
-                              // Actions
-                              Expanded(
-                                flex: 1,
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    IconButton(
-                                      icon: const Icon(Icons.edit, size: 16),
-                                      onPressed: () => _handleEditUser(user), // ✅ Trigger Edit
-                                      color: Colors.blue.shade700,
-                                      tooltip: 'Edit',
-                                      padding: EdgeInsets.zero,
-                                      constraints: const BoxConstraints(),
-                                    ),
-                                    if (!isCurrentUser) ...[
-                                      const SizedBox(width: 12),
-                                      IconButton(
-                                        icon: const Icon(Icons.delete, size: 16),
-                                        onPressed: () async {
-                                          // Simple delete confirmation
-                                          final confirm = await showDialog<bool>(
-                                            context: context,
-                                            builder: (ctx) => AlertDialog(
-                                              title: const Text('Delete User'),
-                                              content: Text('Are you sure you want to delete ${user['username']}?'),
-                                              actions: [
-                                                TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-                                                TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Delete', style: TextStyle(color: Colors.red))),
-                                              ],
-                                            ),
-                                          );
-                                          if (confirm == true) {
-                                            final res = await AuthService.deleteUser(user['id']);
-                                            if (res['success'] == true) {
-                                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('User deleted'), backgroundColor: Colors.green));
-                                              _loadData();
-                                            } else {
-                                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(res['error'] ?? 'Delete failed'), backgroundColor: Colors.red));
-                                            }
-                                          }
-                                        },
-                                        color: Colors.red.shade700,
-                                        tooltip: 'Delete',
-                                        padding: EdgeInsets.zero,
-                                        constraints: const BoxConstraints(),
-                                      ),
-                                    ]
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 
-  Widget _buildStatCard(String title, String value, Color color, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade200),
+  Widget _buildHeaderText(String text) {
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: 11,
+        fontWeight: FontWeight.w700,
+        color: kTextDark.withOpacity(0.6),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    );
+  }
+
+  Widget _buildStatCard(
+    String title,
+    String value,
+    Color color,
+    IconData icon,
+  ) {
+    return GlassContainer(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      surfaceOpacity: 0.7,
+      child: Row(
         children: [
-          Row(
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: color.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(width: 12),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(6)),
-                child: Icon(icon, color: color, size: 18),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: kTextDark,
+                  height: 1.0,
+                ),
               ),
-              const Spacer(),
+              const SizedBox(height: 2),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: kTextLight,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: Color(0xFF1E293B))),
-          const SizedBox(height: 2),
-          Text(title, style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
         ],
+      ),
+    );
+  }
+
+  Widget _buildUserRow(Map<String, dynamic> user) {
+    final isActive = _toBool(user['is_active']);
+    final isCurrentUser = user['id'] == _currentUser?['id'];
+    final biometricEnrolled = _toBool(user['biometric_enrolled']);
+    final roleColor = _getRoleColor(user['role'] ?? 'viewer');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+      child: Row(
+        children: [
+          // Profile
+          Expanded(
+            flex: 3,
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 14,
+                  backgroundColor: Colors.grey.shade200,
+                  child: Text(
+                    (user['username']?[0] ?? 'U').toUpperCase(),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: kTextDark,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    user['full_name'] ?? user['username'],
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: kTextDark,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Email
+          Expanded(
+            flex: 3,
+            child: Text(
+              user['email'] ?? '-',
+              style: const TextStyle(fontSize: 12, color: kTextLight),
+            ),
+          ),
+          // Role
+          Expanded(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: roleColor.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: roleColor.withOpacity(0.3)),
+                ),
+                child: Text(
+                  AuthService.getRoleDisplayName(user['role'] ?? 'viewer'),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: roleColor,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Status
+          Expanded(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: GestureDetector(
+                onTap: isCurrentUser
+                    ? null
+                    : () => _toggleUserStatus(user['id'], isActive),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isActive
+                        ? Colors.green.withOpacity(0.1)
+                        : Colors.red.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(
+                      color: isActive
+                          ? Colors.green.withOpacity(0.3)
+                          : Colors.red.withOpacity(0.3),
+                    ),
+                  ),
+                  child: Text(
+                    isActive ? 'Active' : 'Inactive',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: isActive ? Colors.green : Colors.red,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // Session
+          Expanded(
+            flex: 2,
+            child: Text(
+              _formatSessionTimeout(user['session_timeout'] ?? 3600),
+              style: const TextStyle(fontSize: 12, color: kTextLight),
+            ),
+          ),
+          // Last Login
+          Expanded(
+            flex: 2,
+            child: Text(
+              _formatLastLogin(user['last_login']),
+              style: const TextStyle(fontSize: 12, color: kTextLight),
+            ),
+          ),
+          // Actions
+          Expanded(
+            flex: 1,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                InkWell(
+                  onTap: () => _handleEditUser(user),
+                  child: Icon(
+                    Icons.edit_rounded,
+                    size: 16,
+                    color: kLiquidPrimary.withOpacity(0.8),
+                  ),
+                ),
+                if (!isCurrentUser) ...[
+                  const SizedBox(width: 12),
+                  InkWell(
+                    onTap: () => _confirmDelete(user),
+                    child: Icon(
+                      Icons.delete_rounded,
+                      size: 16,
+                      color: Colors.red.withOpacity(0.7),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _confirmDelete(Map<String, dynamic> user) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete User'),
+        content: Text('Are you sure you want to delete ${user['username']}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (confirm == true) {
+      final res = await AuthService.deleteUser(user['id']);
+      if (res['success'] == true) {
+        _loadData();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('User deleted'),
+            backgroundColor: Colors.green,
+            behavior: SnackBarBehavior.floating,
+            width: 200,
+          ),
+        );
+      }
+    }
+  }
+
+  // --- DIALOGS (Standard for Forms) ---
+  Future<bool?> _showCreateUserDialog() async {
+    final usernameC = TextEditingController();
+    final emailC = TextEditingController();
+    final passC = TextEditingController();
+    final nameC = TextEditingController();
+    String role = 'lab_tech';
+    int timeout = 3600;
+    bool bio = false;
+    final formKey = GlobalKey<FormState>();
+
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add New User'),
+        content: SingleChildScrollView(
+          child: SizedBox(
+            width: 400,
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildDialogInput(nameC, 'Full Name'),
+                  _buildDialogInput(emailC, 'Email', isEmail: true),
+                  _buildDialogInput(usernameC, 'Username'),
+                  _buildDialogInput(passC, 'Password', isPass: true),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: role,
+                    items: const [
+                      DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                      DropdownMenuItem(
+                        value: 'lab_tech',
+                        child: Text('Lab Tech'),
+                      ),
+                      DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
+                    ],
+                    onChanged: (v) => role = v!,
+                    decoration: const InputDecoration(
+                      labelText: 'Role',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    title: const Text('Enable Biometric'),
+                    value: bio,
+                    onChanged: (v) => bio = v,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (formKey.currentState!.validate()) {
+                final res = await AuthService.createUser(
+                  username: usernameC.text,
+                  email: emailC.text,
+                  password: passC.text,
+                  role: role,
+                  fullName: nameC.text,
+                  sessionTimeout: timeout,
+                  enableBiometric: bio,
+                );
+                if (res['success'] == true) Navigator.pop(ctx, true);
+              }
+            },
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<bool?> _showEditUserDialog(Map<String, dynamic> user) async {
+    final emailC = TextEditingController(text: user['email']);
+    final nameC = TextEditingController(text: user['full_name']);
+    String role = user['role'] ?? 'viewer';
+    bool bio = _toBool(user['biometric_enrolled']);
+    final formKey = GlobalKey<FormState>();
+
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Edit ${user['username']}'),
+        content: SingleChildScrollView(
+          child: SizedBox(
+            width: 400,
+            child: Form(
+              key: formKey,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildDialogInput(nameC, 'Full Name'),
+                  _buildDialogInput(emailC, 'Email', isEmail: true),
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    value: role,
+                    items: const [
+                      DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                      DropdownMenuItem(
+                        value: 'lab_tech',
+                        child: Text('Lab Tech'),
+                      ),
+                      DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
+                    ],
+                    onChanged: (v) => role = v!,
+                    decoration: const InputDecoration(
+                      labelText: 'Role',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  SwitchListTile(
+                    title: const Text('Enable Biometric'),
+                    value: bio,
+                    onChanged: (v) => bio = v,
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (formKey.currentState!.validate()) {
+                final res = await AuthService.updateUser(
+                  userId: user['id'],
+                  email: emailC.text,
+                  role: role,
+                  fullName: nameC.text,
+                  biometricEnrolled: bio,
+                );
+                if (res['success'] == true) Navigator.pop(ctx, true);
+              }
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDialogInput(
+    TextEditingController c,
+    String label, {
+    bool isEmail = false,
+    bool isPass = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextFormField(
+        controller: c,
+        obscureText: isPass,
+        keyboardType: isEmail ? TextInputType.emailAddress : TextInputType.text,
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          isDense: true,
+        ),
+        validator: (v) => v!.isEmpty ? 'Required' : null,
       ),
     );
   }

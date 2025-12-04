@@ -1,7 +1,8 @@
-// focus_stack_home.dart (COMPLETE - UPDATED)
+// focus_stack_home.dart (COMPLETE - SEPARATED TOP BAR)
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui'; // Needed for FontFeature
+import 'dart:math' as math;
+import 'dart:ui'; // Needed for ImageFilter & FontFeature
 
 import 'package:crest_ui/screens/graph_log/graph_nd_log_page.dart';
 import 'package:flutter/material.dart';
@@ -22,24 +23,153 @@ import '../audit_trail/audit_trail.dart';
 import '../devices/devices_page.dart';
 import '../home/widgets/sensor_card.dart';
 import '../sensor_detail/new_sensor_details_page.dart';
-import '../settings/settings_page.dart';
+import '../settings/settings_page.dart' hide SettingsScreenWrapper;
 import '../user_management/users_management_screen.dart';
 import 'package:crest_ui/screens/alert/alert_screen.dart';
 
+// --- VISUAL CONSTANTS ---
+const Color kLiquidPrimary = Color(0xFF0F50D6); // Professional Blue
+const Color kTextDark = Color(0xFF1E293B); // Slate 800
+const Color kTextLight = Color(0xFF64748B); // Slate 500
+
+// --- REUSABLE GLASS WIDGET (Enhanced for Separation) ---
+class GlassContainer extends StatelessWidget {
+  final Widget child;
+  final double? width;
+  final double? height;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry margin;
+  final double borderRadius;
+  final bool border;
+
+  // New properties for fine-tuning separation
+  final double surfaceOpacity;
+  final double blurStrength;
+  final double shadowStrength;
+
+  const GlassContainer({
+    super.key,
+    required this.child,
+    this.width,
+    this.height,
+    this.padding = const EdgeInsets.all(16),
+    this.margin = EdgeInsets.zero,
+    this.borderRadius = 24,
+    this.border = true,
+    this.surfaceOpacity = 0.65, // Default improved opacity
+    this.blurStrength = 20.0,
+    this.shadowStrength = 0.06,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: margin,
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(borderRadius),
+        boxShadow: [
+          // Primary Drop Shadow (Lift)
+          BoxShadow(
+            color: const Color(0xFF0F172A).withOpacity(shadowStrength),
+            blurRadius: 24,
+            offset: const Offset(0, 12),
+            spreadRadius: -4,
+          ),
+          // Subtle Ambient Shadow (Depth)
+          BoxShadow(
+            color: const Color(0xFF0F172A).withOpacity(shadowStrength * 0.5),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: blurStrength, sigmaY: blurStrength),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              // "Milky" White Surface
+              color: Colors.white.withOpacity(surfaceOpacity),
+              borderRadius: BorderRadius.circular(borderRadius),
+              border: border
+                  ? Border.all(
+                // Crisper white border at the top, fading at bottom
+                color: Colors.white.withOpacity(0.5),
+                width: 1.0,
+              )
+                  : null,
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// --- BACKGROUND (Slightly Darker for Contrast) ---
+class MeshGradientBackground extends StatelessWidget {
+  const MeshGradientBackground({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xFFF1F5F9), // Slate 100 - Better contrast against glass
+      ),
+      child: Stack(
+        children: [
+          // Subtler Orbs
+          _buildOrb(top: -100, left: -100, color: Colors.blue.shade200, size: 600, opacity: 0.2),
+          _buildOrb(bottom: -100, right: -100, color: Colors.indigo.shade200, size: 700, opacity: 0.15),
+          _buildOrb(top: MediaQuery.of(context).size.height * 0.3, left: MediaQuery.of(context).size.width * 0.2, color: Colors.teal.shade100, size: 500, opacity: 0.2),
+
+          // Matte Overlay
+          BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 50, sigmaY: 50),
+            child: Container(color: Colors.white.withOpacity(0.3)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOrb({double? top, double? bottom, double? left, double? right, required Color color, required double size, required double opacity}) {
+    return Positioned(
+      top: top, bottom: bottom, left: left, right: right,
+      child: Container(
+        width: size, height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [color.withOpacity(opacity), Colors.transparent],
+            radius: 0.65,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// --- NAV ITEM MODEL ---
 class _NavItem {
   final IconData icon;
   final String label;
   final String route;
-
   _NavItem(this.icon, this.label, this.route);
 }
 
-class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
+// --- CUSTOM GLASS APP BAR (Fixed Separation) ---
+class CustomGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String currentPage;
   final void Function(String route) onNavigate;
   final Map<String, dynamic>? user;
 
-  const CustomAppBar({
+  const CustomGlassAppBar({
     super.key,
     required this.currentPage,
     required this.onNavigate,
@@ -48,19 +178,16 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   List<_NavItem> get _navItems {
     final List<_NavItem> items = [
-      _NavItem(Icons.home, 'Home', '/home'),
-      _NavItem(Icons.auto_graph_outlined, 'Graph & Logs', '/graph'),
-      _NavItem(Icons.notifications_none_outlined, 'Alerts', '/alerts'),
-      _NavItem(Icons.memory_outlined, 'Devices', '/devices'),
+      _NavItem(Icons.grid_view_rounded, 'Dashboard', '/home'),
+      _NavItem(Icons.show_chart_rounded, 'Data', '/graph'),
+      _NavItem(Icons.notifications_none_rounded, 'Alerts', '/alerts'),
+      _NavItem(Icons.memory_rounded, 'Devices', '/devices'),
       _NavItem(Icons.fact_check_outlined, 'Audit', '/audit'),
     ];
-
     if (user != null && AuthService.hasPermission(user!['role'], 'admin')) {
-      items.add(_NavItem(Icons.people_outline, 'Users', '/users'));
+      items.add(_NavItem(Icons.people_outline_rounded, 'Users', '/users'));
     }
-
     items.add(_NavItem(Icons.settings_outlined, 'Settings', '/settings'));
-
     return items;
   }
 
@@ -77,248 +204,147 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border(
-          bottom: BorderSide(color: Colors.grey.shade200, width: 1.5),
-        ),
-      ),
-      child: SafeArea(
-        child: Row(
-          children: [
-            _buildLogoSection(),
-            _buildVerticalDivider(),
-            _buildSessionSection(),
-            _buildVerticalDivider(),
-            const Spacer(),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: _buildNavigationSection(context),
-            ),
-            const SizedBox(width: 12),
+    return SafeArea(
+      bottom: false,
+      child: Container(
+        height: 72,
+        margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+        // USING GLASS CONTAINER WITH HIGH OPACITY FOR SEPARATION
+        child: GlassContainer(
+          surfaceOpacity: 0.85, // Much Higher opacity (Almost solid but glassy)
+          shadowStrength: 0.08, // Stronger shadow
+          blurStrength: 25,     // Smoother blur
+          borderRadius: 100,    // Pill shape
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 0),
+          child: Row(
+            children: [
+              _buildLogoSection(),
+              const SizedBox(width: 32),
 
-            IconButton(
-              onPressed: () => _restartApp(context),
-              tooltip: 'Restart Application',
-              icon: const Icon(Icons.refresh, color: Color(0xFF4B5563), size: 20),
-              splashRadius: 20,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-            ),
-            const SizedBox(width: 8),
+              // Navigation Items
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: _navItems.map((item) {
+                      return _buildNavItem(
+                        context,
+                        item.icon,
+                        item.label,
+                        item.route,
+                        isActive: item.route == currentPage,
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
 
-            IconButton(
-              onPressed: () => _logout(context),
-              tooltip: 'Logout',
-              icon: const Icon(Icons.logout, color: Color(0xFF4B5563), size: 20),
-              splashRadius: 20,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
-            ),
-            const SizedBox(width: 16),
+              const SizedBox(width: 12),
+              _buildVerticalDivider(),
+              const SizedBox(width: 12),
 
-            _buildStaticUserProfile(),
-          ],
+              _buildActionIcons(context),
+              const SizedBox(width: 16),
+              _buildCompactProfile(),
+            ],
+          ),
         ),
       ),
     );
-  }
-
-  Widget _buildStaticUserProfile() {
-    final username = user?['username'] ?? user?['full_name'] ?? 'User';
-    final role = user?['role'] ?? 'Viewer';
-    final initial = username.isNotEmpty ? username[0].toUpperCase() : 'U';
-
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 32,
-          height: 32,
-          decoration: const BoxDecoration(
-            color: Color(0xFFDC2626),
-            shape: BoxShape.circle,
-          ),
-          child: Center(
-            child: Text(
-              initial,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 16,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text(
-              username,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-                color: Color(0xFF1F2937),
-                height: 1.2,
-              ),
-            ),
-            Text(
-              _capitalize(role),
-              style: const TextStyle(
-                fontSize: 12,
-                color: Color(0xFFDC2626),
-                height: 1.0,
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  String _capitalize(String s) {
-    if (s.isEmpty) return s;
-    return s[0].toUpperCase() + s.substring(1);
   }
 
   Widget _buildLogoSection() {
     return Row(
       children: [
         Container(
-          width: 24,
-          height: 24,
-          decoration: const BoxDecoration(
-            color: Color(0xFF2563EB),
+          width: 36, height: 36,
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              colors: [Color(0xFF2563EB), Color(0xFF3B82F6)],
+              begin: Alignment.topLeft, end: Alignment.bottomRight,
+            ),
             shape: BoxShape.circle,
+            boxShadow: [
+              BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.25), blurRadius: 10, offset: const Offset(0, 4))
+            ],
           ),
-          child: const Icon(
-            Icons.water_drop_outlined,
-            color: Colors.white,
-            size: 14,
-          ),
+          child: const Icon(Icons.water_drop_rounded, color: Colors.white, size: 20),
         ),
-        const SizedBox(width: 6),
+        const SizedBox(width: 12),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
-          children: const [
-            Text(
-              'NxGen | ElectroLab',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 11,
-                color: Color(0xFF1F2937),
-                height: 1.0,
-              ),
-            ),
-            Text(
-              'Multi Sensor Platform',
-              style: TextStyle(
-                fontSize: 8,
-                color: Color(0xFF4B5563),
-                height: 1.0,
-              ),
-            ),
+          children: [
+            const Text('NxGen', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kTextDark, height: 1.1)),
+            const Text('ElectroLab', style: TextStyle(fontSize: 11, color: kTextLight, fontWeight: FontWeight.w500)),
           ],
-        ),
-        const SizedBox(width: 8),
+        )
       ],
     );
   }
 
-  Widget _buildSessionSection() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: const [
-          Text(
-            'Session',
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              fontSize: 9,
-              color: Color(0xFF1F2937),
-              height: 1.0,
-            ),
-          ),
-          _SessionTimerText(),
-          _LoggedInTimerText(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNavigationSection(BuildContext context) {
-    return Row(
-      children: _navItems.map((item) {
-        return _buildNavItem(
-          context,
-          item.icon,
-          item.label,
-          item.route,
-          isActive: item.route == currentPage,
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _buildNavItem(
-      BuildContext context,
-      IconData icon,
-      String label,
-      String route, {
-        bool isActive = false,
-      }) {
-    const activeColor = Color(0xFF2563EB);
-    final inactiveColor = Colors.grey.shade600;
-
+  Widget _buildNavItem(BuildContext context, IconData icon, String label, String route, {bool isActive = false}) {
     return InkWell(
-      onTap: () {
-        if (isActive) return;
-        onNavigate(route);
-      },
-      borderRadius: BorderRadius.circular(6),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+      onTap: () { if (!isActive) onNavigate(route); },
+      borderRadius: BorderRadius.circular(50),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         margin: const EdgeInsets.symmetric(horizontal: 2),
         decoration: BoxDecoration(
-          color: isActive ? activeColor : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
+          color: isActive ? kLiquidPrimary.withOpacity(0.08) : Colors.transparent,
+          borderRadius: BorderRadius.circular(30),
         ),
         child: Row(
           children: [
-            Icon(
-              icon,
-              size: 13,
-              color: isActive ? Colors.white : inactiveColor,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                color: isActive ? Colors.white : inactiveColor,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.normal,
-                fontSize: 10,
-              ),
-            ),
+            Icon(icon, size: 18, color: isActive ? kLiquidPrimary : kTextLight),
+            if (isActive) ...[
+              const SizedBox(width: 8),
+              Text(label, style: const TextStyle(color: kLiquidPrimary, fontWeight: FontWeight.w600, fontSize: 13)),
+            ]
           ],
         ),
       ),
     );
   }
 
+  Widget _buildActionIcons(BuildContext context) {
+    return Row(
+      children: [
+        IconButton(
+          onPressed: () => _restartApp(context),
+          icon: const Icon(Icons.refresh_rounded, color: kTextLight, size: 20),
+          tooltip: 'Reload',
+          padding: EdgeInsets.zero, constraints: const BoxConstraints(),
+        ),
+        const SizedBox(width: 16),
+        IconButton(
+          onPressed: () => _logout(context),
+          icon: Icon(Icons.logout_rounded, color: Colors.red.shade300, size: 20),
+          tooltip: 'Logout',
+          padding: EdgeInsets.zero, constraints: const BoxConstraints(),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCompactProfile() {
+    final username = user?['username'] ?? user?['full_name'] ?? 'U';
+    final initial = username.isNotEmpty ? username[0].toUpperCase() : 'U';
+    return CircleAvatar(
+      radius: 16, backgroundColor: Colors.blueGrey.shade100,
+      child: Text(initial, style: const TextStyle(color: kTextDark, fontWeight: FontWeight.bold, fontSize: 14)),
+    );
+  }
+
   Widget _buildVerticalDivider() {
-    return Container(width: 1.5, height: 20, color: Colors.grey.shade200);
+    return Container(width: 1, height: 24, color: Colors.blueGrey.shade100);
   }
 
   @override
-  Size get preferredSize => const Size.fromHeight(48.0);
+  Size get preferredSize => const Size.fromHeight(90.0);
 }
+
 
 class FocusStackHome extends StatefulWidget {
   const FocusStackHome({super.key});
@@ -340,7 +366,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
   SensorType? _selectedSensor;
   bool _showSensorDetail = false;
-
   bool _isGridView = false;
 
   @override
@@ -356,44 +381,28 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       Navigator.of(context).pushReplacementNamed('/login');
       return;
     }
-
     final user = await AuthService.getUser();
     if (!mounted) return;
-
-    setState(() {
-      _user = user;
-    });
-
+    setState(() => _user = user);
     _ws = WSService(AppConstants.wsUrl)..connect();
     _attachToWebSocket();
     _seedFromStatus();
-
-    if (mounted) {
-      setState(() => _isInitialized = true);
-    }
+    if (mounted) setState(() => _isInitialized = true);
   }
 
   Future<void> _loadViewPreference() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      setState(() {
-        _isGridView = prefs.getBool('sensor_grid_view') ?? false;
-      });
-    } catch (e) {
-      // Handle error gracefully
-    }
+      setState(() => _isGridView = prefs.getBool('sensor_grid_view') ?? false);
+    } catch (_) {}
   }
 
   Future<void> _toggleViewMode(bool value) async {
-    setState(() {
-      _isGridView = value;
-    });
+    setState(() => _isGridView = value);
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('sensor_grid_view', value);
-    } catch (e) {
-      // Handle error
-    }
+    } catch (_) {}
   }
 
   @override
@@ -403,99 +412,57 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     super.dispose();
   }
 
+  // --- DATA SYNC ---
   Future<void> _seedFromStatus() async {
     try {
-      final res = await http.get(
-        Uri.parse('${AppConstants.baseUrl}/api/status'),
-      );
+      final res = await http.get(Uri.parse('${AppConstants.baseUrl}/api/status'));
       if (res.statusCode >= 200 && res.statusCode < 300) {
-        final j = jsonDecode(res.body) as Map<String, dynamic>;
-        final m = j['sensors_connected'] as Map<String, dynamic>?;
-
-        String source = (j['data_source'] as String?) ?? 'real_sensor';
-
-        DeviceStore.I.update(
-              (cur) => DeviceData(
-            device: j['device']?.toString() ?? cur.device,
-            status: j['status']?.toString() ?? cur.status,
-            pH: j['pH']?.toString() ?? cur.pH,
-            temp: j['temp']?.toString() ?? cur.temp,
-            bat: j['bat']?.toString() ?? cur.bat,
-            voltageDisplay: j['voltage_mv']?.toString() ?? cur.voltageDisplay,
-            calibrationActive: j['calibration_active'] ?? cur.calibrationActive,
-            calibrationStep: j['calibration_step']?.toString(),
-            expectedBufferPh: _parseDouble(j['expected_buffer_ph']),
-            calMode: j['cal_mode'] ?? cur.calMode,
-            currentBufferIndex: j['current_buffer_index'] ?? cur.currentBufferIndex,
-            bufferValue: _parseList(j['bufferValue']) ?? cur.bufferValue,
-            phCalValue: _parseList(j['phCalValue']) ?? cur.phCalValue,
-            phCalCoeff: _parseList(j['phCalCoeff']) ?? cur.phCalCoeff,
-            bufSlope: _parseList(j['buf_slope']) ?? cur.bufSlope,
-            slopeTotal: _parseDouble(j['slope_total']) ?? cur.slopeTotal,
-            adc: AdcData.fromJson(j['adc'] ?? {}),
-            sensorsConnected: SensorsConnected(
-              ph: m?['ph'] ?? false,
-              ec: m?['ec'] ?? false,
-              doSensor: m?['do'] ?? false,
-            ),
-            dataSource: source,
-            isCalibrated: j['is_calibrated'] ?? cur.isCalibrated,
-            lastCalibrationTimestamp: j['last_calibration_timestamp']?.toString(),
-            activeSensors: j['active_sensors'] ?? cur.activeSensors,
-            logsToday: j['logs_today'] ?? cur.logsToday,
-            activeAlerts: j['active_alerts'] ?? cur.activeAlerts,
-            lastCalibration: j['last_calibration'] ?? cur.lastCalibration,
-          ),
-        );
+        _updateStore(jsonDecode(res.body) as Map<String, dynamic>);
       }
     } catch (_) {}
   }
 
   void _attachToWebSocket() {
     if (_ws == null) return;
-
-    final store = DeviceStore.I;
     _sub?.cancel();
+    _sub = _ws!.stream.listen((data) => _updateStore(data));
+  }
 
-    _sub = _ws!.stream.listen((data) {
-      String nextSource = (data['data_source'] as String?) ?? 'real_sensor';
+  void _updateStore(Map<String, dynamic> data) {
+    String source = (data['data_source'] as String?) ?? 'real_sensor';
+    final m = data['sensors_connected'] as Map<String, dynamic>?;
 
-      store.update((cur) {
-        final sensorsMap = data['sensors_connected'] as Map<String, dynamic>?;
-
-        return DeviceData(
-          device: data['device']?.toString() ?? cur.device,
-          status: data['status']?.toString() ?? cur.status,
-          pH: data['pH']?.toString() ?? cur.pH,
-          temp: data['temp']?.toString() ?? cur.temp,
-          bat: data['bat']?.toString() ?? cur.bat,
-          voltageDisplay: data['voltage_mv']?.toString() ?? cur.voltageDisplay,
-          calibrationActive: data['calibration_active'] ?? cur.calibrationActive,
-          calibrationStep: data['calibration_step']?.toString(),
-          expectedBufferPh: _parseDouble(data['expected_buffer_ph']),
-          calMode: data['cal_mode'] ?? cur.calMode,
-          currentBufferIndex: data['current_buffer_index'] ?? cur.currentBufferIndex,
-          bufferValue: _parseList(data['bufferValue']) ?? cur.bufferValue,
-          phCalValue: _parseList(data['phCalValue']) ?? cur.phCalValue,
-          phCalCoeff: _parseList(data['phCalCoeff']) ?? cur.phCalCoeff,
-          bufSlope: _parseList(data['buf_slope']) ?? cur.bufSlope,
-          slopeTotal: _parseDouble(data['slope_total']) ?? cur.slopeTotal,
-          adc: AdcData.fromJson(data['adc'] ?? {}),
-          sensorsConnected: SensorsConnected(
-            ph: sensorsMap?['ph'] ?? false,
-            ec: sensorsMap?['ec'] ?? false,
-            doSensor: sensorsMap?['do'] ?? false,
-          ),
-          dataSource: nextSource,
-          isCalibrated: data['is_calibrated'] ?? cur.isCalibrated,
-          lastCalibrationTimestamp: data['last_calibration_timestamp']?.toString(),
-          activeSensors: data['active_sensors'] ?? cur.activeSensors,
-          logsToday: data['logs_today'] ?? cur.logsToday,
-          activeAlerts: data['active_alerts'] ?? cur.activeAlerts,
-          lastCalibration: data['last_calibration'] ?? cur.lastCalibration,
-        );
-      });
-    });
+    DeviceStore.I.update((cur) => DeviceData(
+      device: data['device']?.toString() ?? cur.device,
+      status: data['status']?.toString() ?? cur.status,
+      pH: data['pH']?.toString() ?? cur.pH,
+      temp: data['temp']?.toString() ?? cur.temp,
+      bat: data['bat']?.toString() ?? cur.bat,
+      voltageDisplay: data['voltage_mv']?.toString() ?? cur.voltageDisplay,
+      calibrationActive: data['calibration_active'] ?? cur.calibrationActive,
+      calibrationStep: data['calibration_step']?.toString(),
+      expectedBufferPh: _parseDouble(data['expected_buffer_ph']),
+      calMode: data['cal_mode'] ?? cur.calMode,
+      currentBufferIndex: data['current_buffer_index'] ?? cur.currentBufferIndex,
+      bufferValue: _parseList(data['bufferValue']) ?? cur.bufferValue,
+      phCalValue: _parseList(data['phCalValue']) ?? cur.phCalValue,
+      phCalCoeff: _parseList(data['phCalCoeff']) ?? cur.phCalCoeff,
+      bufSlope: _parseList(data['buf_slope']) ?? cur.bufSlope,
+      slopeTotal: _parseDouble(data['slope_total']) ?? cur.slopeTotal,
+      adc: AdcData.fromJson(data['adc'] ?? {}),
+      sensorsConnected: SensorsConnected(
+        ph: m?['ph'] ?? false,
+        ec: m?['ec'] ?? false,
+        doSensor: m?['do'] ?? false,
+      ),
+      dataSource: source,
+      isCalibrated: data['is_calibrated'] ?? cur.isCalibrated,
+      lastCalibrationTimestamp: data['last_calibration_timestamp']?.toString(),
+      activeSensors: data['active_sensors'] ?? cur.activeSensors,
+      logsToday: data['logs_today'] ?? cur.logsToday,
+      activeAlerts: data['active_alerts'] ?? cur.activeAlerts,
+      lastCalibration: data['last_calibration'] ?? cur.lastCalibration,
+    ));
   }
 
   double? _parseDouble(dynamic value) {
@@ -507,15 +474,13 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
   List<double>? _parseList(dynamic value) {
     if (value == null) return null;
-    if (value is List) {
-      return value.map((e) => (e as num).toDouble()).toList();
-    }
+    if (value is List) return value.map((e) => (e as num).toDouble()).toList();
     return null;
   }
 
+  // --- VIEW LOGIC ---
   void _bringToFront(BuildContext context, int idx, DeviceData deviceData) {
     final selectedType = items[idx];
-
     if (idx == focused) {
       _openSensorDetail(selectedType);
       return;
@@ -530,41 +495,30 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         _showSensorDetail = true;
       });
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${type.label} detail is coming soon!'),
-          backgroundColor: type.accentColor,
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      _showToast('${type.label} detail is coming soon!', type.accentColor);
     }
   }
 
-  void _closeSensorDetail() {
-    setState(() {
-      _showSensorDetail = false;
-      _selectedSensor = null;
-    });
+  void _showToast(String msg, Color color) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg), backgroundColor: color,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    ));
   }
 
   @override
   Widget build(BuildContext context) {
     if (!_isInitialized || _ws == null || _user == null) {
-      return Scaffold(
-        appBar: CustomAppBar(
-          currentPage: _currentPage,
-          onNavigate: (route) {},
-          user: _user,
-        ),
-        body: const Center(child: CircularProgressIndicator()),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     return ValueListenableBuilder<DeviceData>(
       valueListenable: DeviceStore.I.device,
       builder: (_, deviceData, __) {
         return Scaffold(
-          appBar: CustomAppBar(
+          extendBodyBehindAppBar: true,
+          appBar: CustomGlassAppBar(
             currentPage: _currentPage,
             onNavigate: (route) {
               if (route == _currentPage) return;
@@ -576,28 +530,11 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             },
             user: _user,
           ),
-          body: Container(
-            width: double.infinity,
-            height: double.infinity,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFFEAF2FF), Color(0xFFFBFDFF)],
-              ),
-            ),
-            child: SafeArea(
-              child: Column(
-                children: [
-                  const Divider(
-                    height: 1,
-                    thickness: 0.6,
-                    color: Colors.white70,
-                  ),
-                  Expanded(child: _buildPageContent(deviceData)),
-                ],
-              ),
-            ),
+          body: Stack(
+            children: [
+              const Positioned.fill(child: MeshGradientBackground()),
+              SafeArea(child: _buildPageContent(deviceData)),
+            ],
           ),
         );
       },
@@ -609,169 +546,156 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       return SensorDetailWithTabs(
         sensorType: _selectedSensor!,
         deviceData: deviceData,
-        onBack: _closeSensorDetail,
+        onBack: () => setState(() {
+          _showSensorDetail = false;
+          _selectedSensor = null;
+        }),
       );
     }
 
+    Widget content;
     switch (_currentPage) {
-      case '/home':
-        return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
-          child: Column(
-            children: [
-              // UPDATED HEADER ROW
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  _buildHomeTitle(), // Aligned Left
-                  _buildViewToggle(), // Aligned Right
-                ],
-              ),
-              const SizedBox(height: 16),
+      case '/home': content = _buildDashboard(deviceData); break;
+      case '/graph': content = GraphAndLogPage(); break;
+      case '/alerts': content = const AlertScreen(); break;
+      case '/devices': content = const DevicesPage(); break;
+      case '/audit': content = const AuditTrailPage(); break;
+      case '/users': content = const UsersManagementScreen(); break;
+      case '/settings': content = const SettingsScreenWrapper(); break;
+      default: content = _buildDashboard(deviceData);
+    }
 
-              _isGridView
-                  ? _buildSensorGrid(deviceData)
-                  : _buildSensorStack(deviceData),
-              const SizedBox(height: 20),
-              _buildSummaryCards(deviceData),
-            ],
-          ),
-        );
-      case '/graph':
-        return GraphAndLogPage();
-      case '/alerts':
-        return const AlertScreen();
-      case '/devices':
-        return const DevicesPage();
-      case '/audit':
-        return const AuditTrailPage();
-      case '/users':
-        return const UsersManagementScreen();
-      case '/settings':
-        return const SettingsScreenWrapper();
-      default:
-      // Also updated the default case to match home layout
-        return SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20),
-          child: Column(
+    // Wrap non-dashboard pages in a container
+    if (_currentPage != '/home') {
+      return GlassContainer(
+        margin: const EdgeInsets.all(24),
+        child: content,
+      );
+    }
+    return content;
+  }
+
+  Widget _buildDashboard(DeviceData deviceData) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              _buildTitle(),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  _buildHomeTitle(),
+                  _buildSessionTimerPill(),
+                  const SizedBox(width: 12),
                   _buildViewToggle(),
                 ],
               ),
-              const SizedBox(height: 16),
-              _isGridView
-                  ? _buildSensorGrid(deviceData)
-                  : _buildSensorStack(deviceData),
-              const SizedBox(height: 20),
-              _buildSummaryCards(deviceData),
             ],
           ),
-        );
-    }
-  }
+          const SizedBox(height: 30),
 
-  Widget _buildViewToggle() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Text(
-          'Stack View',
-          style: TextStyle(
-            fontSize: 12,
-            color: !_isGridView ? Colors.blue.shade700 : Colors.grey,
-            fontWeight: !_isGridView ? FontWeight.bold : FontWeight.normal,
-          ),
-        ),
-        Switch(
-          value: _isGridView,
-          onChanged: _toggleViewMode,
-          activeColor: Colors.blue,
-          activeTrackColor: Colors.blue.shade100,
-        ),
-        Text(
-          'Grid View',
-          style: TextStyle(
-            fontSize: 12,
-            color: _isGridView ? Colors.blue.shade700 : Colors.grey,
-            fontWeight: _isGridView ? FontWeight.bold : FontWeight.normal,
-          ),
-        ),
-      ],
-    );
-  }
+          _isGridView ? _buildSensorGrid(deviceData) : _buildSensorStack(deviceData),
 
-  // Updated to left-align text
-  Widget _buildHomeTitle() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start, // Left Align
-      children: [
-        Text(
-          'Sensor Dashboard',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: Colors.blue.shade800,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          'Select a sensor module',
-          style: TextStyle(fontSize: 11, color: Colors.grey.shade700),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSensorGrid(DeviceData deviceData) {
-    final sz = MediaQuery.of(context).size;
-    final cardW = (sz.width * 0.40).clamp(280.0, 300.0);
-    final cardH = (sz.height * 0.30).clamp(180.0, 200.0);
-
-    return Center(
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 16,
-        runSpacing: 16,
-        children: items.map((type) {
-          return GestureDetector(
-            onTap: () => _openSensorDetail(type),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(.04),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: SensorCard(
-                width: cardW,
-                height: cardH,
-                type: type,
-                value: _getSensorValue(deviceData, type),
-                active: true,
-                connected: deviceData.sensorsConnected.getSensorStatus(type),
-                temperature: double.tryParse(deviceData.temp) ?? 0.0,
-              ),
-            ),
-          );
-        }).toList(),
+          const SizedBox(height: 40),
+          _buildSummaryRow(deviceData),
+          const SizedBox(height: 20),
+        ],
       ),
     );
   }
 
+  Widget _buildTitle() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('Dashboard', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: kTextDark, letterSpacing: -0.8)),
+        const SizedBox(height: 4),
+        const Text('Overview', style: TextStyle(fontSize: 14, color: kTextLight, fontWeight: FontWeight.w500)),
+      ],
+    );
+  }
+
+  Widget _buildSessionTimerPill() {
+    return GlassContainer(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      borderRadius: 100, width: 140,
+      surfaceOpacity: 0.6,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: const [ _SessionTimerText(), _LoggedInTimerText() ],
+      ),
+    );
+  }
+
+  Widget _buildViewToggle() {
+    return GlassContainer(
+      padding: const EdgeInsets.all(4),
+      borderRadius: 100, width: 140,
+      surfaceOpacity: 0.6,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _toggleBtn('Stack', !_isGridView),
+          _toggleBtn('Grid', _isGridView),
+        ],
+      ),
+    );
+  }
+
+  Widget _toggleBtn(String text, bool active) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => _toggleViewMode(text == 'Grid'),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          decoration: BoxDecoration(
+            color: active ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: active ? [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4, offset: const Offset(0, 2))] : null,
+          ),
+          child: Text(
+            text, textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, fontWeight: active ? FontWeight.bold : FontWeight.normal, color: active ? kTextDark : kTextLight),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // --- GRID VIEW ---
+  Widget _buildSensorGrid(DeviceData deviceData) {
+    final sz = MediaQuery.of(context).size;
+    final cardW = (sz.width * 0.40).clamp(280.0, 300.0);
+    final cardH = 260.0;
+
+    return Wrap(
+      alignment: WrapAlignment.center, spacing: 20, runSpacing: 20,
+      children: items.map((type) {
+        return GestureDetector(
+          onTap: () => _openSensorDetail(type),
+          child: GlassContainer(
+            width: cardW, height: cardH, padding: EdgeInsets.zero, borderRadius: 24,
+            child: SensorCard(
+              width: cardW, height: cardH, type: type,
+              value: _getSensorValue(deviceData, type),
+              active: true,
+              connected: deviceData.sensorsConnected.getSensorStatus(type),
+              temperature: double.tryParse(deviceData.temp) ?? 0.0,
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  // --- STACK VIEW ---
   Widget _buildSensorStack(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
     final cardW = (sz.width * 0.40).clamp(280.0, 320.0);
-    final cardH = (sz.height * 0.30).clamp(180.0, 220.0);
+    final cardH = 260.0;
 
     const peekShift = 140.0;
     const smallScale = 0.88;
@@ -781,52 +705,35 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       final dx = (i - focused) * peekShift;
       final scale = isFront ? 1.0 : smallScale;
       final top = isFront ? 0.0 : 14.0;
-      final opacity = isFront ? 1.0 : 0.86;
+      final opacity = isFront ? 1.0 : 0.6;
       final z = isFront ? 3 : (i == 1 ? 2 : 1);
       return CardParams(dx, top, scale, opacity, z, isFront);
     });
 
-    final order = List<int>.generate(items.length, (i) => i)
-      ..sort((a, b) => params[a].z.compareTo(params[b].z));
+    final order = List<int>.generate(items.length, (i) => i)..sort((a, b) => params[a].z.compareTo(params[b].z));
 
     return Center(
       child: SizedBox(
-        width: cardW + (peekShift * (items.length - 1)),
-        height: cardH + 80,
+        width: cardW + (peekShift * (items.length - 1)), height: cardH + 60,
         child: Stack(
           clipBehavior: Clip.none,
           children: [
             for (final i in order)
               AnimatedPositioned(
                 key: ValueKey(i),
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
+                duration: const Duration(milliseconds: 300), curve: Curves.easeOutBack,
                 left: (cardW + (peekShift * (items.length - 1))) / 2 - cardW / 2 + params[i].dx,
-                top: 30 + params[i].top,
+                top: 20 + params[i].top,
                 child: AnimatedScale(
-                  scale: params[i].scale,
-                  duration: const Duration(milliseconds: 260),
+                  scale: params[i].scale, duration: const Duration(milliseconds: 300),
                   child: AnimatedOpacity(
-                    opacity: params[i].opacity,
-                    duration: const Duration(milliseconds: 260),
+                    opacity: params[i].opacity, duration: const Duration(milliseconds: 300),
                     child: GestureDetector(
                       onTap: () => _bringToFront(context, i, deviceData),
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          boxShadow: [
-                            if (params[i].isFront)
-                              BoxShadow(
-                                color: Colors.black.withOpacity(.06),
-                                blurRadius: 20,
-                                offset: const Offset(0, 10),
-                              ),
-                          ],
-                        ),
+                      child: GlassContainer(
+                        width: cardW, height: cardH, padding: EdgeInsets.zero, borderRadius: 24,
                         child: SensorCard(
-                          width: cardW,
-                          height: cardH,
-                          type: items[i],
+                          width: cardW, height: cardH, type: items[i],
                           value: _getSensorValue(deviceData, items[i]),
                           active: params[i].isFront,
                           connected: deviceData.sensorsConnected.getSensorStatus(items[i]),
@@ -845,127 +752,52 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
   double _getSensorValue(DeviceData deviceData, SensorType type) {
     switch (type) {
-      case SensorType.ph:
-        return double.tryParse(deviceData.pH) ?? 0.0;
-      case SensorType.ec:
-        return 0.0;
-      case SensorType.dox:
-        return 0.0;
+      case SensorType.ph: return double.tryParse(deviceData.pH) ?? 0.0;
+      case SensorType.ec: return 0.0;
+      case SensorType.dox: return 0.0;
     }
   }
 
-  Widget _buildSummaryCards(DeviceData deviceData) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        bool isWide = constraints.maxWidth > 700;
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12.0),
-          child: isWide
-              ? Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              _SummaryCard(
-                title: 'Active Sensors',
-                value: deviceData.activeSensors.toString(),
-                color: Colors.green.shade700,
-              ),
-              _SummaryCard(
-                title: 'Logs Today',
-                value: deviceData.logsToday.toString(),
-                color: Colors.blue.shade800,
-              ),
-              _SummaryCard(
-                title: 'Active Alerts',
-                value: deviceData.activeAlerts.toString(),
-                color: Colors.orange.shade800,
-              ),
-              _SummaryCard(
-                title: 'Last Calibration',
-                value: deviceData.lastCalibration,
-                color: Colors.blue.shade700,
-              ),
-            ],
-          )
-              : Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 12.0,
-            runSpacing: 12.0,
-            children: [
-              _SummaryCard(
-                title: 'Active Sensors',
-                value: deviceData.activeSensors.toString(),
-                color: Colors.green.shade700,
-              ),
-              _SummaryCard(
-                title: 'Logs Today',
-                value: deviceData.logsToday.toString(),
-                color: Colors.blue.shade800,
-              ),
-              _SummaryCard(
-                title: 'Active Alerts',
-                value: deviceData.activeAlerts.toString(),
-                color: Colors.orange.shade800,
-              ),
-              _SummaryCard(
-                title: 'Last Calibration',
-                value: deviceData.lastCalibration,
-                color: Colors.blue.shade700,
-              ),
-            ],
-          ),
-        );
-      },
+  // --- FIXED WIDTH SUMMARY ROW ---
+  Widget _buildSummaryRow(DeviceData deviceData) {
+    return Wrap(
+      alignment: WrapAlignment.center, spacing: 16, runSpacing: 16,
+      children: [
+        _GlassStatCard(title: 'Active Sensors', value: deviceData.activeSensors.toString(), icon: Icons.hub_rounded, color: Colors.green.shade600),
+        _GlassStatCard(title: 'Logs Today', value: deviceData.logsToday.toString(), icon: Icons.history_edu_rounded, color: Colors.blue.shade600),
+        _GlassStatCard(title: 'Active Alerts', value: deviceData.activeAlerts.toString(), icon: Icons.warning_amber_rounded, color: Colors.orange.shade600),
+        _GlassStatCard(title: 'Last Calibration', value: deviceData.lastCalibration.isEmpty ? '--' : deviceData.lastCalibration, icon: Icons.tune_rounded, color: Colors.purple.shade600, isDate: true),
+      ],
     );
   }
 }
 
-class _SummaryCard extends StatelessWidget {
-  final String title;
-  final String value;
+// --- STAT CARD ---
+class _GlassStatCard extends StatelessWidget {
+  final String title, value;
+  final IconData icon;
   final Color color;
+  final bool isDate;
 
-  const _SummaryCard({
-    Key? key,
-    required this.title,
-    required this.value,
-    required this.color,
-  }) : super(key: key);
+  const _GlassStatCard({required this.title, required this.value, required this.icon, required this.color, this.isDate = false});
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      elevation: 0,
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
-        side: BorderSide(color: Colors.grey.shade200, width: 1),
-      ),
-      child: Container(
-        width: 150,
-        height: 80,
-        padding: const EdgeInsets.all(12.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.grey.shade700,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            Text(
-              value.isEmpty ? '--' : value,
-              style: TextStyle(
-                fontSize: 20,
-                color: color,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
-        ),
+    return GlassContainer(
+      width: 170, height: 90, padding: const EdgeInsets.all(16), borderRadius: 20,
+      surfaceOpacity: 0.6,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(title, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: kTextLight), overflow: TextOverflow.ellipsis),
+              Icon(icon, size: 14, color: color.withOpacity(0.8)),
+            ],
+          ),
+          Text(value, style: TextStyle(fontSize: isDate ? 12 : 20, fontWeight: FontWeight.bold, color: kTextDark, letterSpacing: -0.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+        ],
       ),
     );
   }
@@ -973,7 +805,6 @@ class _SummaryCard extends StatelessWidget {
 
 class _SessionTimerText extends StatefulWidget {
   const _SessionTimerText({Key? key}) : super(key: key);
-
   @override
   State<_SessionTimerText> createState() => _SessionTimerTextState();
 }
@@ -988,37 +819,27 @@ class _SessionTimerTextState extends State<_SessionTimerText> {
     super.initState();
     _remainingTime = _sessionManager.getFormattedRemainingTime();
     _timeSubscription = _sessionManager.onRemainingTimeChanged.listen((seconds) {
-      if (mounted) {
-        setState(() {
-          _remainingTime = _sessionManager.getFormattedRemainingTime();
-        });
-      }
+      if (mounted) setState(() => _remainingTime = _sessionManager.getFormattedRemainingTime());
     });
   }
 
   @override
-  void dispose() {
-    _timeSubscription.cancel();
-    super.dispose();
-  }
+  void dispose() { _timeSubscription.cancel(); super.dispose(); }
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      _remainingTime,
-      style: TextStyle(
-        fontSize: 8,
-        color: Colors.grey.shade600,
-        fontFeatures: const [FontFeature.tabularFigures()],
-        height: 1.0,
-      ),
+    return Row(
+      children: [
+        const Icon(Icons.timer_outlined, size: 12, color: kTextLight),
+        const SizedBox(width: 4),
+        Text(_remainingTime, style: const TextStyle(fontSize: 11, color: kTextLight)),
+      ],
     );
   }
 }
 
 class _LoggedInTimerText extends StatefulWidget {
   const _LoggedInTimerText({Key? key}) : super(key: key);
-
   @override
   State<_LoggedInTimerText> createState() => _LoggedInTimerTextState();
 }
@@ -1026,31 +847,17 @@ class _LoggedInTimerText extends StatefulWidget {
 class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
   Timer? _timer;
   int _secondsElapsed = 0;
-  StreamSubscription? _sessionSub;
 
   @override
   void initState() {
     super.initState();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (mounted) {
-        setState(() {
-          _secondsElapsed++;
-        });
-      }
-    });
-
-    _sessionSub = SessionManager().onSessionExpired.listen((_) {
-      _timer?.cancel();
-      _timer = null;
+      if (mounted) setState(() => _secondsElapsed++);
     });
   }
 
   @override
-  void dispose() {
-    _timer?.cancel();
-    _sessionSub?.cancel();
-    super.dispose();
-  }
+  void dispose() { _timer?.cancel(); super.dispose(); }
 
   String _formatElapsedTime() {
     final minutes = (_secondsElapsed / 60).floor().toString().padLeft(2, '0');
@@ -1060,14 +867,12 @@ class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
 
   @override
   Widget build(BuildContext context) {
-    return Text(
-      'In: ${_formatElapsedTime()}',
-      style: TextStyle(
-        fontSize: 8,
-        color: Colors.grey.shade600,
-        fontFeatures: const [FontFeature.tabularFigures()],
-        height: 1.0,
-      ),
+    return Row(
+      children: [
+        const Icon(Icons.access_time, size: 12, color: kTextLight),
+        const SizedBox(width: 4),
+        Text(_formatElapsedTime(), style: const TextStyle(fontSize: 11, color: kTextLight)),
+      ],
     );
   }
 }
@@ -1075,12 +880,9 @@ class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
 extension SensorsConnectedExtension on SensorsConnected {
   bool getSensorStatus(SensorType type) {
     switch (type) {
-      case SensorType.ph:
-        return ph;
-      case SensorType.ec:
-        return ec;
-      case SensorType.dox:
-        return doSensor;
+      case SensorType.ph: return ph;
+      case SensorType.ec: return ec;
+      case SensorType.dox: return doSensor;
     }
   }
 }

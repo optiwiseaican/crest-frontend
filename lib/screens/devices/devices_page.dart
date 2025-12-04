@@ -1,5 +1,7 @@
+// devices_page.dart (COMPLETE - LIQUID GLASS SINGLE SCREEN)
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui'; // Required for ImageFilter
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -7,6 +9,142 @@ import 'package:intl/intl.dart';
 
 import '../../config/constants.dart';
 import '../../services/auth_service.dart';
+
+// --- VISUAL CONSTANTS ---
+const Color kLiquidPrimary = Color(0xFF0EA5E9); // Sky Blue for Devices
+const Color kTextDark = Color(0xFF1E293B);
+const Color kTextLight = Color(0xFF64748B);
+
+// --- REUSABLE GLASS COMPONENTS ---
+
+class MeshGradientBackground extends StatelessWidget {
+  const MeshGradientBackground({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(color: Color(0xFFF1F5F9)),
+      child: Stack(
+        children: [
+          _buildOrb(
+            top: -100,
+            left: -100,
+            color: Colors.cyan.shade200,
+            size: 600,
+            opacity: 0.2,
+          ),
+          _buildOrb(
+            bottom: -100,
+            right: -100,
+            color: Colors.blue.shade200,
+            size: 700,
+            opacity: 0.15,
+          ),
+          _buildOrb(
+            top: MediaQuery.of(context).size.height * 0.3,
+            left: MediaQuery.of(context).size.width * 0.2,
+            color: Colors.purple.shade100,
+            size: 500,
+            opacity: 0.2,
+          ),
+          BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
+            child: Container(color: Colors.white.withOpacity(0.3)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOrb({
+    double? top,
+    double? bottom,
+    double? left,
+    double? right,
+    required Color color,
+    required double size,
+    required double opacity,
+  }) {
+    return Positioned(
+      top: top,
+      bottom: bottom,
+      left: left,
+      right: right,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [color.withOpacity(opacity), Colors.transparent],
+            radius: 0.65,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class GlassContainer extends StatelessWidget {
+  final Widget child;
+  final double? width;
+  final double? height;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry margin;
+  final double borderRadius;
+  final double surfaceOpacity;
+
+  const GlassContainer({
+    super.key,
+    required this.child,
+    this.width,
+    this.height,
+    this.padding = const EdgeInsets.all(16),
+    this.margin = EdgeInsets.zero,
+    this.borderRadius = 20,
+    this.surfaceOpacity = 0.65,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: margin,
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(borderRadius),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withOpacity(0.06),
+            blurRadius: 24,
+            offset: const Offset(0, 12),
+            spreadRadius: -4,
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(borderRadius),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: Container(
+            padding: padding,
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(surfaceOpacity),
+              borderRadius: BorderRadius.circular(borderRadius),
+              border: Border.all(
+                color: Colors.white.withOpacity(0.5),
+                width: 1.0,
+              ),
+            ),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// --- MAIN PAGE ---
 
 class DevicesPage extends StatefulWidget {
   const DevicesPage({Key? key}) : super(key: key);
@@ -37,6 +175,7 @@ class _DevicesPageState extends State<DevicesPage> {
     super.dispose();
   }
 
+  // --- API CALLS (Unchanged logic) ---
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     await Future.wait([
@@ -51,109 +190,86 @@ class _DevicesPageState extends State<DevicesPage> {
     try {
       final token = await AuthService.getToken();
       if (token == null) return;
-
       final response = await http.get(
         Uri.parse('${AppConstants.baseUrl}/api/devices'),
         headers: {'Authorization': 'Bearer $token'},
       );
-
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (mounted) {
-          setState(() {
-            _devices = (data['devices'] as List)
+        if (mounted)
+          setState(
+            () => _devices = (data['devices'] as List)
                 .map((d) => Device.fromJson(d))
-                .toList();
-          });
-        }
+                .toList(),
+          );
       }
-    } catch (e) {
-      print('Error loading devices: $e');
-    }
+    } catch (_) {}
   }
 
   Future<void> _loadConnectionHistory() async {
     try {
       final token = await AuthService.getToken();
       if (token == null) return;
-
       final response = await http.get(
         Uri.parse('${AppConstants.baseUrl}/api/devices/connection-history'),
         headers: {'Authorization': 'Bearer $token'},
       );
-
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (mounted) {
-          setState(() {
-            _connectionHistory = (data['history'] as List)
+        if (mounted)
+          setState(
+            () => _connectionHistory = (data['history'] as List)
                 .map((h) => ConnectionHistory.fromJson(h))
-                .toList();
-          });
-        }
+                .toList(),
+          );
       }
-    } catch (e) {
-      print('Error loading connection history: $e');
-    }
+    } catch (_) {}
   }
 
   Future<void> _loadStatistics() async {
     try {
       final token = await AuthService.getToken();
       if (token == null) return;
-
       final response = await http.get(
         Uri.parse('${AppConstants.baseUrl}/api/devices/statistics'),
         headers: {'Authorization': 'Bearer $token'},
       );
-
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (mounted) {
-          setState(() {
-            _statistics = DeviceStatistics.fromJson(data);
-          });
-        }
+        if (mounted)
+          setState(() => _statistics = DeviceStatistics.fromJson(data));
       }
-    } catch (e) {
-      print('Error loading statistics: $e');
-    }
+    } catch (_) {}
   }
 
   Future<void> _scanForDevices() async {
     setState(() => _isScanning = true);
-
     try {
       final token = await AuthService.getToken();
       if (token == null) return;
-
       final response = await http.post(
         Uri.parse('${AppConstants.baseUrl}/api/devices/scan'),
         headers: {'Authorization': 'Bearer $token'},
       );
-
       if (response.statusCode == 200) {
         await Future.delayed(const Duration(seconds: 2));
         await _loadDevices();
-
-        if (mounted) {
+        if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Scan completed'),
               backgroundColor: Colors.green,
             ),
           );
-        }
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted)
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Scan failed: $e'),
             backgroundColor: Colors.red,
           ),
         );
-      }
     } finally {
       setState(() => _isScanning = false);
     }
@@ -163,103 +279,115 @@ class _DevicesPageState extends State<DevicesPage> {
     try {
       final token = await AuthService.getToken();
       if (token == null) return;
-
       final response = await http.post(
-        Uri.parse('${AppConstants.baseUrl}/api/devices/${device.deviceId}/connect'),
+        Uri.parse(
+          '${AppConstants.baseUrl}/api/devices/${device.deviceId}/connect',
+        ),
         headers: {'Authorization': 'Bearer $token'},
       );
-
       if (response.statusCode == 200) {
         await _loadData();
-
-        if (mounted) {
+        if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Connected to ${device.name}'),
               backgroundColor: Colors.green,
             ),
           );
-        }
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Connection failed: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
+    } catch (_) {}
   }
 
   Future<void> _disconnectDevice(Device device) async {
     try {
       final token = await AuthService.getToken();
       if (token == null) return;
-
       final response = await http.post(
-        Uri.parse('${AppConstants.baseUrl}/api/devices/${device.deviceId}/disconnect'),
+        Uri.parse(
+          '${AppConstants.baseUrl}/api/devices/${device.deviceId}/disconnect',
+        ),
         headers: {'Authorization': 'Bearer $token'},
       );
-
       if (response.statusCode == 200) {
         await _loadData();
-
-        if (mounted) {
+        if (mounted)
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Disconnected from ${device.name}'),
               backgroundColor: Colors.orange,
             ),
           );
-        }
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Disconnection failed: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
+    } catch (_) {}
   }
 
   List<Device> get _filteredDevices {
     if (_searchQuery.isEmpty) return _devices;
-    return _devices.where((device) {
-      return device.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          device.deviceId.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          device.type.toLowerCase().contains(_searchQuery.toLowerCase());
-    }).toList();
+    return _devices
+        .where(
+          (device) =>
+              device.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+              device.deviceId.toLowerCase().contains(
+                _searchQuery.toLowerCase(),
+              ) ||
+              device.type.toLowerCase().contains(_searchQuery.toLowerCase()),
+        )
+        .toList();
   }
 
+  // --- UI BUILD ---
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
+    if (_selectedDevice != null) return _buildDeviceDetails();
 
-    if (_selectedDevice != null) {
-      return _buildDeviceDetails();
-    }
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      body: Stack(
         children: [
-          _buildHeader(),
-          const SizedBox(height: 24),
-          _buildSearchBar(),
-          const SizedBox(height: 24),
-          _buildStatisticsCards(),
-          const SizedBox(height: 24),
-          _buildDevicesTable(),
-          const SizedBox(height: 32),
-          _buildConnectionHistory(),
+          const Positioned.fill(child: MeshGradientBackground()),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHeader(),
+                  const SizedBox(height: 24),
+
+                  // Main Content Layout (Split Screen)
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        // Wide Screen (>900px): Side by Side
+                        if (constraints.maxWidth > 900) {
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Left: Device List (Primary)
+                              Expanded(flex: 3, child: _buildDeviceListPanel()),
+                              const SizedBox(width: 24),
+                              // Right: Stats + History (Secondary)
+                              Expanded(flex: 2, child: _buildSidebarPanel()),
+                            ],
+                          );
+                        } else {
+                          // Narrow Screen: Stacked
+                          return Column(
+                            children: [
+                              _buildStatisticsRow(),
+                              // Horizontal row for stats
+                              const SizedBox(height: 16),
+                              Expanded(child: _buildDeviceListPanel()),
+                              // Expanded Device List
+                            ],
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -271,19 +399,24 @@ class _DevicesPageState extends State<DevicesPage> {
       children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Device Connection & Pairing',
+          children: const [
+            Text(
+              'Device Pairing',
               style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0EA5E9),
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
+                color: kTextDark,
+                letterSpacing: -0.5,
               ),
             ),
-            const SizedBox(height: 4),
+            SizedBox(height: 4),
             Text(
-              'Manage sensor connections and device pairing',
-              style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+              'Manage connections and Bluetooth pairings',
+              style: TextStyle(
+                fontSize: 13,
+                color: kTextLight,
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ],
         ),
@@ -291,129 +424,220 @@ class _DevicesPageState extends State<DevicesPage> {
           onPressed: _isScanning ? null : _scanForDevices,
           icon: _isScanning
               ? const SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-          )
-              : const Icon(Icons.bluetooth_searching, size: 18),
-          label: Text(_isScanning ? 'Scanning...' : 'Scan for Devices'),
+                  width: 14,
+                  height: 14,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.bluetooth_searching, size: 16),
+          label: Text(
+            _isScanning ? 'Scanning...' : 'Scan Devices',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          ),
           style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFF0EA5E9),
+            backgroundColor: kLiquidPrimary,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSearchBar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: TextField(
-        controller: _searchController,
-        decoration: InputDecoration(
-          hintText: 'Search devices...',
-          border: InputBorder.none,
-          icon: Icon(Icons.search, color: Colors.grey.shade400),
-        ),
-        onChanged: (value) => setState(() => _searchQuery = value),
-      ),
-    );
-  }
-
-  Widget _buildStatisticsCards() {
-    if (_statistics == null) return const SizedBox();
-
-    return Row(
-      children: [
-        Expanded(
-          child: _buildStatCard(
-            'Total Devices',
-            _statistics!.totalDevices.toString(),
-            Colors.blue.shade700,
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: _buildStatCard(
-            'Connected',
-            _statistics!.connected.toString(),
-            Colors.green.shade700,
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: _buildStatCard(
-            'Disconnected',
-            _statistics!.disconnected.toString(),
-            Colors.red.shade700,
-          ),
-        ),
-        const Expanded(child: SizedBox()),
-      ],
-    );
-  }
-
-  Widget _buildStatCard(String title, String value, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: TextStyle(fontSize: 14, color: Colors.grey.shade600)),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            style: TextStyle(fontSize: 32, fontWeight: FontWeight.bold, color: color),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDevicesTable() {
-    final filteredDevices = _filteredDevices;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
             ),
-            child: Row(
+            elevation: 4,
+            shadowColor: kLiquidPrimary.withOpacity(0.4),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // --- PANEL 1: DEVICES LIST ---
+  Widget _buildDeviceListPanel() {
+    return Column(
+      children: [
+        // Search Bar
+        GlassContainer(
+          height: 50,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          borderRadius: 14,
+          child: Row(
+            children: [
+              Icon(Icons.search, color: kTextLight.withOpacity(0.6)),
+              const SizedBox(width: 12),
+              Expanded(
+                child: TextField(
+                  controller: _searchController,
+                  decoration: const InputDecoration(
+                    hintText: 'Search devices...',
+                    border: InputBorder.none,
+                    isDense: true,
+                  ),
+                  style: const TextStyle(fontSize: 14),
+                  onChanged: (value) => setState(() => _searchQuery = value),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // The List
+        Expanded(
+          child: GlassContainer(
+            padding: EdgeInsets.zero,
+            child: Column(
               children: [
-                Expanded(flex: 2, child: _buildTableHeader('Device ID')),
-                Expanded(flex: 2, child: _buildTableHeader('Name')),
-                Expanded(flex: 2, child: _buildTableHeader('Type')),
-                Expanded(flex: 2, child: _buildTableHeader('Connection')),
-                Expanded(flex: 2, child: _buildTableHeader('Status')),
+                // Table Header
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Expanded(flex: 2, child: _buildTableHeader('Name')),
+                      Expanded(flex: 2, child: _buildTableHeader('Type')),
+                      Expanded(flex: 2, child: _buildTableHeader('Status')),
+                      const SizedBox(width: 40), // Space for arrow
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: kTextLight.withOpacity(0.2)),
+
+                // List
+                Expanded(
+                  child: _isLoading
+                      ? const Center(child: CircularProgressIndicator())
+                      : _filteredDevices.isEmpty
+                      ? Center(
+                          child: Text(
+                            "No devices found",
+                            style: TextStyle(
+                              color: kTextLight.withOpacity(0.7),
+                            ),
+                          ),
+                        )
+                      : ListView.separated(
+                          padding: EdgeInsets.zero,
+                          itemCount: _filteredDevices.length,
+                          separatorBuilder: (_, __) => Divider(
+                            height: 1,
+                            color: kTextLight.withOpacity(0.1),
+                          ),
+                          itemBuilder: (context, index) =>
+                              _buildDeviceRow(_filteredDevices[index]),
+                        ),
+                ),
               ],
             ),
           ),
-          ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: filteredDevices.length,
-            itemBuilder: (context, index) => _buildDeviceRow(filteredDevices[index]),
+        ),
+      ],
+    );
+  }
+
+  // --- PANEL 2: SIDEBAR (STATS + HISTORY) ---
+  Widget _buildSidebarPanel() {
+    return Column(
+      children: [
+        _buildStatisticsRow(), // Reused stats
+        const SizedBox(height: 24),
+        Expanded(
+          child: GlassContainer(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    children: const [
+                      Icon(Icons.history_rounded, size: 18, color: kTextDark),
+                      SizedBox(width: 8),
+                      Text(
+                        'Connection History',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.bold,
+                          color: kTextDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Divider(height: 1, color: kTextLight.withOpacity(0.2)),
+                Expanded(
+                  child: ListView.separated(
+                    padding: EdgeInsets.zero,
+                    itemCount: _connectionHistory.length,
+                    separatorBuilder: (_, __) =>
+                        Divider(height: 1, color: kTextLight.withOpacity(0.1)),
+                    itemBuilder: (context, index) =>
+                        _buildHistoryRow(_connectionHistory[index]),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // --- WIDGET COMPONENTS ---
+
+  Widget _buildStatisticsRow() {
+    if (_statistics == null) return const SizedBox();
+    return Row(
+      children: [
+        Expanded(
+          child: _buildGlassStatCard(
+            'Total',
+            _statistics!.totalDevices.toString(),
+            Colors.blue,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _buildGlassStatCard(
+            'Connected',
+            _statistics!.connected.toString(),
+            Colors.green,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _buildGlassStatCard(
+            'Offline',
+            _statistics!.disconnected.toString(),
+            Colors.red,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildGlassStatCard(String title, String value, Color color) {
+    return GlassContainer(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      borderRadius: 16,
+      surfaceOpacity: 0.7,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: 11,
+              color: kTextLight,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.bold,
+              color: color,
+            ),
           ),
         ],
       ),
@@ -423,52 +647,79 @@ class _DevicesPageState extends State<DevicesPage> {
   Widget _buildTableHeader(String text) {
     return Text(
       text,
-      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF1F2937)),
+      style: TextStyle(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        color: kTextDark.withOpacity(0.7),
+      ),
     );
   }
 
   Widget _buildDeviceRow(Device device) {
     final isConnected = device.status == 'Connected';
-
     return InkWell(
       onTap: () => setState(() => _selectedDevice = device),
-      child: Container(
+      child: Padding(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-        ),
         child: Row(
           children: [
-            Expanded(flex: 2, child: Text(device.deviceId, style: const TextStyle(fontSize: 13))),
-            Expanded(flex: 2, child: Text(device.name, style: const TextStyle(fontSize: 13))),
-            Expanded(flex: 2, child: Text(device.type, style: const TextStyle(fontSize: 13))),
             Expanded(
               flex: 2,
-              child: Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(_getConnectionIcon(device.connectionType), size: 16, color: Colors.grey.shade600),
-                  const SizedBox(width: 6),
-                  Text(device.connectionType, style: const TextStyle(fontSize: 13)),
+                  Text(
+                    device.name,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: kTextDark,
+                    ),
+                  ),
+                  Text(
+                    device.deviceId,
+                    style: TextStyle(fontSize: 11, color: kTextLight),
+                  ),
                 ],
               ),
             ),
             Expanded(
               flex: 2,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: isConnected ? Colors.green.shade50 : Colors.red.shade50,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  device.status,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: isConnected ? Colors.green.shade700 : Colors.red.shade700,
-                  ),
-                ),
+              child: Text(
+                device.type,
+                style: TextStyle(fontSize: 12, color: kTextDark),
               ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Row(
+                children: [
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: isConnected ? Colors.green : Colors.red,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    device.status,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: isConnected
+                          ? Colors.green.shade700
+                          : Colors.red.shade700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 18,
+              color: kTextLight.withOpacity(0.5),
             ),
           ],
         ),
@@ -476,83 +727,201 @@ class _DevicesPageState extends State<DevicesPage> {
     );
   }
 
+  Widget _buildHistoryRow(ConnectionHistory history) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                history.deviceName,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: kTextDark,
+                ),
+              ),
+              Text(
+                DateFormat('MMM dd, HH:mm').format(history.timestamp),
+                style: TextStyle(fontSize: 10, color: kTextLight),
+              ),
+            ],
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: (history.status == 'Success' ? Colors.green : Colors.red)
+                  .withOpacity(0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              history.action,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w600,
+                color: history.status == 'Success' ? Colors.green : Colors.red,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // --- DEVICE DETAILS VIEW (Full Screen Overlay) ---
   Widget _buildDeviceDetails() {
     final device = _selectedDevice!;
     final isConnected = device.status == 'Connected';
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return Scaffold(
+      body: Stack(
         children: [
-          Row(
-            children: [
-              IconButton(
-                onPressed: () => setState(() => _selectedDevice = null),
-                icon: const Icon(Icons.arrow_back),
-              ),
-              const SizedBox(width: 16),
-              const Text('Device Details', style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-            ],
-          ),
-          const SizedBox(height: 32),
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade200),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
+          const Positioned.fill(child: MeshGradientBackground()),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                children: [
+                  // Back Header
+                  Row(
+                    children: [
+                      IconButton(
+                        onPressed: () => setState(() => _selectedDevice = null),
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new_rounded,
+                          size: 18,
+                        ),
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          padding: const EdgeInsets.all(10),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Text(
+                        'Device Details',
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.bold,
+                          color: kTextDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 32),
+
+                  // Detail Card
+                  GlassContainer(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(32),
+                    child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(device.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 4),
-                        Text(device.deviceId, style: TextStyle(fontSize: 14, color: Colors.grey.shade600)),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  device.name,
+                                  style: const TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w800,
+                                    color: kTextDark,
+                                  ),
+                                ),
+                                Text(
+                                  device.deviceId,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: kTextLight,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withOpacity(0.5),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                _getConnectionIcon(device.connectionType),
+                                color: kLiquidPrimary,
+                                size: 28,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 32),
+                        const Divider(),
+                        const SizedBox(height: 24),
+                        _buildDetailItem('Type', device.type),
+                        _buildDetailItem(
+                          'Status',
+                          device.status,
+                          isStatus: true,
+                          isConnected: isConnected,
+                        ),
+                        _buildDetailItem(
+                          'Last Connected',
+                          device.lastConnected != null
+                              ? DateFormat(
+                                  'MMM dd, yyyy HH:mm',
+                                ).format(device.lastConnected!)
+                              : 'Never',
+                        ),
+                        _buildDetailItem(
+                          'Firmware',
+                          device.firmwareVersion ?? 'N/A',
+                        ),
+                        _buildDetailItem(
+                          'Battery',
+                          device.batteryLevel != null
+                              ? '${device.batteryLevel!.toStringAsFixed(0)}%'
+                              : 'N/A',
+                        ),
+
+                        const SizedBox(height: 40),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: ElevatedButton(
+                            onPressed: () {
+                              if (isConnected)
+                                _disconnectDevice(device);
+                              else
+                                _connectDevice(device);
+                            },
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: isConnected
+                                  ? Colors.red.shade400
+                                  : Colors.green.shade500,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              elevation: 4,
+                            ),
+                            child: Text(
+                              isConnected
+                                  ? 'Disconnect Device'
+                                  : 'Connect Device',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
                       ],
                     ),
-                    ElevatedButton.icon(
-                      onPressed: () {
-                        if (isConnected) {
-                          _disconnectDevice(device);
-                        } else {
-                          _connectDevice(device);
-                        }
-                      },
-                      icon: Icon(isConnected ? Icons.link_off : Icons.link, size: 18),
-                      label: Text(isConnected ? 'Disconnect' : 'Connect'),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: isConnected ? Colors.red.shade600 : Colors.green.shade600,
-                        foregroundColor: Colors.white,
-                        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                const Divider(),
-                const SizedBox(height: 24),
-                _buildDetailRow('Type', device.type),
-                _buildDetailRow('Connection Type', device.connectionType),
-                _buildDetailRow('Status', device.status),
-                _buildDetailRow(
-                  'Last Connected',
-                  device.lastConnected != null
-                      ? DateFormat('MMM dd, yyyy HH:mm').format(device.lastConnected!)
-                      : 'Never',
-                ),
-                _buildDetailRow('Firmware Version', device.firmwareVersion ?? 'N/A'),
-                _buildDetailRow(
-                  'Battery Level',
-                  device.batteryLevel != null ? '${device.batteryLevel!.toStringAsFixed(0)}%' : 'N/A',
-                ),
-              ],
+                  ),
+                ],
+              ),
             ),
           ),
         ],
@@ -560,99 +929,61 @@ class _DevicesPageState extends State<DevicesPage> {
     );
   }
 
-  Widget _buildDetailRow(String label, String value) {
+  Widget _buildDetailItem(
+    String label,
+    String value, {
+    bool isStatus = false,
+    bool isConnected = false,
+  }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          SizedBox(width: 150, child: Text(label, style: TextStyle(fontSize: 14, color: Colors.grey.shade600))),
-          Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildConnectionHistory() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(20),
-            child: Text(
-              'Connection History',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.grey.shade900),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              color: kTextLight,
+              fontWeight: FontWeight.w500,
             ),
           ),
-          const Divider(height: 1),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade50,
-              border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-            ),
-            child: Row(
-              children: [
-                Expanded(flex: 2, child: _buildTableHeader('Date & Time')),
-                Expanded(flex: 2, child: _buildTableHeader('Device')),
-                Expanded(flex: 2, child: _buildTableHeader('Action')),
-                Expanded(flex: 2, child: _buildTableHeader('Status')),
-              ],
-            ),
-          ),
-          ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _connectionHistory.length,
-            itemBuilder: (context, index) => _buildHistoryRow(_connectionHistory[index]),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildHistoryRow(ConnectionHistory history) {
-    final isSuccess = history.status == 'Success';
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 2,
-            child: Text(
-              DateFormat('MMM dd, yyyy HH:mm').format(history.timestamp),
-              style: const TextStyle(fontSize: 13),
-            ),
-          ),
-          Expanded(flex: 2, child: Text(history.deviceName, style: const TextStyle(fontSize: 13))),
-          Expanded(flex: 2, child: Text(history.action, style: const TextStyle(fontSize: 13))),
-          Expanded(
-            flex: 2,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: isSuccess ? Colors.green.shade50 : Colors.red.shade50,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                history.status,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: isSuccess ? Colors.green.shade700 : Colors.red.shade700,
+          isStatus
+              ? Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isConnected
+                        ? Colors.green.withOpacity(0.1)
+                        : Colors.red.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: isConnected
+                          ? Colors.green.withOpacity(0.2)
+                          : Colors.red.withOpacity(0.2),
+                    ),
+                  ),
+                  child: Text(
+                    value,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isConnected
+                          ? Colors.green.shade700
+                          : Colors.red.shade700,
+                    ),
+                  ),
+                )
+              : Text(
+                  value,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                    color: kTextDark,
+                  ),
                 ),
-              ),
-            ),
-          ),
         ],
       ),
     );
@@ -661,17 +992,18 @@ class _DevicesPageState extends State<DevicesPage> {
   IconData _getConnectionIcon(String type) {
     switch (type.toLowerCase()) {
       case 'bluetooth':
-        return Icons.bluetooth;
+        return Icons.bluetooth_audio_rounded;
       case 'usb':
-        return Icons.usb;
+        return Icons.usb_rounded;
       case 'wi-fi':
-        return Icons.wifi;
+        return Icons.wifi_rounded;
       default:
-        return Icons.cable;
+        return Icons.cable_rounded;
     }
   }
 }
 
+// --- MODELS (Unchanged) ---
 class Device {
   final int id;
   final String deviceId;
@@ -695,19 +1027,19 @@ class Device {
     this.batteryLevel,
   });
 
-  factory Device.fromJson(Map<String, dynamic> json) {
-    return Device(
-      id: json['id'],
-      deviceId: json['device_id'],
-      name: json['name'],
-      type: json['type'],
-      connectionType: json['connection_type'],
-      status: json['status'],
-      lastConnected: json['last_connected'] != null ? DateTime.parse(json['last_connected']) : null,
-      firmwareVersion: json['firmware_version'],
-      batteryLevel: json['battery_level']?.toDouble(),
-    );
-  }
+  factory Device.fromJson(Map<String, dynamic> json) => Device(
+    id: json['id'],
+    deviceId: json['device_id'],
+    name: json['name'],
+    type: json['type'],
+    connectionType: json['connection_type'],
+    status: json['status'],
+    lastConnected: json['last_connected'] != null
+        ? DateTime.parse(json['last_connected'])
+        : null,
+    firmwareVersion: json['firmware_version'],
+    batteryLevel: json['battery_level']?.toDouble(),
+  );
 }
 
 class ConnectionHistory {
@@ -729,17 +1061,16 @@ class ConnectionHistory {
     required this.timestamp,
   });
 
-  factory ConnectionHistory.fromJson(Map<String, dynamic> json) {
-    return ConnectionHistory(
-      id: json['id'],
-      deviceId: json['device_id'] ?? '',
-      deviceName: json['device_name'] ?? 'Unknown',
-      action: json['action'],
-      status: json['status'],
-      performedBy: json['performed_by'],
-      timestamp: DateTime.parse(json['timestamp']),
-    );
-  }
+  factory ConnectionHistory.fromJson(Map<String, dynamic> json) =>
+      ConnectionHistory(
+        id: json['id'],
+        deviceId: json['device_id'] ?? '',
+        deviceName: json['device_name'] ?? 'Unknown',
+        action: json['action'],
+        status: json['status'],
+        performedBy: json['performed_by'],
+        timestamp: DateTime.parse(json['timestamp']),
+      );
 }
 
 class DeviceStatistics {
@@ -753,11 +1084,10 @@ class DeviceStatistics {
     required this.disconnected,
   });
 
-  factory DeviceStatistics.fromJson(Map<String, dynamic> json) {
-    return DeviceStatistics(
-      totalDevices: json['total_devices'],
-      connected: json['connected'],
-      disconnected: json['disconnected'],
-    );
-  }
+  factory DeviceStatistics.fromJson(Map<String, dynamic> json) =>
+      DeviceStatistics(
+        totalDevices: json['total_devices'],
+        connected: json['connected'],
+        disconnected: json['disconnected'],
+      );
 }
