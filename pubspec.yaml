@@ -49,6 +49,7 @@ dependencies:
   pdf: ^3.11.3
   printing: ^5.14.2
   syncfusion_flutter_charts: ^31.1.19
+  window_manager: ^0.5.1
 
 dev_dependencies:
   flutter_test:

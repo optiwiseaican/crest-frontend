@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:crest_ui/screens/dashboard_screen/dashboard_screen.dart';
 import 'package:crest_ui/screens/splash_screen/splash_screen.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -24,8 +26,32 @@ import 'screens/activity_screens/my_activity_screen.dart';
 import 'screens/admin_activity/admin_activity_screen.dart';
 import 'screens/calibration/calibration_history_screen.dart';
 import 'widgets/user_profile_widget.dart';
+import 'package:window_manager/window_manager.dart';
 
-void main() => runApp(const CrestApp());
+/// Entry point
+Future<void> main() async {
+  // Needed before using any plugins (like window_manager)
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Only run window_manager on desktop platforms (Linux/Windows/macOS)
+  if (!kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS)) {
+    await windowManager.ensureInitialized();
+
+    const windowOptions = WindowOptions(
+      fullScreen: true, // Start in fullscreen (kiosk-style)
+      // You can tweak more options here if needed:
+      // titleBarStyle: TitleBarStyle.hidden,
+      // skipTaskbar: true,
+    );
+
+    windowManager.waitUntilReadyToShow(windowOptions, () async {
+      await windowManager.show();
+      await windowManager.focus();
+    });
+  }
+
+  runApp(const CrestApp());
+}
 
 class CrestApp extends StatelessWidget {
   const CrestApp({super.key});
