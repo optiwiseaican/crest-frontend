@@ -244,6 +244,20 @@ class CustomGlassAppBar extends StatelessWidget
     }
   }
 
+  // NEW: toggle fullscreen (kiosk) mode
+  Future<void> _toggleFullscreen() async {
+    try {
+      // Ask window_manager whether we are currently fullscreen
+      final isFull = await windowManager.isFullScreen();
+
+      // Invert it: if full -> exit, if windowed -> go fullscreen
+      await windowManager.setFullScreen(!isFull);
+    } catch (_) {
+      // ignore errors on non-desktop platforms
+    }
+  }
+
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -392,15 +406,19 @@ class CustomGlassAppBar extends StatelessWidget
         ),
         const SizedBox(width: 16),
 
-        // NEW: Exit fullscreen / kiosk mode
+// NEW: Toggle fullscreen / kiosk mode
         IconButton(
-          onPressed: _exitFullscreen,
-          icon: const Icon(Icons.fullscreen_exit_rounded,
-              color: kTextLight, size: 20),
-          tooltip: 'Exit Fullscreen',
+          onPressed: _toggleFullscreen,
+          icon: const Icon(
+            Icons.fullscreen_exit_rounded, // you can change to fullscreen_rounded if you want
+            color: kTextLight,
+            size: 20,
+          ),
+          tooltip: 'Toggle Fullscreen',
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(),
         ),
+
         const SizedBox(width: 16),
 
         // Logout
