@@ -1,6 +1,5 @@
-// alert_screen.dart (COMPLETE - LIQUID GLASS SINGLE SCREEN)
+// alert_screen.dart (OPTIMIZED FOR RASPBERRY PI - NO BACKDROP FILTER)
 import 'dart:convert';
-import 'dart:ui'; // Required for ImageFilter
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -12,7 +11,7 @@ const Color kLiquidPrimary = Color(0xFF2563EB);
 const Color kTextDark = Color(0xFF1E293B);
 const Color kTextLight = Color(0xFF64748B);
 
-// --- REUSABLE GLASS COMPONENTS ---
+// --- OPTIMIZED GLASS COMPONENTS (NO BACKDROP FILTER) ---
 
 class MeshGradientBackground extends StatelessWidget {
   const MeshGradientBackground({super.key});
@@ -28,25 +27,21 @@ class MeshGradientBackground extends StatelessWidget {
             left: -100,
             color: Colors.blue.shade200,
             size: 600,
-            opacity: 0.2,
+            opacity: 0.15,
           ),
           _buildOrb(
             bottom: -100,
             right: -100,
             color: Colors.indigo.shade200,
             size: 700,
-            opacity: 0.15,
+            opacity: 0.12,
           ),
           _buildOrb(
             top: MediaQuery.of(context).size.height * 0.3,
             left: MediaQuery.of(context).size.width * 0.2,
             color: Colors.teal.shade100,
             size: 500,
-            opacity: 0.2,
-          ),
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 50, sigmaY: 50),
-            child: Container(color: Colors.white.withOpacity(0.3)),
+            opacity: 0.15,
           ),
         ],
       ),
@@ -109,33 +104,20 @@ class GlassContainer extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.85),
         borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(color: Colors.white.withOpacity(0.5), width: 1.0),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withOpacity(0.06),
-            blurRadius: 24,
-            offset: const Offset(0, 12),
-            spreadRadius: -4,
+            color: const Color(0xFF0F172A).withOpacity(0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(surfaceOpacity),
-              borderRadius: BorderRadius.circular(borderRadius),
-              border: Border.all(
-                color: Colors.white.withOpacity(0.5),
-                width: 1.0,
-              ),
-            ),
-            child: child,
-          ),
-        ),
+      child: Padding(
+        padding: padding,
+        child: child,
       ),
     );
   }
@@ -259,10 +241,7 @@ class _AlertScreenState extends State<AlertScreen> {
     return Scaffold(
       body: Stack(
         children: [
-          // 1. Liquid Background
           const Positioned.fill(child: MeshGradientBackground()),
-
-          // 2. Main Content
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -271,13 +250,9 @@ class _AlertScreenState extends State<AlertScreen> {
                 children: [
                   _buildHeader(),
                   const SizedBox(height: 20),
-
-                  // This Expanded + LayoutBuilder ensures we fit the screen
-                  // and panels scroll internally
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, constraints) {
-                        // Wide Layout (Desktop/Tablet)
                         if (constraints.maxWidth > 850) {
                           return Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -287,9 +262,7 @@ class _AlertScreenState extends State<AlertScreen> {
                               Expanded(child: _buildAlertsPanel()),
                             ],
                           );
-                        }
-                        // Narrow Layout (Mobile - Stacked but fit height)
-                        else {
+                        } else {
                           return Column(
                             children: [
                               Expanded(flex: 5, child: _buildConfigPanel()),
@@ -366,13 +339,11 @@ class _AlertScreenState extends State<AlertScreen> {
     );
   }
 
-  // --- CONFIG PANEL (Left) ---
   Widget _buildConfigPanel() {
     return GlassContainer(
-      padding: EdgeInsets.zero, // Padding handled internally
+      padding: EdgeInsets.zero,
       child: Column(
         children: [
-          // Fixed Header
           Padding(
             padding: const EdgeInsets.all(20),
             child: Row(
@@ -391,15 +362,13 @@ class _AlertScreenState extends State<AlertScreen> {
             ),
           ),
           Divider(height: 1, color: kTextLight.withOpacity(0.2)),
-
-          // Scrollable Form
           Expanded(
             child: _isLoadingSettings
                 ? const Center(child: CircularProgressIndicator())
                 : SingleChildScrollView(
-                    padding: const EdgeInsets.all(20),
-                    child: _buildPhSettingsForm(),
-                  ),
+              padding: const EdgeInsets.all(20),
+              child: _buildPhSettingsForm(),
+            ),
           ),
         ],
       ),
@@ -409,13 +378,13 @@ class _AlertScreenState extends State<AlertScreen> {
   Widget _buildPhSettingsForm() {
     final setting =
         _thresholdSettings['ph'] ??
-        AlertThresholdSetting(
-          mode: 'Both',
-          minValue: 0,
-          maxValue: 14,
-          enabled: false,
-          severity: 'Warning',
-        );
+            AlertThresholdSetting(
+              mode: 'Both',
+              minValue: 0,
+              maxValue: 14,
+              enabled: false,
+              severity: 'Warning',
+            );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -429,7 +398,6 @@ class _AlertScreenState extends State<AlertScreen> {
           ),
         ),
         const SizedBox(height: 12),
-
         _buildCompactDropdown(
           label: 'Alert Mode',
           value: setting.mode,
@@ -437,12 +405,11 @@ class _AlertScreenState extends State<AlertScreen> {
           onChanged: (val) {
             if (val != null)
               setState(
-                () => _thresholdSettings['ph'] = setting.copyWith(mode: val),
+                    () => _thresholdSettings['ph'] = setting.copyWith(mode: val),
               );
           },
         ),
         const SizedBox(height: 12),
-
         if (setting.mode != 'Event Specific')
           Row(
             children: [
@@ -452,7 +419,7 @@ class _AlertScreenState extends State<AlertScreen> {
                     label: 'Min',
                     value: setting.minValue.toString(),
                     onChanged: (val) => setState(
-                      () => _thresholdSettings['ph'] = setting.copyWith(
+                          () => _thresholdSettings['ph'] = setting.copyWith(
                         minValue: double.tryParse(val) ?? 0,
                       ),
                     ),
@@ -465,7 +432,7 @@ class _AlertScreenState extends State<AlertScreen> {
                     label: 'Max',
                     value: setting.maxValue.toString(),
                     onChanged: (val) => setState(
-                      () => _thresholdSettings['ph'] = setting.copyWith(
+                          () => _thresholdSettings['ph'] = setting.copyWith(
                         maxValue: double.tryParse(val) ?? 14,
                       ),
                     ),
@@ -473,9 +440,7 @@ class _AlertScreenState extends State<AlertScreen> {
                 ),
             ],
           ),
-
         const SizedBox(height: 12),
-
         Row(
           children: [
             Expanded(
@@ -486,7 +451,7 @@ class _AlertScreenState extends State<AlertScreen> {
                 onChanged: (val) {
                   if (val != null)
                     setState(
-                      () => _thresholdSettings['ph'] = setting.copyWith(
+                          () => _thresholdSettings['ph'] = setting.copyWith(
                         severity: val,
                       ),
                     );
@@ -531,13 +496,13 @@ class _AlertScreenState extends State<AlertScreen> {
                           child: Switch(
                             value: setting.enabled,
                             onChanged: (val) => setState(
-                              () => _thresholdSettings['ph'] = setting.copyWith(
+                                  () => _thresholdSettings['ph'] = setting.copyWith(
                                 enabled: val,
                               ),
                             ),
                             activeColor: kLiquidPrimary,
                             materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
+                            MaterialTapTargetSize.shrinkWrap,
                           ),
                         ),
                       ],
@@ -548,10 +513,7 @@ class _AlertScreenState extends State<AlertScreen> {
             ),
           ],
         ),
-
         const SizedBox(height: 16),
-
-        // Preview Box
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -577,9 +539,7 @@ class _AlertScreenState extends State<AlertScreen> {
             ],
           ),
         ),
-
         const SizedBox(height: 20),
-
         SizedBox(
           width: double.infinity,
           height: 36,
@@ -603,7 +563,6 @@ class _AlertScreenState extends State<AlertScreen> {
     );
   }
 
-  // --- ALERTS PANEL (Right) ---
   Widget _buildAlertsPanel() {
     final filteredAlerts = _showActiveOnly
         ? _alerts.where((a) => a.isActive).toList()
@@ -613,7 +572,6 @@ class _AlertScreenState extends State<AlertScreen> {
       padding: EdgeInsets.zero,
       child: Column(
         children: [
-          // Fixed Header
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Row(
@@ -664,41 +622,39 @@ class _AlertScreenState extends State<AlertScreen> {
             ),
           ),
           Divider(height: 1, color: kTextLight.withOpacity(0.2)),
-
-          // Scrollable List
           Expanded(
             child: _isLoadingAlerts
                 ? const Center(child: CircularProgressIndicator())
                 : filteredAlerts.isEmpty
                 ? Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.check_circle_outline_rounded,
-                          size: 36,
-                          color: Colors.green.withOpacity(0.5),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'System Healthy',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                            color: kTextDark,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.separated(
-                    padding: EdgeInsets.zero,
-                    itemCount: filteredAlerts.length,
-                    separatorBuilder: (context, index) =>
-                        Divider(height: 1, color: kTextLight.withOpacity(0.1)),
-                    itemBuilder: (context, index) =>
-                        _buildAlertItem(filteredAlerts[index]),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 36,
+                    color: Colors.green.withOpacity(0.5),
                   ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'System Healthy',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                      color: kTextDark,
+                    ),
+                  ),
+                ],
+              ),
+            )
+                : ListView.separated(
+              padding: EdgeInsets.zero,
+              itemCount: filteredAlerts.length,
+              separatorBuilder: (context, index) =>
+                  Divider(height: 1, color: kTextLight.withOpacity(0.1)),
+              itemBuilder: (context, index) =>
+                  _buildAlertItem(filteredAlerts[index]),
+            ),
           ),
         ],
       ),
@@ -773,8 +729,6 @@ class _AlertScreenState extends State<AlertScreen> {
     );
   }
 
-  // --- HELPERS (Glassified) ---
-
   Widget _buildCompactDropdown({
     required String label,
     required String value,
@@ -813,8 +767,8 @@ class _AlertScreenState extends State<AlertScreen> {
               items: items
                   .map(
                     (String val) =>
-                        DropdownMenuItem(value: val, child: Text(val)),
-                  )
+                    DropdownMenuItem(value: val, child: Text(val)),
+              )
                   .toList(),
               onChanged: onChanged,
             ),

@@ -1,7 +1,6 @@
-// devices_page.dart (COMPLETE - LIQUID GLASS SINGLE SCREEN)
+// devices_page.dart (OPTIMIZED FOR RASPBERRY PI - NO BACKDROP FILTER)
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui'; // Required for ImageFilter
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -11,11 +10,11 @@ import '../../config/constants.dart';
 import '../../services/auth_service.dart';
 
 // --- VISUAL CONSTANTS ---
-const Color kLiquidPrimary = Color(0xFF0EA5E9); // Sky Blue for Devices
+const Color kLiquidPrimary = Color(0xFF0EA5E9);
 const Color kTextDark = Color(0xFF1E293B);
 const Color kTextLight = Color(0xFF64748B);
 
-// --- REUSABLE GLASS COMPONENTS ---
+// --- OPTIMIZED GLASS COMPONENTS (NO BACKDROP FILTER) ---
 
 class MeshGradientBackground extends StatelessWidget {
   const MeshGradientBackground({super.key});
@@ -31,25 +30,21 @@ class MeshGradientBackground extends StatelessWidget {
             left: -100,
             color: Colors.cyan.shade200,
             size: 600,
-            opacity: 0.2,
+            opacity: 0.15,
           ),
           _buildOrb(
             bottom: -100,
             right: -100,
             color: Colors.blue.shade200,
             size: 700,
-            opacity: 0.15,
+            opacity: 0.12,
           ),
           _buildOrb(
             top: MediaQuery.of(context).size.height * 0.3,
             left: MediaQuery.of(context).size.width * 0.2,
             color: Colors.purple.shade100,
             size: 500,
-            opacity: 0.2,
-          ),
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-            child: Container(color: Colors.white.withOpacity(0.3)),
+            opacity: 0.15,
           ),
         ],
       ),
@@ -112,33 +107,20 @@ class GlassContainer extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.85),
         borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(color: Colors.white.withOpacity(0.5), width: 1.0),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withOpacity(0.06),
-            blurRadius: 24,
-            offset: const Offset(0, 12),
-            spreadRadius: -4,
+            color: const Color(0xFF0F172A).withOpacity(0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(surfaceOpacity),
-              borderRadius: BorderRadius.circular(borderRadius),
-              border: Border.all(
-                color: Colors.white.withOpacity(0.5),
-                width: 1.0,
-              ),
-            ),
-            child: child,
-          ),
-        ),
+      child: Padding(
+        padding: padding,
+        child: child,
       ),
     );
   }
@@ -175,7 +157,6 @@ class _DevicesPageState extends State<DevicesPage> {
     super.dispose();
   }
 
-  // --- API CALLS (Unchanged logic) ---
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     await Future.wait([
@@ -198,7 +179,7 @@ class _DevicesPageState extends State<DevicesPage> {
         final data = jsonDecode(response.body);
         if (mounted)
           setState(
-            () => _devices = (data['devices'] as List)
+                () => _devices = (data['devices'] as List)
                 .map((d) => Device.fromJson(d))
                 .toList(),
           );
@@ -218,7 +199,7 @@ class _DevicesPageState extends State<DevicesPage> {
         final data = jsonDecode(response.body);
         if (mounted)
           setState(
-            () => _connectionHistory = (data['history'] as List)
+                () => _connectionHistory = (data['history'] as List)
                 .map((h) => ConnectionHistory.fromJson(h))
                 .toList(),
           );
@@ -326,16 +307,15 @@ class _DevicesPageState extends State<DevicesPage> {
     return _devices
         .where(
           (device) =>
-              device.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-              device.deviceId.toLowerCase().contains(
-                _searchQuery.toLowerCase(),
-              ) ||
-              device.type.toLowerCase().contains(_searchQuery.toLowerCase()),
-        )
+      device.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          device.deviceId.toLowerCase().contains(
+            _searchQuery.toLowerCase(),
+          ) ||
+          device.type.toLowerCase().contains(_searchQuery.toLowerCase()),
+    )
         .toList();
   }
 
-  // --- UI BUILD ---
   @override
   Widget build(BuildContext context) {
     if (_selectedDevice != null) return _buildDeviceDetails();
@@ -352,32 +332,24 @@ class _DevicesPageState extends State<DevicesPage> {
                 children: [
                   _buildHeader(),
                   const SizedBox(height: 24),
-
-                  // Main Content Layout (Split Screen)
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, constraints) {
-                        // Wide Screen (>900px): Side by Side
                         if (constraints.maxWidth > 900) {
                           return Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              // Left: Device List (Primary)
                               Expanded(flex: 3, child: _buildDeviceListPanel()),
                               const SizedBox(width: 24),
-                              // Right: Stats + History (Secondary)
                               Expanded(flex: 2, child: _buildSidebarPanel()),
                             ],
                           );
                         } else {
-                          // Narrow Screen: Stacked
                           return Column(
                             children: [
                               _buildStatisticsRow(),
-                              // Horizontal row for stats
                               const SizedBox(height: 16),
                               Expanded(child: _buildDeviceListPanel()),
-                              // Expanded Device List
                             ],
                           );
                         }
@@ -424,13 +396,13 @@ class _DevicesPageState extends State<DevicesPage> {
           onPressed: _isScanning ? null : _scanForDevices,
           icon: _isScanning
               ? const SizedBox(
-                  width: 14,
-                  height: 14,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Colors.white,
-                  ),
-                )
+            width: 14,
+            height: 14,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: Colors.white,
+            ),
+          )
               : const Icon(Icons.bluetooth_searching, size: 16),
           label: Text(
             _isScanning ? 'Scanning...' : 'Scan Devices',
@@ -451,11 +423,9 @@ class _DevicesPageState extends State<DevicesPage> {
     );
   }
 
-  // --- PANEL 1: DEVICES LIST ---
   Widget _buildDeviceListPanel() {
     return Column(
       children: [
-        // Search Bar
         GlassContainer(
           height: 50,
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -480,14 +450,11 @@ class _DevicesPageState extends State<DevicesPage> {
           ),
         ),
         const SizedBox(height: 16),
-
-        // The List
         Expanded(
           child: GlassContainer(
             padding: EdgeInsets.zero,
             child: Column(
               children: [
-                // Table Header
                 Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(
@@ -495,35 +462,33 @@ class _DevicesPageState extends State<DevicesPage> {
                       Expanded(flex: 2, child: _buildTableHeader('Name')),
                       Expanded(flex: 2, child: _buildTableHeader('Type')),
                       Expanded(flex: 2, child: _buildTableHeader('Status')),
-                      const SizedBox(width: 40), // Space for arrow
+                      const SizedBox(width: 40),
                     ],
                   ),
                 ),
                 Divider(height: 1, color: kTextLight.withOpacity(0.2)),
-
-                // List
                 Expanded(
                   child: _isLoading
                       ? const Center(child: CircularProgressIndicator())
                       : _filteredDevices.isEmpty
                       ? Center(
-                          child: Text(
-                            "No devices found",
-                            style: TextStyle(
-                              color: kTextLight.withOpacity(0.7),
-                            ),
-                          ),
-                        )
+                    child: Text(
+                      "No devices found",
+                      style: TextStyle(
+                        color: kTextLight.withOpacity(0.7),
+                      ),
+                    ),
+                  )
                       : ListView.separated(
-                          padding: EdgeInsets.zero,
-                          itemCount: _filteredDevices.length,
-                          separatorBuilder: (_, __) => Divider(
-                            height: 1,
-                            color: kTextLight.withOpacity(0.1),
-                          ),
-                          itemBuilder: (context, index) =>
-                              _buildDeviceRow(_filteredDevices[index]),
-                        ),
+                    padding: EdgeInsets.zero,
+                    itemCount: _filteredDevices.length,
+                    separatorBuilder: (_, __) => Divider(
+                      height: 1,
+                      color: kTextLight.withOpacity(0.1),
+                    ),
+                    itemBuilder: (context, index) =>
+                        _buildDeviceRow(_filteredDevices[index]),
+                  ),
                 ),
               ],
             ),
@@ -533,11 +498,10 @@ class _DevicesPageState extends State<DevicesPage> {
     );
   }
 
-  // --- PANEL 2: SIDEBAR (STATS + HISTORY) ---
   Widget _buildSidebarPanel() {
     return Column(
       children: [
-        _buildStatisticsRow(), // Reused stats
+        _buildStatisticsRow(),
         const SizedBox(height: 24),
         Expanded(
           child: GlassContainer(
@@ -580,8 +544,6 @@ class _DevicesPageState extends State<DevicesPage> {
       ],
     );
   }
-
-  // --- WIDGET COMPONENTS ---
 
   Widget _buildStatisticsRow() {
     if (_statistics == null) return const SizedBox();
@@ -771,7 +733,6 @@ class _DevicesPageState extends State<DevicesPage> {
     );
   }
 
-  // --- DEVICE DETAILS VIEW (Full Screen Overlay) ---
   Widget _buildDeviceDetails() {
     final device = _selectedDevice!;
     final isConnected = device.status == 'Connected';
@@ -785,7 +746,6 @@ class _DevicesPageState extends State<DevicesPage> {
               padding: const EdgeInsets.all(24),
               child: Column(
                 children: [
-                  // Back Header
                   Row(
                     children: [
                       IconButton(
@@ -811,8 +771,6 @@ class _DevicesPageState extends State<DevicesPage> {
                     ],
                   ),
                   const SizedBox(height: 32),
-
-                  // Detail Card
                   GlassContainer(
                     width: double.infinity,
                     padding: const EdgeInsets.all(32),
@@ -870,8 +828,8 @@ class _DevicesPageState extends State<DevicesPage> {
                           'Last Connected',
                           device.lastConnected != null
                               ? DateFormat(
-                                  'MMM dd, yyyy HH:mm',
-                                ).format(device.lastConnected!)
+                            'MMM dd, yyyy HH:mm',
+                          ).format(device.lastConnected!)
                               : 'Never',
                         ),
                         _buildDetailItem(
@@ -884,7 +842,6 @@ class _DevicesPageState extends State<DevicesPage> {
                               ? '${device.batteryLevel!.toStringAsFixed(0)}%'
                               : 'N/A',
                         ),
-
                         const SizedBox(height: 40),
                         SizedBox(
                           width: double.infinity,
@@ -930,11 +887,11 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 
   Widget _buildDetailItem(
-    String label,
-    String value, {
-    bool isStatus = false,
-    bool isConnected = false,
-  }) {
+      String label,
+      String value, {
+        bool isStatus = false,
+        bool isConnected = false,
+      }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
@@ -950,40 +907,40 @@ class _DevicesPageState extends State<DevicesPage> {
           ),
           isStatus
               ? Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isConnected
-                        ? Colors.green.withOpacity(0.1)
-                        : Colors.red.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: isConnected
-                          ? Colors.green.withOpacity(0.2)
-                          : Colors.red.withOpacity(0.2),
-                    ),
-                  ),
-                  child: Text(
-                    value,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: isConnected
-                          ? Colors.green.shade700
-                          : Colors.red.shade700,
-                    ),
-                  ),
-                )
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 6,
+            ),
+            decoration: BoxDecoration(
+              color: isConnected
+                  ? Colors.green.withOpacity(0.1)
+                  : Colors.red.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: isConnected
+                    ? Colors.green.withOpacity(0.2)
+                    : Colors.red.withOpacity(0.2),
+              ),
+            ),
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: isConnected
+                    ? Colors.green.shade700
+                    : Colors.red.shade700,
+              ),
+            ),
+          )
               : Text(
-                  value,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: kTextDark,
-                  ),
-                ),
+            value,
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: kTextDark,
+            ),
+          ),
         ],
       ),
     );
@@ -1003,7 +960,7 @@ class _DevicesPageState extends State<DevicesPage> {
   }
 }
 
-// --- MODELS (Unchanged) ---
+// --- MODELS ---
 class Device {
   final int id;
   final String deviceId;

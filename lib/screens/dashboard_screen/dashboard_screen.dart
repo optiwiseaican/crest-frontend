@@ -1,8 +1,7 @@
-// focus_stack_home.dart (COMPLETE - SEPARATED TOP BAR)
+// focus_stack_home.dart (OPTIMIZED FOR RASPBERRY PI - NO BACKDROP FILTER)
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:ui'; // Needed for ImageFilter & FontFeature
 
 import 'package:crest_ui/screens/graph_log/graph_nd_log_page.dart';
 import 'package:flutter/material.dart';
@@ -27,14 +26,14 @@ import '../settings/settings_page.dart' hide SettingsScreenWrapper;
 import '../user_management/users_management_screen.dart';
 import 'package:crest_ui/screens/alert/alert_screen.dart';
 
-import 'package:window_manager/window_manager.dart'; // <-- ADDED
+import 'package:window_manager/window_manager.dart';
 
 // --- VISUAL CONSTANTS ---
-const Color kLiquidPrimary = Color(0xFF0F50D6); // Professional Blue
-const Color kTextDark = Color(0xFF1E293B); // Slate 800
-const Color kTextLight = Color(0xFF64748B); // Slate 500
+const Color kLiquidPrimary = Color(0xFF0F50D6);
+const Color kTextDark = Color(0xFF1E293B);
+const Color kTextLight = Color(0xFF64748B);
 
-// --- REUSABLE GLASS WIDGET (Enhanced for Separation) ---
+// --- OPTIMIZED GLASS WIDGET (NO BACKDROP FILTER) ---
 class GlassContainer extends StatelessWidget {
   final Widget child;
   final double? width;
@@ -43,8 +42,6 @@ class GlassContainer extends StatelessWidget {
   final EdgeInsetsGeometry margin;
   final double borderRadius;
   final bool border;
-
-  // New properties for fine-tuning separation
   final double surfaceOpacity;
   final double blurStrength;
   final double shadowStrength;
@@ -58,7 +55,7 @@ class GlassContainer extends StatelessWidget {
     this.margin = EdgeInsets.zero,
     this.borderRadius = 24,
     this.border = true,
-    this.surfaceOpacity = 0.65, // Default improved opacity
+    this.surfaceOpacity = 0.65,
     this.blurStrength = 20.0,
     this.shadowStrength = 0.06,
   });
@@ -70,50 +67,26 @@ class GlassContainer extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.85),
         borderRadius: BorderRadius.circular(borderRadius),
+        border: border ? Border.all(color: Colors.white.withOpacity(0.5), width: 1.0) : null,
         boxShadow: [
-          // Primary Drop Shadow (Lift)
           BoxShadow(
-            color: const Color(0xFF0F172A).withOpacity(shadowStrength),
-            blurRadius: 24,
-            offset: const Offset(0, 12),
-            spreadRadius: -4,
-          ),
-          // Subtle Ambient Shadow (Depth)
-          BoxShadow(
-            color: const Color(0xFF0F172A).withOpacity(shadowStrength * 0.5),
-            blurRadius: 8,
+            color: const Color(0xFF0F172A).withOpacity(0.08),
+            blurRadius: 12,
             offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: blurStrength, sigmaY: blurStrength),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              // "Milky" White Surface
-              color: Colors.white.withOpacity(surfaceOpacity),
-              borderRadius: BorderRadius.circular(borderRadius),
-              border: border
-                  ? Border.all(
-                // Crisper white border at the top, fading at bottom
-                color: Colors.white.withOpacity(0.5),
-                width: 1.0,
-              )
-                  : null,
-            ),
-            child: child,
-          ),
-        ),
+      child: Padding(
+        padding: padding,
+        child: child,
       ),
     );
   }
 }
 
-// --- BACKGROUND (Slightly Darker for Contrast) ---
+// --- SIMPLIFIED BACKGROUND (NO BACKDROP FILTER) ---
 class MeshGradientBackground extends StatelessWidget {
   const MeshGradientBackground({super.key});
 
@@ -121,35 +94,28 @@ class MeshGradientBackground extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(
-        color: Color(0xFFF1F5F9), // Slate 100 - Better contrast against glass
+        color: Color(0xFFF1F5F9),
       ),
       child: Stack(
         children: [
-          // Subtler Orbs
           _buildOrb(
               top: -100,
               left: -100,
               color: Colors.blue.shade200,
               size: 600,
-              opacity: 0.2),
+              opacity: 0.15),
           _buildOrb(
               bottom: -100,
               right: -100,
               color: Colors.indigo.shade200,
               size: 700,
-              opacity: 0.15),
+              opacity: 0.12),
           _buildOrb(
               top: MediaQuery.of(context).size.height * 0.3,
               left: MediaQuery.of(context).size.width * 0.2,
               color: Colors.teal.shade100,
               size: 500,
-              opacity: 0.2),
-
-          // Matte Overlay
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 50, sigmaY: 50),
-            child: Container(color: Colors.white.withOpacity(0.3)),
-          ),
+              opacity: 0.15),
         ],
       ),
     );
@@ -191,7 +157,7 @@ class _NavItem {
   _NavItem(this.icon, this.label, this.route);
 }
 
-// --- CUSTOM GLASS APP BAR (Fixed Separation) ---
+// --- OPTIMIZED GLASS APP BAR (NO BACKDROP FILTER) ---
 class CustomGlassAppBar extends StatelessWidget
     implements PreferredSizeWidget {
   final String currentPage;
@@ -235,28 +201,18 @@ class CustomGlassAppBar extends StatelessWidget
     }
   }
 
-  /// NEW: exit fullscreen (kiosk) mode
   Future<void> _exitFullscreen() async {
     try {
       await windowManager.setFullScreen(false);
-    } catch (_) {
-      // ignore errors on non-desktop platforms
-    }
+    } catch (_) {}
   }
 
-  // NEW: toggle fullscreen (kiosk) mode
   Future<void> _toggleFullscreen() async {
     try {
-      // Ask window_manager whether we are currently fullscreen
       final isFull = await windowManager.isFullScreen();
-
-      // Invert it: if full -> exit, if windowed -> go fullscreen
       await windowManager.setFullScreen(!isFull);
-    } catch (_) {
-      // ignore errors on non-desktop platforms
-    }
+    } catch (_) {}
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -265,20 +221,24 @@ class CustomGlassAppBar extends StatelessWidget
       child: Container(
         height: 72,
         margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        // USING GLASS CONTAINER WITH HIGH OPACITY FOR SEPARATION
-        child: GlassContainer(
-          surfaceOpacity: 0.85, // Much Higher opacity (Almost solid but glassy)
-          shadowStrength: 0.08, // Stronger shadow
-          blurStrength: 25, // Smoother blur
-          borderRadius: 100, // Pill shape
-          padding:
-          const EdgeInsets.symmetric(horizontal: 24, vertical: 0),
+        decoration: BoxDecoration(
+          color: Colors.white.withOpacity(0.9),
+          borderRadius: BorderRadius.circular(100),
+          border: Border.all(color: Colors.white.withOpacity(0.6), width: 1),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.08),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 0),
           child: Row(
             children: [
               _buildLogoSection(),
               const SizedBox(width: 32),
-
-              // Navigation Items
               Expanded(
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -295,11 +255,9 @@ class CustomGlassAppBar extends StatelessWidget
                   ),
                 ),
               ),
-
               const SizedBox(width: 12),
               _buildVerticalDivider(),
               const SizedBox(width: 12),
-
               _buildActionIcons(context),
               const SizedBox(width: 16),
               _buildCompactProfile(),
@@ -395,7 +353,6 @@ class CustomGlassAppBar extends StatelessWidget
   Widget _buildActionIcons(BuildContext context) {
     return Row(
       children: [
-        // Reload
         IconButton(
           onPressed: () => _restartApp(context),
           icon: const Icon(Icons.refresh_rounded,
@@ -405,12 +362,10 @@ class CustomGlassAppBar extends StatelessWidget
           constraints: const BoxConstraints(),
         ),
         const SizedBox(width: 16),
-
-// NEW: Toggle fullscreen / kiosk mode
         IconButton(
           onPressed: _toggleFullscreen,
           icon: const Icon(
-            Icons.fullscreen_exit_rounded, // you can change to fullscreen_rounded if you want
+            Icons.fullscreen_exit_rounded,
             color: kTextLight,
             size: 20,
           ),
@@ -418,10 +373,7 @@ class CustomGlassAppBar extends StatelessWidget
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(),
         ),
-
         const SizedBox(width: 16),
-
-        // Logout
         IconButton(
           onPressed: () => _logout(context),
           icon: Icon(Icons.logout_rounded,
@@ -460,9 +412,6 @@ class CustomGlassAppBar extends StatelessWidget
   @override
   Size get preferredSize => const Size.fromHeight(90.0);
 }
-
-
-
 
 class FocusStackHome extends StatefulWidget {
   const FocusStackHome({super.key});
@@ -530,7 +479,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     super.dispose();
   }
 
-  // --- DATA SYNC ---
   Future<void> _seedFromStatus() async {
     try {
       final res = await http.get(Uri.parse('${AppConstants.baseUrl}/api/status'));
@@ -596,7 +544,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     return null;
   }
 
-  // --- VIEW LOGIC ---
   void _bringToFront(BuildContext context, int idx, DeviceData deviceData) {
     final selectedType = items[idx];
     if (idx == focused) {
@@ -683,7 +630,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       default: content = _buildDashboard(deviceData);
     }
 
-    // Wrap non-dashboard pages in a container
     if (_currentPage != '/home') {
       return GlassContainer(
         margin: const EdgeInsets.all(24),
@@ -713,9 +659,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             ],
           ),
           const SizedBox(height: 30),
-
           _isGridView ? _buildSensorGrid(deviceData) : _buildSensorStack(deviceData),
-
           const SizedBox(height: 40),
           _buildSummaryRow(deviceData),
           const SizedBox(height: 20),
@@ -783,7 +727,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     );
   }
 
-  // --- GRID VIEW ---
   Widget _buildSensorGrid(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
     final cardW = (sz.width * 0.40).clamp(280.0, 300.0);
@@ -809,7 +752,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     );
   }
 
-  // --- STACK VIEW ---
   Widget _buildSensorStack(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
     final cardW = (sz.width * 0.40).clamp(280.0, 320.0);
@@ -876,7 +818,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     }
   }
 
-  // --- FIXED WIDTH SUMMARY ROW ---
   Widget _buildSummaryRow(DeviceData deviceData) {
     return Wrap(
       alignment: WrapAlignment.center, spacing: 16, runSpacing: 16,
@@ -890,7 +831,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   }
 }
 
-// --- STAT CARD ---
 class _GlassStatCard extends StatelessWidget {
   final String title, value;
   final IconData icon;

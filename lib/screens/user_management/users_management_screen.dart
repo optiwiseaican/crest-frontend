@@ -1,5 +1,4 @@
-// users_management_screen.dart (COMPLETE - LIQUID GLASS UI)
-import 'dart:ui'; // Required for ImageFilter
+// users_management_screen.dart (OPTIMIZED FOR RASPBERRY PI - NO BACKDROP FILTER)
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
 
@@ -8,7 +7,7 @@ const Color kLiquidPrimary = Color(0xFF2563EB);
 const Color kTextDark = Color(0xFF1E293B);
 const Color kTextLight = Color(0xFF64748B);
 
-// --- REUSABLE GLASS COMPONENTS ---
+// --- OPTIMIZED GLASS COMPONENTS (NO BACKDROP FILTER) ---
 
 class MeshGradientBackground extends StatelessWidget {
   const MeshGradientBackground({super.key});
@@ -24,25 +23,21 @@ class MeshGradientBackground extends StatelessWidget {
             left: -100,
             color: Colors.blue.shade200,
             size: 600,
-            opacity: 0.15,
+            opacity: 0.12,
           ),
           _buildOrb(
             bottom: -100,
             right: -100,
             color: Colors.purple.shade200,
             size: 700,
-            opacity: 0.15,
+            opacity: 0.12,
           ),
           _buildOrb(
             top: MediaQuery.of(context).size.height * 0.4,
             left: MediaQuery.of(context).size.width * 0.3,
             color: Colors.cyan.shade100,
             size: 400,
-            opacity: 0.2,
-          ),
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-            child: Container(color: Colors.white.withOpacity(0.4)),
+            opacity: 0.15,
           ),
         ],
       ),
@@ -105,33 +100,20 @@ class GlassContainer extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.85),
         borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.0),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withOpacity(0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 8),
-            spreadRadius: -2,
+            color: const Color(0xFF0F172A).withOpacity(0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(surfaceOpacity),
-              borderRadius: BorderRadius.circular(borderRadius),
-              border: Border.all(
-                color: Colors.white.withOpacity(0.6),
-                width: 1.0,
-              ),
-            ),
-            child: child,
-          ),
-        ),
+      child: Padding(
+        padding: padding,
+        child: child,
       ),
     );
   }
@@ -158,7 +140,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
     _loadData();
   }
 
-  // --- LOGIC HELPERS ---
   bool _toBool(dynamic value) {
     if (value == null) return false;
     if (value is bool) return value;
@@ -268,7 +249,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
     }
   }
 
-  // --- UI BUILD ---
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -281,7 +261,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // --- HEADER ---
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -330,8 +309,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                     ],
                   ),
                   const SizedBox(height: 24),
-
-                  // --- STATS ROW ---
                   SizedBox(
                     height: 90,
                     child: Row(
@@ -375,14 +352,11 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                     ),
                   ),
                   const SizedBox(height: 24),
-
-                  // --- USER TABLE (Expanded) ---
                   Expanded(
                     child: GlassContainer(
                       padding: EdgeInsets.zero,
                       child: Column(
                         children: [
-                          // Fixed Header
                           Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 20,
@@ -430,31 +404,30 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                               ],
                             ),
                           ),
-                          // Scrollable Body
                           Expanded(
                             child: _isLoading
                                 ? const Center(
-                                    child: CircularProgressIndicator(),
-                                  )
+                              child: CircularProgressIndicator(),
+                            )
                                 : _users.isEmpty
                                 ? Center(
-                                    child: Text(
-                                      "No users found",
-                                      style: TextStyle(
-                                        color: kTextLight.withOpacity(0.6),
-                                      ),
-                                    ),
-                                  )
+                              child: Text(
+                                "No users found",
+                                style: TextStyle(
+                                  color: kTextLight.withOpacity(0.6),
+                                ),
+                              ),
+                            )
                                 : ListView.separated(
-                                    padding: EdgeInsets.zero,
-                                    itemCount: _users.length,
-                                    separatorBuilder: (_, __) => Divider(
-                                      height: 1,
-                                      color: kTextLight.withOpacity(0.1),
-                                    ),
-                                    itemBuilder: (context, index) =>
-                                        _buildUserRow(_users[index]),
-                                  ),
+                              padding: EdgeInsets.zero,
+                              itemCount: _users.length,
+                              separatorBuilder: (_, __) => Divider(
+                                height: 1,
+                                color: kTextLight.withOpacity(0.1),
+                              ),
+                              itemBuilder: (context, index) =>
+                                  _buildUserRow(_users[index]),
+                            ),
                           ),
                         ],
                       ),
@@ -481,11 +454,11 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
   }
 
   Widget _buildStatCard(
-    String title,
-    String value,
-    Color color,
-    IconData icon,
-  ) {
+      String title,
+      String value,
+      Color color,
+      IconData icon,
+      ) {
     return GlassContainer(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       surfaceOpacity: 0.7,
@@ -539,7 +512,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
       child: Row(
         children: [
-          // Profile
           Expanded(
             flex: 3,
             child: Row(
@@ -571,7 +543,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
               ],
             ),
           ),
-          // Email
           Expanded(
             flex: 3,
             child: Text(
@@ -579,7 +550,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
               style: const TextStyle(fontSize: 12, color: kTextLight),
             ),
           ),
-          // Role
           Expanded(
             flex: 2,
             child: Align(
@@ -602,7 +572,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
               ),
             ),
           ),
-          // Status
           Expanded(
             flex: 2,
             child: Align(
@@ -639,7 +608,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
               ),
             ),
           ),
-          // Session
           Expanded(
             flex: 2,
             child: Text(
@@ -647,7 +615,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
               style: const TextStyle(fontSize: 12, color: kTextLight),
             ),
           ),
-          // Last Login
           Expanded(
             flex: 2,
             child: Text(
@@ -655,7 +622,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
               style: const TextStyle(fontSize: 12, color: kTextLight),
             ),
           ),
-          // Actions
           Expanded(
             flex: 1,
             child: Row(
@@ -722,7 +688,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
     }
   }
 
-  // --- DIALOGS (Standard for Forms) ---
   Future<bool?> _showCreateUserDialog() async {
     final usernameC = TextEditingController();
     final emailC = TextEditingController();
@@ -881,11 +846,11 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
   }
 
   Widget _buildDialogInput(
-    TextEditingController c,
-    String label, {
-    bool isEmail = false,
-    bool isPass = false,
-  }) {
+      TextEditingController c,
+      String label, {
+        bool isEmail = false,
+        bool isPass = false,
+      }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextFormField(

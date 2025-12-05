@@ -1,5 +1,4 @@
-// audit_trail_page.dart (COMPLETE - CUSTOM TABS & FRONTEND PAGINATION)
-import 'dart:ui'; // Required for ImageFilter
+// audit_trail_page.dart (OPTIMIZED FOR RASPBERRY PI - NO BACKDROP FILTER)
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
@@ -13,7 +12,7 @@ const Color kLiquidPrimary = Color(0xFF2563EB);
 const Color kTextDark = Color(0xFF1E293B);
 const Color kTextLight = Color(0xFF64748B);
 
-// --- REUSABLE GLASS COMPONENTS ---
+// --- OPTIMIZED GLASS COMPONENTS (NO BACKDROP FILTER) ---
 
 class MeshGradientBackground extends StatelessWidget {
   const MeshGradientBackground({super.key});
@@ -24,13 +23,9 @@ class MeshGradientBackground extends StatelessWidget {
       decoration: const BoxDecoration(color: Color(0xFFF8FAFC)),
       child: Stack(
         children: [
-          _buildOrb(top: -100, left: -100, color: Colors.purple.shade200, size: 600, opacity: 0.15),
-          _buildOrb(bottom: -100, right: -100, color: Colors.blue.shade200, size: 700, opacity: 0.15),
-          _buildOrb(top: MediaQuery.of(context).size.height * 0.4, left: MediaQuery.of(context).size.width * 0.3, color: Colors.cyan.shade100, size: 400, opacity: 0.2),
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-            child: Container(color: Colors.white.withOpacity(0.4)),
-          ),
+          _buildOrb(top: -100, left: -100, color: Colors.purple.shade200, size: 600, opacity: 0.12),
+          _buildOrb(bottom: -100, right: -100, color: Colors.blue.shade200, size: 700, opacity: 0.12),
+          _buildOrb(top: MediaQuery.of(context).size.height * 0.4, left: MediaQuery.of(context).size.width * 0.3, color: Colors.cyan.shade100, size: 400, opacity: 0.15),
         ],
       ),
     );
@@ -80,33 +75,20 @@ class GlassContainer extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.85),
         borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.0),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withOpacity(0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 8),
-            spreadRadius: -2,
+            color: const Color(0xFF0F172A).withOpacity(0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(surfaceOpacity),
-              borderRadius: BorderRadius.circular(borderRadius),
-              border: Border.all(
-                color: Colors.white.withOpacity(0.6),
-                width: 1.0,
-              ),
-            ),
-            child: child,
-          ),
-        ),
+      child: Padding(
+        padding: padding,
+        child: child,
       ),
     );
   }
@@ -126,7 +108,7 @@ class AuditTrailPage extends StatefulWidget {
 class _AuditTrailPageState extends State<AuditTrailPage> {
   Map<String, dynamic>? _user;
   bool _isLoading = true;
-  int _selectedTab = 0; // 0 = My Activity, 1 = Admin
+  int _selectedTab = 0;
 
   @override
   void initState() {
@@ -153,7 +135,6 @@ class _AuditTrailPageState extends State<AuditTrailPage> {
               padding: const EdgeInsets.all(24),
               child: Column(
                 children: [
-                  // --- HEADER & CUSTOM TABS ---
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -165,13 +146,10 @@ class _AuditTrailPageState extends State<AuditTrailPage> {
                           Text('Track system events and user actions', style: TextStyle(fontSize: 13, color: kTextLight)),
                         ],
                       ),
-                      // Custom Segmented Control (Only for Admin)
                       if (isAdmin) _buildCustomTabBar(),
                     ],
                   ),
                   const SizedBox(height: 20),
-
-                  // --- CONTENT AREA (Expanded) ---
                   Expanded(
                     child: _selectedTab == 0
                         ? const MyActivityView()
@@ -243,7 +221,7 @@ class _MyActivityViewState extends State<MyActivityView> {
   List<dynamic> _allLogs = [];
   bool _loading = true;
   int _currentPage = 0;
-  final int _rowsPerPage = 7; // Adjusted for single screen fit
+  final int _rowsPerPage = 7;
 
   @override
   void initState() {
@@ -254,7 +232,6 @@ class _MyActivityViewState extends State<MyActivityView> {
   Future<void> _fetchData() async {
     setState(() => _loading = true);
     try {
-      // Fetch a larger set (e.g., 30 days) to handle pagination locally
       final data = await ApiService.getMyActivity(days: 30);
       if (data != null && data is Map && data.containsKey('logs')) {
         if (mounted) setState(() => _allLogs = data['logs'] ?? []);
@@ -275,7 +252,6 @@ class _MyActivityViewState extends State<MyActivityView> {
       isEmpty: _allLogs.isEmpty,
       header: _buildTableHeader(),
       itemBuilder: (index) {
-        // Calculate the correct index in the master list based on pagination
         final dataIndex = (_currentPage * _rowsPerPage) + index;
         if (dataIndex >= _allLogs.length) return const SizedBox();
         return _ActivityRow(activity: _allLogs[dataIndex], showUser: false);
@@ -300,16 +276,14 @@ class AdminActivityView extends StatefulWidget {
 }
 
 class _AdminActivityViewState extends State<AdminActivityView> {
-  List<dynamic> _allLogs = []; // Stores the batch fetched
-  List<dynamic> _filteredLogs = []; // Stores logs after frontend filter
+  List<dynamic> _allLogs = [];
+  List<dynamic> _filteredLogs = [];
   List<dynamic> _users = [];
   bool _loading = true;
 
-  // Frontend Pagination
   int _currentPage = 0;
-  final int _rowsPerPage = 7; // Slightly less rows to fit filters
+  final int _rowsPerPage = 7;
 
-  // Filters
   int? _selectedUserId;
   String? _selectedAction;
 
@@ -322,7 +296,7 @@ class _AdminActivityViewState extends State<AdminActivityView> {
   Future<void> _loadInitData() async {
     setState(() => _loading = true);
     await _fetchUsers();
-    await _fetchLogs(); // Fetches a large batch
+    await _fetchLogs();
     setState(() => _loading = false);
   }
 
@@ -337,14 +311,13 @@ class _AdminActivityViewState extends State<AdminActivityView> {
     try {
       final token = await AuthService.getToken();
       if (token == null) return;
-      // Fetch a large batch (e.g., 200) to allow frontend filtering/pagination demo
       final response = await http.get(Uri.parse('http://localhost:8000/api/audit/all?limit=200&offset=0'), headers: {'Authorization': 'Bearer $token'});
       if (response.statusCode == 200) {
         final data = json.decode(response.body);
         if (mounted) {
           setState(() {
             _allLogs = data['logs'] ?? [];
-            _applyFilters(); // Initial filter apply
+            _applyFilters();
           });
         }
       }
@@ -358,7 +331,7 @@ class _AdminActivityViewState extends State<AdminActivityView> {
         bool actionMatch = _selectedAction == null || (log['action']?.toString().toLowerCase().contains(_selectedAction!) ?? false);
         return userMatch && actionMatch;
       }).toList();
-      _currentPage = 0; // Reset pagination
+      _currentPage = 0;
     });
   }
 
@@ -366,9 +339,8 @@ class _AdminActivityViewState extends State<AdminActivityView> {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        // Top Controls (Stats + Filters)
         SizedBox(
-          height: 80, // Compact height
+          height: 80,
           child: Row(
             children: [
               Expanded(flex: 3, child: _buildStatCard('Total Logs', '${_allLogs.length}', Icons.list_alt_rounded, Colors.blue)),
@@ -403,8 +375,6 @@ class _AdminActivityViewState extends State<AdminActivityView> {
           ),
         ),
         const SizedBox(height: 16),
-
-        // List + Pagination
         Expanded(
           child: _PaginatedListFrame(
             isLoading: _loading,
@@ -494,18 +464,13 @@ class _PaginatedListFrame extends StatelessWidget {
     final totalPages = (totalItems / rowsPerPage).ceil();
     final startItem = currentPage * rowsPerPage;
     final endItem = (startItem + rowsPerPage > totalItems) ? totalItems : startItem + rowsPerPage;
-
-    // Calculate how many items to show on THIS page
     final itemCountCurrentPage = (currentPage < totalPages - 1) ? rowsPerPage : (totalItems - (currentPage * rowsPerPage));
 
     return GlassContainer(
       padding: EdgeInsets.zero,
       child: Column(
         children: [
-          // 1. Fixed Header
           header,
-
-          // 2. Scrollable Rows (Expanded)
           Expanded(
             child: isLoading
                 ? const Center(child: CircularProgressIndicator())
@@ -518,8 +483,6 @@ class _PaginatedListFrame extends StatelessWidget {
               itemBuilder: (ctx, idx) => itemBuilder(idx),
             ),
           ),
-
-          // 3. Fixed Pagination Footer
           if (!isLoading && !isEmpty)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -591,20 +554,11 @@ class _ActivityRow extends StatelessWidget {
     final status = activity['status'] ?? 'Success';
     final isSuccess = status.toString().toLowerCase() == 'success';
 
-    // Column Data Mapping based on View
-    final col1 = showUser ? (activity['username'] ?? 'User ${activity['user_id']}') : timestamp;
-    final col2 = showUser ? action : action;
-    // For User view: Col 2 is Action. For Admin: Col 2 is Action.
-    // Wait, let's align with header.
-    // User View Header: Timestamp, Action, Details, Status
-    // Admin View Header: User, Action, Timestamp, Status
-
     final displayCol1 = showUser ? (activity['username'] ?? 'ID:${activity['user_id']}') : timestamp;
-    // Action column is same for both (col 2)
     final displayCol3 = showUser ? timestamp : (activity['details'] ?? activity['ip_address'] ?? '-');
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10), // Compact row
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       child: Row(
         children: [
           Expanded(flex: 2, child: Text(displayCol1, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kTextDark))),
@@ -626,7 +580,7 @@ class _ActivityRow extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: isSuccess ? Colors.green.withOpacity(0.1) : Colors.red.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10), // Pill shape
+                  borderRadius: BorderRadius.circular(10),
                   border: Border.all(color: isSuccess ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2)),
                 ),
                 child: Text(

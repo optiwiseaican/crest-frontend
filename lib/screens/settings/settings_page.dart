@@ -1,5 +1,4 @@
-// settings_page.dart (COMPLETE - LIQUID GLASS UI)
-import 'dart:ui'; // Required for ImageFilter
+// settings_page.dart (OPTIMIZED FOR RASPBERRY PI - NO BACKDROP FILTER)
 import 'package:flutter/material.dart';
 
 import '../../models/device_data.dart';
@@ -10,7 +9,7 @@ const Color kLiquidPrimary = Color(0xFF2563EB);
 const Color kTextDark = Color(0xFF1E293B);
 const Color kTextLight = Color(0xFF64748B);
 
-// --- REUSABLE GLASS COMPONENTS ---
+// --- OPTIMIZED GLASS COMPONENTS (NO BACKDROP FILTER) ---
 
 class MeshGradientBackground extends StatelessWidget {
   const MeshGradientBackground({super.key});
@@ -23,13 +22,9 @@ class MeshGradientBackground extends StatelessWidget {
       ),
       child: Stack(
         children: [
-          _buildOrb(top: -100, left: -100, color: Colors.blue.shade200, size: 600, opacity: 0.15),
-          _buildOrb(bottom: -100, right: -100, color: Colors.purple.shade200, size: 700, opacity: 0.15),
-          _buildOrb(top: MediaQuery.of(context).size.height * 0.4, left: MediaQuery.of(context).size.width * 0.3, color: Colors.cyan.shade100, size: 400, opacity: 0.2),
-          BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 60, sigmaY: 60),
-            child: Container(color: Colors.white.withOpacity(0.4)),
-          ),
+          _buildOrb(top: -100, left: -100, color: Colors.blue.shade200, size: 600, opacity: 0.12),
+          _buildOrb(bottom: -100, right: -100, color: Colors.purple.shade200, size: 700, opacity: 0.12),
+          _buildOrb(top: MediaQuery.of(context).size.height * 0.4, left: MediaQuery.of(context).size.width * 0.3, color: Colors.cyan.shade100, size: 400, opacity: 0.15),
         ],
       ),
     );
@@ -79,33 +74,20 @@ class GlassContainer extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.85),
         borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.0),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF0F172A).withOpacity(0.05),
-            blurRadius: 20,
-            offset: const Offset(0, 10),
-            spreadRadius: -2,
+            color: const Color(0xFF0F172A).withOpacity(0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
           ),
         ],
       ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(borderRadius),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
-          child: Container(
-            padding: padding,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(surfaceOpacity),
-              borderRadius: BorderRadius.circular(borderRadius),
-              border: Border.all(
-                color: Colors.white.withOpacity(0.6),
-                width: 1.0,
-              ),
-            ),
-            child: child,
-          ),
-        ),
+      child: Padding(
+        padding: padding,
+        child: child,
       ),
     );
   }
@@ -116,9 +98,6 @@ class SettingsScreenWrapper extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // This wrapper allows the SettingsPage to be used directly or within your navigation system
-    // assuming DeviceData is available via DeviceStore.
-    // If you need to pass it explicitly, modify the constructor.
     return ValueListenableBuilder<DeviceData>(
       valueListenable: DeviceStore.I.device,
       builder: (_, deviceData, __) {
@@ -141,44 +120,34 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final deviceData = widget.deviceData;
 
-    // Status Logic
     final bool isOnline = deviceData.sensorsConnected.ph;
     final String statusText = isOnline ? 'Sensor Online' : 'Sensor Offline';
     final String statusSubtext = isOnline ? 'Receiving data from ADS1115' : 'Check hardware connection';
     final Color statusColor = isOnline ? Colors.green : Colors.red;
     final IconData statusIcon = isOnline ? Icons.sensors_rounded : Icons.sensors_off_rounded;
 
-    // Battery Logic
     final double batVal = double.tryParse(deviceData.bat) ?? 0.0;
     final Color batColor = batVal > 3.5 ? Colors.green : (batVal > 3.2 ? Colors.orange : Colors.red);
 
     return Scaffold(
       body: Stack(
         children: [
-          // 1. Background
           const Positioned.fill(child: MeshGradientBackground()),
-
-          // 2. Main Content
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // --- Header ---
                   const Text('Device Settings', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: kTextDark, letterSpacing: -0.5)),
                   const SizedBox(height: 4),
                   const Text('Hardware status and information', style: TextStyle(fontSize: 14, color: kTextLight, fontWeight: FontWeight.w500)),
-
                   const SizedBox(height: 24),
-
-                  // --- Card 1: Connection Status (Fixed Height) ---
                   GlassContainer(
                     width: double.infinity,
                     padding: const EdgeInsets.all(20),
                     child: Row(
                       children: [
-                        // Icon Circle
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
@@ -189,7 +158,6 @@ class _SettingsPageState extends State<SettingsPage> {
                           child: Icon(statusIcon, color: statusColor, size: 24),
                         ),
                         const SizedBox(width: 16),
-                        // Text Info
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -200,7 +168,6 @@ class _SettingsPageState extends State<SettingsPage> {
                             ],
                           ),
                         ),
-                        // Status Pill
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                           decoration: BoxDecoration(
@@ -219,18 +186,14 @@ class _SettingsPageState extends State<SettingsPage> {
                       ],
                     ),
                   ),
-
                   const SizedBox(height: 16),
-
-                  // --- Card 2: Detailed Info (Expanded) ---
                   Expanded(
                     child: GlassContainer(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(0), // Padding inside scroll view
+                      padding: const EdgeInsets.all(0),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Card Header
                           Padding(
                             padding: const EdgeInsets.all(20),
                             child: Row(
@@ -242,8 +205,6 @@ class _SettingsPageState extends State<SettingsPage> {
                             ),
                           ),
                           Divider(height: 1, color: kTextLight.withOpacity(0.2)),
-
-                          // List Items
                           Expanded(
                             child: ListView(
                               padding: const EdgeInsets.all(20),
@@ -278,7 +239,6 @@ class _SettingsPageState extends State<SettingsPage> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
         children: [
-          // Icon Box
           Container(
             width: 36, height: 36,
             decoration: BoxDecoration(
@@ -288,16 +248,12 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Icon(icon, size: 18, color: color),
           ),
           const SizedBox(width: 16),
-
-          // Label
           Expanded(
             child: Text(
               label,
               style: const TextStyle(fontSize: 13, color: kTextLight, fontWeight: FontWeight.w500),
             ),
           ),
-
-          // Value
           Text(
             value,
             style: const TextStyle(fontSize: 14, color: kTextDark, fontWeight: FontWeight.w700),
