@@ -27,6 +27,8 @@ import '../settings/settings_page.dart' hide SettingsScreenWrapper;
 import '../user_management/users_management_screen.dart';
 import 'package:crest_ui/screens/alert/alert_screen.dart';
 
+import 'package:window_manager/window_manager.dart'; // <-- ADDED
+
 // --- VISUAL CONSTANTS ---
 const Color kLiquidPrimary = Color(0xFF0F50D6); // Professional Blue
 const Color kTextDark = Color(0xFF1E293B); // Slate 800
@@ -124,9 +126,24 @@ class MeshGradientBackground extends StatelessWidget {
       child: Stack(
         children: [
           // Subtler Orbs
-          _buildOrb(top: -100, left: -100, color: Colors.blue.shade200, size: 600, opacity: 0.2),
-          _buildOrb(bottom: -100, right: -100, color: Colors.indigo.shade200, size: 700, opacity: 0.15),
-          _buildOrb(top: MediaQuery.of(context).size.height * 0.3, left: MediaQuery.of(context).size.width * 0.2, color: Colors.teal.shade100, size: 500, opacity: 0.2),
+          _buildOrb(
+              top: -100,
+              left: -100,
+              color: Colors.blue.shade200,
+              size: 600,
+              opacity: 0.2),
+          _buildOrb(
+              bottom: -100,
+              right: -100,
+              color: Colors.indigo.shade200,
+              size: 700,
+              opacity: 0.15),
+          _buildOrb(
+              top: MediaQuery.of(context).size.height * 0.3,
+              left: MediaQuery.of(context).size.width * 0.2,
+              color: Colors.teal.shade100,
+              size: 500,
+              opacity: 0.2),
 
           // Matte Overlay
           BackdropFilter(
@@ -138,11 +155,22 @@ class MeshGradientBackground extends StatelessWidget {
     );
   }
 
-  Widget _buildOrb({double? top, double? bottom, double? left, double? right, required Color color, required double size, required double opacity}) {
+  Widget _buildOrb(
+      {double? top,
+        double? bottom,
+        double? left,
+        double? right,
+        required Color color,
+        required double size,
+        required double opacity}) {
     return Positioned(
-      top: top, bottom: bottom, left: left, right: right,
+      top: top,
+      bottom: bottom,
+      left: left,
+      right: right,
       child: Container(
-        width: size, height: size,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: RadialGradient(
@@ -164,7 +192,8 @@ class _NavItem {
 }
 
 // --- CUSTOM GLASS APP BAR (Fixed Separation) ---
-class CustomGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
+class CustomGlassAppBar extends StatelessWidget
+    implements PreferredSizeWidget {
   final String currentPage;
   final void Function(String route) onNavigate;
   final Map<String, dynamic>? user;
@@ -184,21 +213,34 @@ class CustomGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
       _NavItem(Icons.memory_rounded, 'Devices', '/devices'),
       _NavItem(Icons.fact_check_outlined, 'Audit', '/audit'),
     ];
-    if (user != null && AuthService.hasPermission(user!['role'], 'admin')) {
-      items.add(_NavItem(Icons.people_outline_rounded, 'Users', '/users'));
+    if (user != null &&
+        AuthService.hasPermission(user!['role'], 'admin')) {
+      items.add(
+          _NavItem(Icons.people_outline_rounded, 'Users', '/users'));
     }
     items.add(_NavItem(Icons.settings_outlined, 'Settings', '/settings'));
     return items;
   }
 
   void _restartApp(BuildContext context) {
-    Navigator.of(context).pushNamedAndRemoveUntil('/', (route) => false);
+    Navigator.of(context)
+        .pushNamedAndRemoveUntil('/', (route) => false);
   }
 
   Future<void> _logout(BuildContext context) async {
     await AuthService.logout();
     if (context.mounted) {
-      Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+      Navigator.of(context)
+          .pushNamedAndRemoveUntil('/login', (route) => false);
+    }
+  }
+
+  /// NEW: exit fullscreen (kiosk) mode
+  Future<void> _exitFullscreen() async {
+    try {
+      await windowManager.setFullScreen(false);
+    } catch (_) {
+      // ignore errors on non-desktop platforms
     }
   }
 
@@ -213,9 +255,10 @@ class CustomGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
         child: GlassContainer(
           surfaceOpacity: 0.85, // Much Higher opacity (Almost solid but glassy)
           shadowStrength: 0.08, // Stronger shadow
-          blurStrength: 25,     // Smoother blur
-          borderRadius: 100,    // Pill shape
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 0),
+          blurStrength: 25, // Smoother blur
+          borderRadius: 100, // Pill shape
+          padding:
+          const EdgeInsets.symmetric(horizontal: 24, vertical: 0),
           child: Row(
             children: [
               _buildLogoSection(),
@@ -257,50 +300,77 @@ class CustomGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
     return Row(
       children: [
         Container(
-          width: 36, height: 36,
+          width: 36,
+          height: 36,
           decoration: BoxDecoration(
             gradient: const LinearGradient(
               colors: [Color(0xFF2563EB), Color(0xFF3B82F6)],
-              begin: Alignment.topLeft, end: Alignment.bottomRight,
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
             ),
             shape: BoxShape.circle,
             boxShadow: [
-              BoxShadow(color: const Color(0xFF2563EB).withOpacity(0.25), blurRadius: 10, offset: const Offset(0, 4))
+              BoxShadow(
+                  color: const Color(0xFF2563EB).withOpacity(0.25),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4))
             ],
           ),
-          child: const Icon(Icons.water_drop_rounded, color: Colors.white, size: 20),
+          child: const Icon(Icons.water_drop_rounded,
+              color: Colors.white, size: 20),
         ),
         const SizedBox(width: 12),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Text('NxGen', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: kTextDark, height: 1.1)),
-            const Text('ElectroLab', style: TextStyle(fontSize: 11, color: kTextLight, fontWeight: FontWeight.w500)),
+          children: const [
+            Text('NxGen',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                    color: kTextDark,
+                    height: 1.1)),
+            Text('ElectroLab',
+                style: TextStyle(
+                    fontSize: 11,
+                    color: kTextLight,
+                    fontWeight: FontWeight.w500)),
           ],
         )
       ],
     );
   }
 
-  Widget _buildNavItem(BuildContext context, IconData icon, String label, String route, {bool isActive = false}) {
+  Widget _buildNavItem(BuildContext context, IconData icon, String label,
+      String route,
+      {bool isActive = false}) {
     return InkWell(
-      onTap: () { if (!isActive) onNavigate(route); },
+      onTap: () {
+        if (!isActive) onNavigate(route);
+      },
       borderRadius: BorderRadius.circular(50),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding:
+        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         margin: const EdgeInsets.symmetric(horizontal: 2),
         decoration: BoxDecoration(
-          color: isActive ? kLiquidPrimary.withOpacity(0.08) : Colors.transparent,
+          color:
+          isActive ? kLiquidPrimary.withOpacity(0.08) : Colors.transparent,
           borderRadius: BorderRadius.circular(30),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: isActive ? kLiquidPrimary : kTextLight),
+            Icon(icon,
+                size: 18,
+                color: isActive ? kLiquidPrimary : kTextLight),
             if (isActive) ...[
               const SizedBox(width: 8),
-              Text(label, style: const TextStyle(color: kLiquidPrimary, fontWeight: FontWeight.w600, fontSize: 13)),
+              Text(label,
+                  style: const TextStyle(
+                      color: kLiquidPrimary,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13)),
             ]
           ],
         ),
@@ -311,39 +381,69 @@ class CustomGlassAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget _buildActionIcons(BuildContext context) {
     return Row(
       children: [
+        // Reload
         IconButton(
           onPressed: () => _restartApp(context),
-          icon: const Icon(Icons.refresh_rounded, color: kTextLight, size: 20),
+          icon: const Icon(Icons.refresh_rounded,
+              color: kTextLight, size: 20),
           tooltip: 'Reload',
-          padding: EdgeInsets.zero, constraints: const BoxConstraints(),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
         ),
         const SizedBox(width: 16),
+
+        // NEW: Exit fullscreen / kiosk mode
+        IconButton(
+          onPressed: _exitFullscreen,
+          icon: const Icon(Icons.fullscreen_exit_rounded,
+              color: kTextLight, size: 20),
+          tooltip: 'Exit Fullscreen',
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
+        ),
+        const SizedBox(width: 16),
+
+        // Logout
         IconButton(
           onPressed: () => _logout(context),
-          icon: Icon(Icons.logout_rounded, color: Colors.red.shade300, size: 20),
+          icon: Icon(Icons.logout_rounded,
+              color: Colors.red.shade300, size: 20),
           tooltip: 'Logout',
-          padding: EdgeInsets.zero, constraints: const BoxConstraints(),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(),
         ),
       ],
     );
   }
 
   Widget _buildCompactProfile() {
-    final username = user?['username'] ?? user?['full_name'] ?? 'U';
-    final initial = username.isNotEmpty ? username[0].toUpperCase() : 'U';
+    final username =
+        user?['username'] ?? user?['full_name'] ?? 'U';
+    final initial =
+    username.isNotEmpty ? username[0].toUpperCase() : 'U';
     return CircleAvatar(
-      radius: 16, backgroundColor: Colors.blueGrey.shade100,
-      child: Text(initial, style: const TextStyle(color: kTextDark, fontWeight: FontWeight.bold, fontSize: 14)),
+      radius: 16,
+      backgroundColor: Colors.blueGrey.shade100,
+      child: Text(initial,
+          style: const TextStyle(
+              color: kTextDark,
+              fontWeight: FontWeight.bold,
+              fontSize: 14)),
     );
   }
 
   Widget _buildVerticalDivider() {
-    return Container(width: 1, height: 24, color: Colors.blueGrey.shade100);
+    return Container(
+        width: 1,
+        height: 24,
+        color: Colors.blueGrey.shade100);
   }
 
   @override
   Size get preferredSize => const Size.fromHeight(90.0);
 }
+
+
 
 
 class FocusStackHome extends StatefulWidget {
