@@ -1,3 +1,4 @@
+// data_log_tab.dart
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -291,12 +292,19 @@ class _DataLogTabState extends State<DataLogTab> {
                 ? const Center(child: CircularProgressIndicator())
                 : _filteredLogs.isEmpty
                 ? _buildEmptyState()
-                : SingleChildScrollView(
-              scrollDirection: Axis.vertical,
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: _buildTable(),
-              ),
+                : LayoutBuilder(
+              builder: (context, constraints) {
+                return SingleChildScrollView(
+                  scrollDirection: Axis.vertical,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                      child: _buildTable(),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
 
@@ -331,7 +339,7 @@ class _DataLogTabState extends State<DataLogTab> {
             },
           ),
         ),
-        const DataColumn(label: Text('ID', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))), // ✅ NEW
+        const DataColumn(label: Text('ID', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
 
         const DataColumn(
           label: Text(
@@ -398,7 +406,7 @@ class _DataLogTabState extends State<DataLogTab> {
                 },
               ),
             ),
-            DataCell(Text(log.displayId, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))), // ✅ NEW
+            DataCell(Text(log.displayId, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
 
             DataCell(
               Text(

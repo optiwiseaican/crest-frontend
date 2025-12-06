@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
+import 'dart:math'; // Added for min function
 
 import '../../../models/device_data.dart';
 import '../../../models/log_entry.dart';
@@ -33,6 +34,10 @@ class _MeasurementTabState extends State<MeasurementTab> {
   final ScrollController _logsScrollController = ScrollController();
 
   final TextEditingController _intervalController = TextEditingController(text: '60');
+
+  // --- PAGINATION VARIABLES ---
+  int _currentPage = 0;
+  final int _rowsPerPage = 7;
 
   @override
   void initState() {
@@ -73,6 +78,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
         setState(() {
           _logs = logs;
           _isLoadingLogs = false;
+          _currentPage = 0; // Reset to first page on load
         });
       }
     } catch (e) {
@@ -83,6 +89,27 @@ class _MeasurementTabState extends State<MeasurementTab> {
     }
   }
 
+  // --- PAGINATION LOGIC ---
+  List<LogEntry> get _currentLogs {
+    if (_logs.isEmpty) return [];
+    final startIndex = _currentPage * _rowsPerPage;
+    final endIndex = min(startIndex + _rowsPerPage, _logs.length);
+    // Safety check
+    if (startIndex >= _logs.length) return [];
+    return _logs.sublist(startIndex, endIndex);
+  }
+
+  void _nextPage() {
+    if ((_currentPage + 1) * _rowsPerPage < _logs.length) {
+      setState(() => _currentPage++);
+    }
+  }
+
+  void _prevPage() {
+    if (_currentPage > 0) {
+      setState(() => _currentPage--);
+    }
+  }
 
   Future<void> _createManualLog({bool shouldPrint = false}) async {
     final deviceData = DeviceStore.I.device.value;
@@ -91,7 +118,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
 
     try {
       if (shouldPrint) {
-        // Use create-and-print endpoint
         final result = await LogService.createLogAndPrint(
           ph: phValue,
           temperature: tempValue,
@@ -107,14 +133,14 @@ class _MeasurementTabState extends State<MeasurementTab> {
           final log = result['log'] as LogEntry;
           final printed = result['printed'] as bool;
 
-          setState(() => _logs.insert(0, log));
+          setState(() {
+            _logs.insert(0, log);
+            _currentPage = 0; // Go to first page to see new entry
+          });
 
+          // Animate scroll to top if needed, though pagination handles visibility usually
           if (_logsScrollController.hasClients) {
-            _logsScrollController.animateTo(
-              0,
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOut,
-            );
+            _logsScrollController.jumpTo(0);
           }
 
           ScaffoldMessenger.of(context).showSnackBar(
@@ -130,7 +156,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
           );
         }
       } else {
-        // Original create log without printing
         final log = await LogService.createLog(
           ph: phValue,
           temperature: tempValue,
@@ -143,13 +168,12 @@ class _MeasurementTabState extends State<MeasurementTab> {
         );
 
         if (mounted) {
-          setState(() => _logs.insert(0, log));
+          setState(() {
+            _logs.insert(0, log);
+            _currentPage = 0; // Go to first page
+          });
           if (_logsScrollController.hasClients) {
-            _logsScrollController.animateTo(
-              0,
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeOut,
-            );
+            _logsScrollController.jumpTo(0);
           }
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -183,14 +207,13 @@ class _MeasurementTabState extends State<MeasurementTab> {
       );
 
       if (mounted) {
-        setState(() => _logs.insert(0, log));
-        if (_logsScrollController.hasClients) {
-          _logsScrollController.animateTo(
-            0,
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOut,
-          );
-        }
+        setState(() {
+          _logs.insert(0, log);
+          // Optional: Only force page 0 if user is currently looking at page 0
+          if (_currentPage == 0) {
+            _currentPage = 0;
+          }
+        });
       }
     } catch (e) {
       _showError('Error creating interval log: $e');
@@ -324,22 +347,15 @@ class _MeasurementTabState extends State<MeasurementTab> {
             width: 300,
             child: Column(
               children: [
-                // 1. pH Card (Primary)
                 _buildPHCard(),
                 const SizedBox(height: 12),
-                // 2. Temperature Card
                 _buildAmbientSensorCard(),
                 const SizedBox(height: 12),
-                // 3. Voltage Card
                 _buildVoltageCard(),
-                const SizedBox(height: 12),
-                // 4. Details
-                _buildSensorDetailsCard(),
               ],
             ),
           ),
           const SizedBox(width: 12),
-
           Expanded(
             child: Column(
               children: [
@@ -354,10 +370,8 @@ class _MeasurementTabState extends State<MeasurementTab> {
     );
   }
 
-  // ✅ NEW WIDGET FOR LIVE PH READING
   Widget _buildPHCard() {
     final phString = widget.deviceData.pH;
-
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -411,10 +425,8 @@ class _MeasurementTabState extends State<MeasurementTab> {
     );
   }
 
-  // ✅ WIDGET FOR LIVE MV READING
   Widget _buildVoltageCard() {
     final mvValue = widget.deviceData.voltageDisplay;
-
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -470,7 +482,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
 
   Widget _buildAmbientSensorCard() {
     final tempValue = double.tryParse(widget.deviceData.temp) ?? 0.0;
-
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -526,41 +537,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
           Icon(icon, size: 12, color: Colors.grey.shade600),
           const SizedBox(width: 6),
           Expanded(child: Text(label, style: TextStyle(fontSize: 10, color: Colors.grey.shade600))),
-          Text(value, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSensorDetailsCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      width: 300,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('Sensor Details', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 10),
-          _buildDetailRow('Model', 'DHT22 v1.2'),
-          _buildDetailRow('Accuracy', 'Temperature: ±0.5°C, Humidity: ±2% RH'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDetailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: TextStyle(fontSize: 9, color: Colors.grey.shade600)),
-          const SizedBox(height: 2),
           Text(value, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600)),
         ],
       ),
@@ -659,7 +635,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Save button (no print)
                     Expanded(
                       child: ElevatedButton.icon(
                         onPressed: _isIntervalLogging ? null : () => _createManualLog(shouldPrint: false),
@@ -675,7 +650,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    // Print button (save + print)
                     Expanded(
                       child: ElevatedButton.icon(
                         onPressed: _isIntervalLogging ? null : () => _createManualLog(shouldPrint: true),
@@ -784,8 +758,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
     );
   }
 
-
-
   Widget _buildLogsTable() {
     return Container(
       decoration: BoxDecoration(
@@ -795,6 +767,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
       ),
       child: Column(
         children: [
+          // Table Header
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
@@ -820,6 +793,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
             ),
           ),
 
+          // Table Content with LayoutBuilder for full width
           Expanded(
             child: _isLoadingLogs
                 ? const Center(child: CircularProgressIndicator())
@@ -836,57 +810,104 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 ],
               ),
             )
-                : Scrollbar(
-              controller: _logsScrollController,
-              thumbVisibility: true,
-              child: SingleChildScrollView(
-                controller: _logsScrollController,
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: DataTable(
-                    columnSpacing: 20,
-                    headingRowHeight: 36,
-                    dataRowMinHeight: 32,
-                    dataRowMaxHeight: 32,
-                    headingRowColor: MaterialStateProperty.all(Colors.grey.shade50),
-                    columns: const [
-                      DataColumn(label: Text('ID', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
-                      DataColumn(label: Text('Timestamp', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
-                      DataColumn(label: Text('Value', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
-                      DataColumn(label: Text('Temperature', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
-                      DataColumn(label: Text('Mode', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
-                      DataColumn(label: Text('User', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
-                    ],
-                    rows: _logs.map((log) {
-                      final timestamp = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.parse(log.dateTime));
-                      final mode = log.mode ?? 'Manual';
-                      final userName = log.userName ?? 'Unknown User';
+                : LayoutBuilder(
+              builder: (context, constraints) {
+                return Scrollbar(
+                  controller: _logsScrollController,
+                  thumbVisibility: true,
+                  child: SingleChildScrollView(
+                    controller: _logsScrollController,
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                        child: DataTable(
+                          columnSpacing: 20,
+                          headingRowHeight: 36,
+                          dataRowMinHeight: 32,
+                          dataRowMaxHeight: 32,
+                          headingRowColor: MaterialStateProperty.all(Colors.grey.shade50),
+                          columns: const [
+                            DataColumn(label: Text('ID', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
+                            DataColumn(label: Text('Timestamp', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
+                            DataColumn(label: Text('Value', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
+                            DataColumn(label: Text('Temperature', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
+                            DataColumn(label: Text('Mode', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
+                            DataColumn(label: Text('User', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600))),
+                          ],
+                          rows: _currentLogs.map((log) {
+                            final timestamp = DateFormat('yyyy-MM-dd HH:mm:ss').format(DateTime.parse(log.dateTime));
+                            final mode = log.mode ?? 'Manual';
+                            final userName = log.userName ?? 'Unknown User';
 
-                      return DataRow(
-                        cells: [
-                          DataCell(Text(log.displayId, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600))), // ✅ NEW
-                          DataCell(Text(timestamp, style: const TextStyle(fontSize: 10))),
-                          DataCell(Text('${log.ph.toStringAsFixed(2)} pH', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600))),
-                          DataCell(Text('${log.temperature.toStringAsFixed(1)} °C', style: const TextStyle(fontSize: 10))),
-                          DataCell(
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                color: _getLogModeColor(mode).withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Text(mode, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: _getLogModeColor(mode))),
-                            ),
-                          ),
-                          DataCell(Text(userName, style: const TextStyle(fontSize: 10))),
-                        ],
-                      );
-                    }).toList(),
+                            return DataRow(
+                              cells: [
+                                DataCell(Text(log.displayId, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600))),
+                                DataCell(Text(timestamp, style: const TextStyle(fontSize: 10))),
+                                DataCell(Text('${log.ph.toStringAsFixed(2)} pH', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600))),
+                                DataCell(Text('${log.temperature.toStringAsFixed(1)} °C', style: const TextStyle(fontSize: 10))),
+                                DataCell(
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: _getLogModeColor(mode).withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(mode, style: TextStyle(fontSize: 9, fontWeight: FontWeight.w600, color: _getLogModeColor(mode))),
+                                  ),
+                                ),
+                                DataCell(Text(userName, style: const TextStyle(fontSize: 10))),
+                              ],
+                            );
+                          }).toList(),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
+
+          // Pagination Footer
+          if (_logs.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: Colors.grey.shade200)),
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    'Showing ${_currentPage * _rowsPerPage + 1}-${min((_currentPage + 1) * _rowsPerPage, _logs.length)} of ${_logs.length}',
+                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.chevron_left),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    iconSize: 20,
+                    color: Colors.grey.shade700,
+                    onPressed: _currentPage > 0 ? _prevPage : null,
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Page ${_currentPage + 1}',
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    icon: const Icon(Icons.chevron_right),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                    iconSize: 20,
+                    color: Colors.grey.shade700,
+                    onPressed: ((_currentPage + 1) * _rowsPerPage < _logs.length) ? _nextPage : null,
+                  ),
+                ],
+              ),
+            ),
         ],
       ),
     );
