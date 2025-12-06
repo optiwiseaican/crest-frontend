@@ -205,7 +205,8 @@ class _DataLogTabState extends State<DataLogTab> {
 
   Widget _buildSearchBar() {
     return Container(
-      padding: const EdgeInsets.all(12),
+      // Reduced padding: horizontal 12, vertical 6 (was all 12)
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(8),
@@ -218,14 +219,17 @@ class _DataLogTabState extends State<DataLogTab> {
             child: TextField(
               controller: _searchController,
               onChanged: _onSearchChanged,
+              style: const TextStyle(fontSize: 13), // Slightly smaller font
               decoration: InputDecoration(
                 hintText: 'Search logs...',
                 hintStyle: TextStyle(
-                  fontSize: 14,
+                  fontSize: 13,
                   color: Colors.grey.shade400,
                 ),
-                prefixIcon: Icon(Icons.search, size: 20, color: Colors.grey.shade400),
+                // Reduced icon size
+                prefixIcon: Icon(Icons.search, size: 18, color: Colors.grey.shade400),
                 border: InputBorder.none,
+                isDense: true, // IMPORTANT: Makes the text field more compact
                 contentPadding: const EdgeInsets.symmetric(vertical: 8),
               ),
             ),
@@ -236,12 +240,14 @@ class _DataLogTabState extends State<DataLogTab> {
           // Filter button
           OutlinedButton.icon(
             onPressed: _showFilterDialog,
-            icon: const Icon(Icons.filter_alt, size: 18),
-            label: const Text('Filter'),
+            icon: const Icon(Icons.filter_alt, size: 16), // Smaller icon
+            label: const Text('Filter', style: TextStyle(fontSize: 13)), // Smaller text
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.black87,
               side: BorderSide(color: Colors.grey.shade300),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              // Reduced button padding
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              minimumSize: const Size(0, 32), // Forces smaller height
             ),
           ),
 
@@ -250,12 +256,13 @@ class _DataLogTabState extends State<DataLogTab> {
           // Export CSV button
           OutlinedButton.icon(
             onPressed: _exportCSV,
-            icon: const Icon(Icons.download, size: 18),
-            label: const Text('Export CSV'),
+            icon: const Icon(Icons.download, size: 16),
+            label: const Text('Export CSV', style: TextStyle(fontSize: 13)),
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.black87,
               side: BorderSide(color: Colors.grey.shade300),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              minimumSize: const Size(0, 32),
             ),
           ),
 
@@ -264,12 +271,13 @@ class _DataLogTabState extends State<DataLogTab> {
           // Export PDF button
           OutlinedButton.icon(
             onPressed: _exportPDF,
-            icon: const Icon(Icons.picture_as_pdf, size: 18),
-            label: const Text('Export PDF'),
+            icon: const Icon(Icons.picture_as_pdf, size: 16),
+            label: const Text('Export PDF', style: TextStyle(fontSize: 13)),
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.black87,
               side: BorderSide(color: Colors.grey.shade300),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              minimumSize: const Size(0, 32),
             ),
           ),
         ],

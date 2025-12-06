@@ -336,14 +336,15 @@ class CustomGlassAppBar extends StatelessWidget
             Icon(icon,
                 size: 18,
                 color: isActive ? kLiquidPrimary : kTextLight),
-            if (isActive) ...[
-              const SizedBox(width: 8),
-              Text(label,
-                  style: const TextStyle(
-                      color: kLiquidPrimary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13)),
-            ]
+            // Always show the spacer
+            const SizedBox(width: 8),
+            // Always show the text
+            Text(label,
+                style: TextStyle(
+                  // Use primary color for active, light color for inactive
+                    color: isActive ? kLiquidPrimary : kTextLight,
+                    fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+                    fontSize: 13)),
           ],
         ),
       ),
