@@ -1,4 +1,4 @@
-// focus_stack_home.dart (OPTIMIZED FOR RASPBERRY PI - NO BACKDROP FILTER)
+// focus_stack_home.dart (OPTIMIZED FOR RASPBERRY PI - HIGH VISIBILITY OFFLINE)
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -33,7 +33,11 @@ const Color kLiquidPrimary = Color(0xFF0F50D6);
 const Color kTextDark = Color(0xFF1E293B);
 const Color kTextLight = Color(0xFF64748B);
 
-// --- OPTIMIZED GLASS WIDGET (NO BACKDROP FILTER) ---
+// UPDATED: Much stronger colors for offline state
+const Color kOfflineBackground = Color(0xFFFFEBEB); // Solid light red background
+const Color kOfflineBorder = Color(0xFFEF5350);     // Strong Red-400 border
+
+// --- OPTIMIZED GLASS WIDGET (UPDATED FOR HIGH VISIBILITY) ---
 class GlassContainer extends StatelessWidget {
   final Widget child;
   final double? width;
@@ -45,6 +49,9 @@ class GlassContainer extends StatelessWidget {
   final double surfaceOpacity;
   final double blurStrength;
   final double shadowStrength;
+  final Color color;
+  final Color? borderColor;
+  final double? borderWidth; // Added to support thicker borders
 
   const GlassContainer({
     super.key,
@@ -58,18 +65,30 @@ class GlassContainer extends StatelessWidget {
     this.surfaceOpacity = 0.65,
     this.blurStrength = 20.0,
     this.shadowStrength = 0.06,
+    this.color = Colors.white,
+    this.borderColor,
+    this.borderWidth,
   });
 
   @override
   Widget build(BuildContext context) {
+    // UPDATED: If the color is NOT white (i.e. offline red), we disable transparency
+    // to ensure the color is 100% visible and not washed out.
+    final bool isSolid = color != Colors.white;
+
     return Container(
       margin: margin,
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.85),
+        color: isSolid ? color : color.withOpacity(0.85),
         borderRadius: BorderRadius.circular(borderRadius),
-        border: border ? Border.all(color: Colors.white.withOpacity(0.5), width: 1.0) : null,
+        border: border
+            ? Border.all(
+            color: borderColor ?? Colors.white.withOpacity(0.5),
+            width: borderWidth ?? 1.0
+        )
+            : null,
         boxShadow: [
           BoxShadow(
             color: const Color(0xFF0F172A).withOpacity(0.08),
@@ -302,7 +321,7 @@ class CustomGlassAppBar extends StatelessWidget
                     fontSize: 14,
                     color: kTextDark,
                     height: 1.1)),
-            Text('ElectroLab',
+            Text('Crest',
                 style: TextStyle(
                     fontSize: 11,
                     color: kTextLight,
@@ -336,12 +355,9 @@ class CustomGlassAppBar extends StatelessWidget
             Icon(icon,
                 size: 18,
                 color: isActive ? kLiquidPrimary : kTextLight),
-            // Always show the spacer
             const SizedBox(width: 8),
-            // Always show the text
             Text(label,
                 style: TextStyle(
-                  // Use primary color for active, light color for inactive
                     color: isActive ? kLiquidPrimary : kTextLight,
                     fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
                     fontSize: 13)),
@@ -422,8 +438,8 @@ class FocusStackHome extends StatefulWidget {
 }
 
 class _FocusStackHomeState extends State<FocusStackHome> {
-  final items = [SensorType.ec, SensorType.ph, SensorType.dox];
-  int focused = 1;
+  final items = [SensorType.ph, SensorType.ec, SensorType.dox];
+  int focused = 0;
 
   WSService? _ws;
   StreamSubscription<Map<String, dynamic>>? _sub;
@@ -736,15 +752,21 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     return Wrap(
       alignment: WrapAlignment.center, spacing: 20, runSpacing: 20,
       children: items.map((type) {
+        final bool isConnected = deviceData.sensorsConnected.getSensorStatus(type);
+
         return GestureDetector(
           onTap: () => _openSensorDetail(type),
           child: GlassContainer(
             width: cardW, height: cardH, padding: EdgeInsets.zero, borderRadius: 24,
+            // UPDATED: Pass strong colors and thicker border for offline state
+            color: isConnected ? Colors.white : kOfflineBackground,
+            borderColor: isConnected ? null : kOfflineBorder,
+            borderWidth: isConnected ? 1.0 : 2.0,
             child: SensorCard(
               width: cardW, height: cardH, type: type,
               value: _getSensorValue(deviceData, type),
               active: true,
-              connected: deviceData.sensorsConnected.getSensorStatus(type),
+              connected: isConnected,
               temperature: double.tryParse(deviceData.temp) ?? 0.0,
             ),
           ),
@@ -791,15 +813,25 @@ class _FocusStackHomeState extends State<FocusStackHome> {
                     opacity: params[i].opacity, duration: const Duration(milliseconds: 300),
                     child: GestureDetector(
                       onTap: () => _bringToFront(context, i, deviceData),
-                      child: GlassContainer(
-                        width: cardW, height: cardH, padding: EdgeInsets.zero, borderRadius: 24,
-                        child: SensorCard(
-                          width: cardW, height: cardH, type: items[i],
-                          value: _getSensorValue(deviceData, items[i]),
-                          active: params[i].isFront,
-                          connected: deviceData.sensorsConnected.getSensorStatus(items[i]),
-                          temperature: double.tryParse(deviceData.temp) ?? 0.0,
-                        ),
+                      child: Builder(
+                          builder: (context) {
+                            final bool isConnected = deviceData.sensorsConnected.getSensorStatus(items[i]);
+
+                            return GlassContainer(
+                              width: cardW, height: cardH, padding: EdgeInsets.zero, borderRadius: 24,
+                              // UPDATED: Pass strong colors and thicker border for offline state
+                              color: isConnected ? Colors.white : kOfflineBackground,
+                              borderColor: isConnected ? null : kOfflineBorder,
+                              borderWidth: isConnected ? 1.0 : 2.0,
+                              child: SensorCard(
+                                width: cardW, height: cardH, type: items[i],
+                                value: _getSensorValue(deviceData, items[i]),
+                                active: params[i].isFront,
+                                connected: isConnected,
+                                temperature: double.tryParse(deviceData.temp) ?? 0.0,
+                              ),
+                            );
+                          }
                       ),
                     ),
                   ),

@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart'; // Added for persistence
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../config/constants.dart';
 import '../../../models/calibration_row.dart';
@@ -38,7 +38,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
   bool _isCapturing = false;
   bool _isLoadingHistory = false;
 
-  // UPDATED: Default is now 30 seconds
   int _captureDelaySeconds = 30;
   int _captureCountdown = 30;
 
@@ -48,7 +47,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
 
   String _selectedMode = '5_point';
 
-  // NO DEFAULT VALUES - will be loaded from API
   Map<String, List<double>>? _bufferConfig;
 
   List<bool> _completedSteps = [];
@@ -69,7 +67,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
   @override
   void initState() {
     super.initState();
-    _loadCaptureTimerPreference(); // Load saved timer value
+    _loadCaptureTimerPreference();
     _configFuture = _loadCalibrationConfig();
     _loadCalibrationHistory();
   }
@@ -81,14 +79,13 @@ class _CalibrationTabState extends State<CalibrationTab> {
     super.dispose();
   }
 
-  // NEW: Load timer preference
   Future<void> _loadCaptureTimerPreference() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (mounted) {
         setState(() {
-          // Default to 30 if not found
-          _captureDelaySeconds = prefs.getInt('calibration_capture_timer') ?? 30;
+          _captureDelaySeconds =
+              prefs.getInt('calibration_capture_timer') ?? 30;
         });
       }
     } catch (e) {
@@ -119,19 +116,17 @@ class _CalibrationTabState extends State<CalibrationTab> {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
 
-        final buffer3pt = (data['buffer_values_3pt'] as List?)
-            ?.map((e) => (e as num).toDouble())
-            .toList() ??
-            [4.01, 7.00, 10.01];
+        final buffer3pt =
+            (data['buffer_values_3pt'] as List?)
+                ?.map((e) => (e as num).toDouble())
+                .toList() ??
+                [4.01, 7.00, 10.01];
 
-        final buffer5pt = (data['buffer_values_5pt'] as List?)
-            ?.map((e) => (e as num).toDouble())
-            .toList() ??
-            [4.01, 6.86, 7.00, 9.18, 10.01];
-
-        print('✅ Loaded config:');
-        print('   3pt: $buffer3pt');
-        print('   5pt: $buffer5pt');
+        final buffer5pt =
+            (data['buffer_values_5pt'] as List?)
+                ?.map((e) => (e as num).toDouble())
+                .toList() ??
+                [4.01, 6.86, 7.00, 9.18, 10.01];
 
         return {
           '3_point': buffer3pt,
@@ -153,8 +148,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
   }
 
   Future<void> _saveBufferValues(List<double> values) async {
-    print('\n💾 Saving buffer values: $values');
-
     try {
       final token = await AuthService.getToken();
       if (token == null) throw Exception('No auth token');
@@ -165,16 +158,10 @@ class _CalibrationTabState extends State<CalibrationTab> {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
         },
-        body: jsonEncode({
-          'mode': _selectedMode,
-          'buffers': values,
-        }),
+        body: jsonEncode({'mode': _selectedMode, 'buffers': values}),
       );
 
       if (response.statusCode == 200) {
-        print('✅ Saved successfully');
-
-        // ✅ FIX: Reload the entire config to refresh UI
         setState(() {
           _configFuture = _loadCalibrationConfig();
         });
@@ -191,13 +178,9 @@ class _CalibrationTabState extends State<CalibrationTab> {
         throw Exception('Save failed: ${response.statusCode}');
       }
     } catch (e) {
-      print('❌ Save error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('❌ Error: $e'),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text('❌ Error: $e'), backgroundColor: Colors.red),
         );
       }
     }
@@ -277,7 +260,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
   }
 
   Color _getSlopeColor(double slope) {
-    if (slope >= 95 && slope <= 105) return Colors.green.shade700;
+    if (slope >= 96 && slope <= 100) return Colors.green.shade700;
     if (slope >= 90 && slope <= 110) return Colors.orange.shade700;
     return Colors.red.shade700;
   }
@@ -288,10 +271,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
       _showError('Buffer configuration not loaded');
       return;
     }
-
-    print('🚀 Starting calibration...');
-    print('   Mode: $_selectedMode');
-    print('   Buffers: $currentBuffers');
 
     setState(() => _isLoading = true);
 
@@ -310,9 +289,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
         body: jsonEncode({'mode': _selectedMode}),
       );
 
-      print('📡 Response status: ${response.statusCode}');
-      print('📄 Response body: ${response.body}');
-
       if (response.statusCode == 200) {
         setState(() {
           _isCalibrating = true;
@@ -325,14 +301,12 @@ class _CalibrationTabState extends State<CalibrationTab> {
           _capturedTimestamps = List.filled(currentBuffers.length, '');
         });
         _startVoltageMonitoring();
-        print('✅ Calibration started successfully');
       } else {
         throw Exception(
           'Server error ${response.statusCode}: ${response.body}',
         );
       }
     } catch (e) {
-      print('❌ Error starting calibration: $e');
       setState(() => _isLoading = false);
       _showError('Failed to start calibration: $e');
     }
@@ -410,8 +384,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
       final token = await AuthService.getToken();
       if (token == null) throw Exception('Not authenticated');
 
-      print('📸 Capturing step ${_currentStep + 1}...');
-
       final response = await http.post(
         Uri.parse('${AppConstants.baseUrl}/api/calibration/capture'),
         headers: {
@@ -424,9 +396,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
         }),
       );
 
-      print('📡 Capture response: ${response.statusCode}');
-      print('📄 Capture body: ${response.body}');
-
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
 
@@ -435,8 +404,9 @@ class _CalibrationTabState extends State<CalibrationTab> {
           _isCapturing = false;
           _capturedVoltages[_currentStep] =
               (data['captured_voltage'] ?? _currentVoltage).toDouble();
-          _capturedTimestamps[_currentStep] =
-              DateTime.now().toString().substring(0, 19);
+          _capturedTimestamps[_currentStep] = DateTime.now()
+              .toString()
+              .substring(0, 19);
         });
 
         if (_currentStep < currentBuffers.length - 1) {
@@ -444,18 +414,13 @@ class _CalibrationTabState extends State<CalibrationTab> {
             _currentStep++;
             _stepStartTime = null;
           });
-          print(
-            '✅ Step ${_currentStep} captured, ready for step ${_currentStep + 1}',
-          );
         } else {
-          print('🏁 All steps captured, finalizing...');
           await _completeCalibration();
         }
       } else {
         throw Exception('Capture failed: ${response.body}');
       }
     } catch (e) {
-      print('❌ Error capturing step: $e');
       setState(() => _isCapturing = false);
       _showError('Failed to capture step: $e');
     }
@@ -466,29 +431,22 @@ class _CalibrationTabState extends State<CalibrationTab> {
       final token = await AuthService.getToken();
       if (token == null) throw Exception('Not authenticated');
 
-      print('🏁 Finalizing calibration...');
-
       final response = await http.post(
         Uri.parse('${AppConstants.baseUrl}/api/calibration/finalize'),
         headers: {'Authorization': 'Bearer $token'},
       );
 
-      print('📡 Finalize response: ${response.statusCode}');
-      print('📄 Response: ${response.body}');
-
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
         final slopeValue = (data['slope_average'] ?? 98.2).toDouble();
 
-        // ✅ NEW: Get status from API or calculate based on slope
         String calculatedStatus;
         if (data.containsKey('slope_status')) {
           calculatedStatus = data['slope_status'];
         } else {
-          // Fallback: Calculate status if backend doesn't provide it
-          if (slopeValue >= 90 && slopeValue <= 110) {
+          if (slopeValue >= 96 && slopeValue <= 100) {
             calculatedStatus = 'Excellent';
-          } else if (slopeValue < 90) {
+          } else if (slopeValue < 96) {
             calculatedStatus = 'Below Standard';
           } else {
             calculatedStatus = 'Above Standard';
@@ -501,15 +459,13 @@ class _CalibrationTabState extends State<CalibrationTab> {
           _isCompleted = true;
           _slope = slopeValue;
           _offset = (data['offset'] ?? 0.03).toDouble();
-          _status = calculatedStatus;  // ✅ NEW: Use calculated/API status
+          _status = calculatedStatus;
         });
         _voltageTimer?.cancel();
-        print('✅ Calibration completed successfully! Status: $calculatedStatus');
       } else {
         throw Exception('Finalize failed: ${response.body}');
       }
     } catch (e) {
-      print('❌ Error completing calibration: $e');
       _showError('Failed to complete calibration: $e');
     }
   }
@@ -525,7 +481,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
       _stepStartTime = null;
     });
     _voltageTimer?.cancel();
-    print('⏹️ Calibration cancelled');
   }
 
   Future<void> _finishAndSave() async {
@@ -550,7 +505,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
         }),
       );
 
-      print('✅ Calibration saved to history');
       await _loadCalibrationHistory();
 
       setState(() {
@@ -567,7 +521,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
         ),
       );
     } catch (e) {
-      print('❌ Error saving calibration: $e');
       setState(() => _isLoading = false);
       _showError('Failed to save calibration: $e');
     }
@@ -606,7 +559,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
             onPressed: () async {
               final value = int.tryParse(controller.text);
               if (value != null && value > 0 && value <= 300) {
-                // UPDATED: Save to SharedPreferences
                 try {
                   final prefs = await SharedPreferences.getInstance();
                   await prefs.setInt('calibration_capture_timer', value);
@@ -727,12 +679,16 @@ class _CalibrationTabState extends State<CalibrationTab> {
           'timestamp': cal.timestamp,
           'temperature': cal.temperature,
           'slope_average': cal.slopeAverage,
-          'points': cal.points.map((p) => {
-            'step': p.step,
-            'buffer_name': p.bufferName,
-            'captured_voltage': p.capturedVoltage,
-            'datetime': p.datetime,
-          }).toList(),
+          'points': cal.points
+              .map(
+                (p) => {
+              'step': p.step,
+              'buffer_name': p.bufferName,
+              'captured_voltage': p.capturedVoltage,
+              'datetime': p.datetime,
+            },
+          )
+              .toList(),
         }),
       );
 
@@ -753,7 +709,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
         throw Exception('Print failed: ${response.body}');
       }
     } catch (e) {
-      print('❌ Error printing calibration: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -830,39 +785,14 @@ class _CalibrationTabState extends State<CalibrationTab> {
           );
         }
 
-        // Config loaded successfully
         _bufferConfig = {
           '3_point': snapshot.data!['3_point'] as List<double>,
           '5_point': snapshot.data!['5_point'] as List<double>,
         };
 
-        // ✅ FIX: Reset calibration if it was left active from backend
-        // final calibrationActive = snapshot.data!['calibration_active'] as bool;
-        // if (calibrationActive && !_isCalibrating) {
-        //   // Reset on backend
-        //   _resetCalibrationOnBackend();
-        // }
-        // _isCalibrating = false;
-
-
         return _buildCalibrationSetupScreen();
       },
     );
-  }
-
-  Future<void> _resetCalibrationOnBackend() async {
-    try {
-      final token = await AuthService.getToken();
-      if (token != null) {
-        await http.post(
-          Uri.parse('${AppConstants.baseUrl}/api/calibration/reset'),
-          headers: {'Authorization': 'Bearer $token'},
-        );
-        print('🔄 Reset calibration state on backend');
-      }
-    } catch (e) {
-      print('Failed to reset calibration: $e');
-    }
   }
 
   Widget _buildCalibrationSetupScreen() {
@@ -894,8 +824,9 @@ class _CalibrationTabState extends State<CalibrationTab> {
   }
 
   Widget _buildCalibrationStatusCard() {
-    final lastCalibration =
-    _calibrationHistory.isNotEmpty ? _calibrationHistory.first : null;
+    final lastCalibration = _calibrationHistory.isNotEmpty
+        ? _calibrationHistory.first
+        : null;
 
     DateTime? nextDue;
     String nextDueText = 'Not set';
@@ -979,8 +910,9 @@ class _CalibrationTabState extends State<CalibrationTab> {
                 child: _buildInfoColumn(
                   'Last Calibration',
                   lastCalibration != null
-                      ? DateFormat('MMM dd, HH:mm')
-                      .format(DateTime.parse(lastCalibration.timestamp))
+                      ? DateFormat(
+                    'MMM dd, HH:mm',
+                  ).format(DateTime.parse(lastCalibration.timestamp))
                       : 'Never',
                 ),
               ),
@@ -1184,13 +1116,14 @@ class _CalibrationTabState extends State<CalibrationTab> {
                   : Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: const [
-                  Icon(Icons.play_arrow, size: 16),
+                  Icon(Icons.play_arrow, size: 16, color: Colors.white),
                   SizedBox(width: 5),
                   Text(
                     'Start Calibration',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
+                      color: Colors.white,
                     ),
                   ),
                 ],
@@ -1280,8 +1213,9 @@ class _CalibrationTabState extends State<CalibrationTab> {
               itemCount: _calibrationHistory.length,
               itemBuilder: (context, index) {
                 final cal = _calibrationHistory[index];
-                final dateTime = DateFormat('MMM dd, HH:mm')
-                    .format(DateTime.parse(cal.timestamp));
+                final dateTime = DateFormat(
+                  'MMM dd, HH:mm',
+                ).format(DateTime.parse(cal.timestamp));
                 return InkWell(
                   onTap: () => _showCalibrationDetails(cal),
                   child: Container(
@@ -1311,9 +1245,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                               style: TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.bold,
-                                color: _getSlopeColor(
-                                  cal.slopeAverage,
-                                ),
+                                color: _getSlopeColor(cal.slopeAverage),
                               ),
                             ),
                           ],
@@ -1392,43 +1324,60 @@ class _CalibrationTabState extends State<CalibrationTab> {
         children: [
           Row(
             children: [
-              if (index > 0)
-                Expanded(
-                  child: Container(
-                    height: 2,
-                    color: isCompleted ? Colors.green : Colors.grey.shade300,
-                  ),
+              Expanded(
+                child: Container(
+                  height: 2,
+                  // Transparent for the first item
+                  color:
+                  index == 0
+                      ? Colors.transparent
+                      : (isCompleted
+                      ? Colors.green
+                      : Colors.grey.shade300),
                 ),
+              ),
               Container(
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color: isCompleted
+                  color:
+                  isCompleted
                       ? Colors.green
                       : isCurrent
                       ? const Color(0xFF2563EB)
                       : Colors.grey.shade300,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color: isCurrent
+                    color:
+                    isCurrent
                         ? const Color(0xFF2563EB)
                         : Colors.transparent,
                     width: 2,
                   ),
                 ),
                 child: Center(
-                  child: isCompleted
-                      ? const Icon(Icons.check, color: Colors.white, size: 16)
+                  child:
+                  isCompleted
+                      ? const Icon(
+                    Icons.check,
+                    color: Colors.white,
+                    size: 16,
+                  )
                       : null,
                 ),
               ),
-              if (index < currentBuffers.length - 1)
-                Expanded(
-                  child: Container(
-                    height: 2,
-                    color: isCompleted ? Colors.green : Colors.grey.shade300,
-                  ),
+              Expanded(
+                child: Container(
+                  height: 2,
+                  // Transparent for the last item
+                  color:
+                  index == currentBuffers.length - 1
+                      ? Colors.transparent
+                      : (isCompleted
+                      ? Colors.green
+                      : Colors.grey.shade300),
                 ),
+              ),
             ],
           ),
           const SizedBox(height: 5),
@@ -1437,9 +1386,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
             style: TextStyle(
               fontSize: 9,
               fontWeight: isCurrent ? FontWeight.w600 : FontWeight.normal,
-              color: isCurrent
-                  ? const Color(0xFF2563EB)
-                  : Colors.grey.shade700,
+              color: isCurrent ? const Color(0xFF2563EB) : Colors.grey.shade700,
             ),
           ),
           Text(
@@ -1733,7 +1680,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                       child: _buildResultCard(
                         'Status',
                         _status,
-                        _getStatusColor(_status),  // ✅ NEW: Dynamic color
+                        _getStatusColor(_status),
                       ),
                     ),
                   ],
@@ -1821,7 +1768,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
     );
   }
 
-  // ✅ NEW: Get color based on calibration status
   Color _getStatusColor(String status) {
     switch (status) {
       case 'Excellent':

@@ -1,8 +1,9 @@
-// audit_trail_page.dart (OPTIMIZED FOR RASPBERRY PI - NO BACKDROP FILTER)
+// audit_trail_page.dart (OPTIMIZED FOR RASPBERRY PI - SCROLL/PAGE TOGGLE)
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
@@ -109,16 +110,30 @@ class _AuditTrailPageState extends State<AuditTrailPage> {
   Map<String, dynamic>? _user;
   bool _isLoading = true;
   int _selectedTab = 0;
+  bool _isPaginationMode = false; // Default is Scroll (false)
 
   @override
   void initState() {
     super.initState();
-    _loadUser();
+    _loadInitData();
   }
 
-  Future<void> _loadUser() async {
+  Future<void> _loadInitData() async {
     final user = await AuthService.getUser();
-    if (mounted) setState(() { _user = user; _isLoading = false; });
+    final prefs = await SharedPreferences.getInstance();
+    if (mounted) {
+      setState(() {
+        _user = user;
+        _isPaginationMode = prefs.getBool('audit_pagination_mode') ?? false; // Default False = Scroll
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _toggleViewMode(bool paginationMode) async {
+    setState(() => _isPaginationMode = paginationMode);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('audit_pagination_mode', paginationMode);
   }
 
   @override
@@ -146,20 +161,62 @@ class _AuditTrailPageState extends State<AuditTrailPage> {
                           Text('Track system events and user actions', style: TextStyle(fontSize: 13, color: kTextLight)),
                         ],
                       ),
-                      if (isAdmin) _buildCustomTabBar(),
+                      Row(
+                        children: [
+                          _buildViewToggle(),
+                          const SizedBox(width: 16),
+                          if (isAdmin) _buildCustomTabBar(),
+                        ],
+                      ),
                     ],
                   ),
                   const SizedBox(height: 20),
                   Expanded(
                     child: _selectedTab == 0
-                        ? const MyActivityView()
-                        : const AdminActivityView(),
+                        ? MyActivityView(isPaginationMode: _isPaginationMode)
+                        : AdminActivityView(isPaginationMode: _isPaginationMode),
                   ),
                 ],
               ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildViewToggle() {
+    return GlassContainer(
+      padding: const EdgeInsets.all(4),
+      borderRadius: 100, width: 140, height: 44,
+      surfaceOpacity: 0.6,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _toggleBtn('Scroll', !_isPaginationMode),
+          _toggleBtn('Page', _isPaginationMode),
+        ],
+      ),
+    );
+  }
+
+  Widget _toggleBtn(String text, bool active) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => _toggleViewMode(text == 'Page'),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: active ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: active ? [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4, offset: const Offset(0, 2))] : null,
+          ),
+          child: Text(
+            text, textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, fontWeight: active ? FontWeight.bold : FontWeight.w500, color: active ? kTextDark : kTextLight),
+          ),
+        ),
       ),
     );
   }
@@ -207,11 +264,12 @@ class _AuditTrailPageState extends State<AuditTrailPage> {
 }
 
 // -------------------------------------------------------------------
-// VIEW 1: MY ACTIVITY (Frontend Pagination)
+// VIEW 1: MY ACTIVITY
 // -------------------------------------------------------------------
 
 class MyActivityView extends StatefulWidget {
-  const MyActivityView({super.key});
+  final bool isPaginationMode;
+  const MyActivityView({super.key, required this.isPaginationMode});
 
   @override
   State<MyActivityView> createState() => _MyActivityViewState();
@@ -243,33 +301,33 @@ class _MyActivityViewState extends State<MyActivityView> {
 
   @override
   Widget build(BuildContext context) {
-    return _PaginatedListFrame(
+    return _ListFrame(
       isLoading: _loading,
       totalItems: _allLogs.length,
+      isPaginationMode: widget.isPaginationMode,
       currentPage: _currentPage,
       rowsPerPage: _rowsPerPage,
       onPageChanged: (page) => setState(() => _currentPage = page),
       isEmpty: _allLogs.isEmpty,
-      header: _buildTableHeader(),
+      header: _ListHeaderRow(columns: const ['Timestamp', 'Action', 'Details', 'Status']),
       itemBuilder: (index) {
-        final dataIndex = (_currentPage * _rowsPerPage) + index;
+        // For scroll mode: index is raw list index
+        // For pagination mode: index is relative to page (0 to rowsPerPage)
+        final dataIndex = widget.isPaginationMode ? (_currentPage * _rowsPerPage) + index : index;
         if (dataIndex >= _allLogs.length) return const SizedBox();
         return _ActivityRow(activity: _allLogs[dataIndex], showUser: false);
       },
     );
   }
-
-  Widget _buildTableHeader() {
-    return _ListHeaderRow(columns: const ['Timestamp', 'Action', 'Details', 'Status']);
-  }
 }
 
 // -------------------------------------------------------------------
-// VIEW 2: ADMIN ACTIVITY (Frontend Pagination on Fetched Batch)
+// VIEW 2: ADMIN ACTIVITY
 // -------------------------------------------------------------------
 
 class AdminActivityView extends StatefulWidget {
-  const AdminActivityView({super.key});
+  final bool isPaginationMode;
+  const AdminActivityView({super.key, required this.isPaginationMode});
 
   @override
   State<AdminActivityView> createState() => _AdminActivityViewState();
@@ -376,16 +434,17 @@ class _AdminActivityViewState extends State<AdminActivityView> {
         ),
         const SizedBox(height: 16),
         Expanded(
-          child: _PaginatedListFrame(
+          child: _ListFrame(
             isLoading: _loading,
             totalItems: _filteredLogs.length,
+            isPaginationMode: widget.isPaginationMode,
             currentPage: _currentPage,
             rowsPerPage: _rowsPerPage,
             onPageChanged: (page) => setState(() => _currentPage = page),
             isEmpty: _filteredLogs.isEmpty,
             header: _ListHeaderRow(columns: const ['User', 'Action', 'Timestamp', 'Status']),
             itemBuilder: (index) {
-              final dataIndex = (_currentPage * _rowsPerPage) + index;
+              final dataIndex = widget.isPaginationMode ? (_currentPage * _rowsPerPage) + index : index;
               if (dataIndex >= _filteredLogs.length) return const SizedBox();
               return _ActivityRow(activity: _filteredLogs[dataIndex], showUser: true);
             },
@@ -435,12 +494,13 @@ class _AdminActivityViewState extends State<AdminActivityView> {
 }
 
 // -------------------------------------------------------------------
-// SHARED WIDGETS (The "Frame" for Pagination)
+// SHARED WIDGETS (Adaptive List Frame)
 // -------------------------------------------------------------------
 
-class _PaginatedListFrame extends StatelessWidget {
+class _ListFrame extends StatelessWidget {
   final bool isLoading;
   final int totalItems;
+  final bool isPaginationMode;
   final int currentPage;
   final int rowsPerPage;
   final Function(int) onPageChanged;
@@ -448,9 +508,10 @@ class _PaginatedListFrame extends StatelessWidget {
   final Widget header;
   final Widget Function(int) itemBuilder;
 
-  const _PaginatedListFrame({
+  const _ListFrame({
     required this.isLoading,
     required this.totalItems,
+    required this.isPaginationMode,
     required this.currentPage,
     required this.rowsPerPage,
     required this.onPageChanged,
@@ -464,7 +525,11 @@ class _PaginatedListFrame extends StatelessWidget {
     final totalPages = (totalItems / rowsPerPage).ceil();
     final startItem = currentPage * rowsPerPage;
     final endItem = (startItem + rowsPerPage > totalItems) ? totalItems : startItem + rowsPerPage;
-    final itemCountCurrentPage = (currentPage < totalPages - 1) ? rowsPerPage : (totalItems - (currentPage * rowsPerPage));
+
+    // Determine list length based on mode
+    final itemCount = isPaginationMode
+        ? (currentPage < totalPages - 1 ? rowsPerPage : (totalItems - startItem))
+        : totalItems;
 
     return GlassContainer(
       padding: EdgeInsets.zero,
@@ -478,12 +543,13 @@ class _PaginatedListFrame extends StatelessWidget {
                 ? Center(child: Text("No records found", style: TextStyle(color: kTextLight.withOpacity(0.5))))
                 : ListView.separated(
               padding: EdgeInsets.zero,
-              itemCount: itemCountCurrentPage,
+              itemCount: itemCount,
               separatorBuilder: (_, __) => Divider(height: 1, color: kTextLight.withOpacity(0.1)),
               itemBuilder: (ctx, idx) => itemBuilder(idx),
             ),
           ),
-          if (!isLoading && !isEmpty)
+          // Pagination Footer - Only show if in Pagination Mode
+          if (!isLoading && !isEmpty && isPaginationMode)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
               decoration: BoxDecoration(border: Border(top: BorderSide(color: kTextLight.withOpacity(0.1)))),

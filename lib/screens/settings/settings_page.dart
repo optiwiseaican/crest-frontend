@@ -139,7 +139,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Device Settings', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: kTextDark, letterSpacing: -0.5)),
+                  const Text('Device Information', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: kTextDark, letterSpacing: -0.5)),
                   const SizedBox(height: 4),
                   const Text('Hardware status and information', style: TextStyle(fontSize: 14, color: kTextLight, fontWeight: FontWeight.w500)),
                   const SizedBox(height: 24),
@@ -212,8 +212,6 @@ class _SettingsPageState extends State<SettingsPage> {
                                 _buildInfoRow('Device ID', deviceData.device, Icons.fingerprint_rounded, Colors.blueGrey),
                                 _buildDivider(),
                                 _buildInfoRow('System Status', deviceData.status, Icons.hub_rounded, deviceData.calibrationActive ? Colors.orange : Colors.green),
-                                _buildDivider(),
-                                _buildInfoRow('Battery Level', '${deviceData.bat}V', Icons.battery_charging_full_rounded, batColor),
                                 _buildDivider(),
                                 _buildInfoRow('Temperature', '${deviceData.temp}°C', Icons.thermostat_rounded, Colors.orangeAccent),
                                 _buildDivider(),

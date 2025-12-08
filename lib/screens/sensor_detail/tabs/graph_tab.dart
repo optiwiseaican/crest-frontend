@@ -1,4 +1,4 @@
-// graph_tab.dart (COMPLETE - FIXED)
+// graph_tab.dart (UPDATED: 0-14 pH Y-Axis, 0-30s X-Axis)
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
@@ -17,10 +17,14 @@ class GraphTab extends StatefulWidget {
 class _GraphTabState extends State<GraphTab> {
   final List<PhDataPoint> _dataPoints = [];
 
-  int _intervalSeconds = 1;
+  final int _intervalSeconds = 1;
   Timer? _recordTimer;
   bool _isRecording = false;
   String _selectedMode = 'Live';
+
+  // --- CONFIGURATION CONSTANTS ---
+  static const int _windowDurationSeconds = 30; // X-Axis Range
+  static const double _yAxisMax = 14.0;         // Y-Axis Range
 
   @override
   void initState() {
@@ -77,7 +81,9 @@ class _GraphTabState extends State<GraphTab> {
         timeInSeconds: timeInSeconds,
       ));
 
-      if (_dataPoints.length > 20) {
+      // UPDATED: Keep enough points to fill the 30-second window
+      // (buffer size = window duration / interval)
+      if (_dataPoints.length > (_windowDurationSeconds / _intervalSeconds)) {
         _dataPoints.removeAt(0);
         final firstTime = _dataPoints.first.timestamp;
         for (var i = 0; i < _dataPoints.length; i++) {
@@ -211,8 +217,12 @@ class _GraphTabState extends State<GraphTab> {
           ? _buildEmptyState()
           : SfCartesianChart(
         primaryXAxis: NumericAxis(
+          // UPDATED: Fixed X-Axis range 0 to 30 seconds
+          minimum: 0,
+          maximum: 30,
+          interval: 5, // Marks every 5 seconds
           title: AxisTitle(
-            text: '',
+            text: 'Time (seconds)',
             textStyle: const TextStyle(
               fontSize: 12,
               color: Colors.black54,
@@ -232,8 +242,9 @@ class _GraphTabState extends State<GraphTab> {
           labelFormat: '{value}s',
         ),
         primaryYAxis: NumericAxis(
+          // UPDATED: Fixed Y-Axis range 0 to 14 pH
           minimum: 0,
-          maximum: 10,
+          maximum: 14,
           interval: 2,
           majorGridLines: MajorGridLines(
             width: 1,
@@ -244,6 +255,10 @@ class _GraphTabState extends State<GraphTab> {
           labelStyle: const TextStyle(
             fontSize: 11,
             color: Colors.black54,
+          ),
+          title: AxisTitle(
+            text: 'pH Level',
+            textStyle: const TextStyle(fontSize: 12, color: Colors.black54),
           ),
         ),
         plotAreaBorderWidth: 0,

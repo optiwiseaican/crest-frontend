@@ -181,7 +181,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           // Settings sections
           _buildSection(
-            'Device Settings',
+            'Device Information',
             [
               SwitchListTile(
                 title: const Text('Use Dummy Data'),
