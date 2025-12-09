@@ -6,6 +6,7 @@ import 'package:crest_ui/screens/dashboard_screen/dashboard_screen.dart';
 import 'package:crest_ui/screens/splash_screen/splash_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:http/http.dart' as http;
 
 import 'config/constants.dart';
@@ -61,6 +62,10 @@ class CrestApp extends StatelessWidget {
     return MaterialApp(
       title: 'CREST Multi-Sensor System',
       debugShowCheckedModeBanner: false,
+      builder: OnscreenKeyboard.builder(
+        // Optional: Lock the keyboard to the bottom like a phone
+        // alignment: Alignment.bottomCenter,
+      ),
       theme: ThemeData(
         useMaterial3: true,
         colorSchemeSeed: const Color(0xFF3A5A7F),
