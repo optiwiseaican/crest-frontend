@@ -29,12 +29,12 @@ class _LoginScreenState extends State<LoginScreen> {
     // 1. Manual Validation Check
     // Since we switched to OnscreenKeyboardTextField, we manually check emptiness
     // to ensure the keyboard logic doesn't bypass the Form validation.
-    if (_emailController.text.trim().isEmpty || _passwordController.text.trim().isEmpty) {
+    if (_emailController.text.trim().isEmpty ||
+        _passwordController.text.trim().isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
             content: Text('Please enter both User ID and Password'),
-            backgroundColor: Colors.red
-        ),
+            backgroundColor: Colors.red),
       );
       return;
     }
@@ -83,6 +83,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: Stack(
         children: [
+          // Background Image
           Container(
             decoration: BoxDecoration(
               image: DecorationImage(
@@ -121,29 +122,18 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      // Header with Logo
                       Column(
                         children: [
-                          Container(
-                            width: 60,
-                            height: 60,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                colors: [Color(0xFF2563EB), Color(0xFF60A5FA)],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Color(0xFF2563EB).withOpacity(0.3),
-                                  blurRadius: 12,
-                                  offset: Offset(0, 6),
-                                )
-                              ],
+                          // Replaced the icon container with the logo image
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 20.0),
+                            child: Image.asset(
+                              'assets/crest_logo.png',
+                              height: 80, // Adjust height as needed
+                              fit: BoxFit.contain,
                             ),
-                            child: Icon(Icons.flash_on_rounded, color: Colors.white, size: 30),
                           ),
-                          const SizedBox(height: 16),
                           const Text(
                             'CREST NXGen',
                             style: TextStyle(
@@ -169,12 +159,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       // --- UPDATED EMAIL FIELD ---
                       OnscreenKeyboardTextField(
                         controller: _emailController,
-                        style: TextStyle(color: Color(0xFF1F2937), fontSize: 14),
-                        keyboardType: TextInputType.emailAddress, // Added keyboard type
+                        style:
+                        TextStyle(color: Color(0xFF1F2937), fontSize: 14),
+                        keyboardType:
+                        TextInputType.emailAddress, // Added keyboard type
                         decoration: InputDecoration(
-                          prefixIcon: Icon(Icons.person_outline_rounded, color: Color(0xFF6B7280), size: 20),
+                          prefixIcon: Icon(Icons.person_outline_rounded,
+                              color: Color(0xFF6B7280), size: 20),
                           hintText: 'User ID',
-                          hintStyle: TextStyle(color: Color(0xFF9CA3AF), fontSize: 14),
+                          hintStyle:
+                          TextStyle(color: Color(0xFF9CA3AF), fontSize: 14),
                           filled: true,
                           fillColor: Colors.white.withOpacity(0.5),
                           border: OutlineInputBorder(
@@ -183,13 +177,16 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: Colors.white.withOpacity(0.5)),
+                            borderSide:
+                            BorderSide(color: Colors.white.withOpacity(0.5)),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: Color(0xFF3B82F6), width: 1.5),
+                            borderSide:
+                            BorderSide(color: Color(0xFF3B82F6), width: 1.5),
                           ),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          contentPadding: EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 14),
                           isDense: true,
                         ),
                         // Note: OnscreenKeyboardTextField might not support standard 'validator'
@@ -202,23 +199,29 @@ class _LoginScreenState extends State<LoginScreen> {
                       OnscreenKeyboardTextField(
                         controller: _passwordController,
                         obscureText: _obscurePassword,
-                        style: TextStyle(color: Color(0xFF1F2937), fontSize: 14),
+                        style:
+                        TextStyle(color: Color(0xFF1F2937), fontSize: 14),
                         keyboardType: TextInputType.text,
                         decoration: InputDecoration(
-                          prefixIcon: Icon(Icons.lock_outline_rounded, color: Color(0xFF6B7280), size: 20),
+                          prefixIcon: Icon(Icons.lock_outline_rounded,
+                              color: Color(0xFF6B7280), size: 20),
                           suffixIcon: Padding(
                             padding: const EdgeInsets.only(right: 4.0),
                             child: IconButton(
                               icon: Icon(
-                                _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                                _obscurePassword
+                                    ? Icons.visibility_off_outlined
+                                    : Icons.visibility_outlined,
                                 color: Color(0xFF6B7280),
                                 size: 18,
                               ),
-                              onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
+                              onPressed: () => setState(
+                                      () => _obscurePassword = !_obscurePassword),
                             ),
                           ),
                           hintText: 'Password',
-                          hintStyle: TextStyle(color: Color(0xFF9CA3AF), fontSize: 14),
+                          hintStyle:
+                          TextStyle(color: Color(0xFF9CA3AF), fontSize: 14),
                           filled: true,
                           fillColor: Colors.white.withOpacity(0.5),
                           border: OutlineInputBorder(
@@ -227,13 +230,16 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: Colors.white.withOpacity(0.5)),
+                            borderSide:
+                            BorderSide(color: Colors.white.withOpacity(0.5)),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide(color: Color(0xFF3B82F6), width: 1.5),
+                            borderSide:
+                            BorderSide(color: Color(0xFF3B82F6), width: 1.5),
                           ),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                          contentPadding: EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 14),
                           isDense: true,
                         ),
                       ),
@@ -271,7 +277,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               width: 20,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                valueColor: AlwaysStoppedAnimation(Colors.white),
+                                valueColor: AlwaysStoppedAnimation(
+                                    Colors.white),
                               ),
                             )
                                 : const Text(
@@ -288,15 +295,20 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 20),
                       Row(
                         children: [
-                          Expanded(child: Divider(color: Color(0xFF9CA3AF).withOpacity(0.5))),
+                          Expanded(
+                              child: Divider(
+                                  color: Color(0xFF9CA3AF).withOpacity(0.5))),
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: Text(
                               'or',
-                              style: TextStyle(color: Color(0xFF6B7280), fontSize: 13),
+                              style: TextStyle(
+                                  color: Color(0xFF6B7280), fontSize: 13),
                             ),
                           ),
-                          Expanded(child: Divider(color: Color(0xFF9CA3AF).withOpacity(0.5))),
+                          Expanded(
+                              child: Divider(
+                                  color: Color(0xFF9CA3AF).withOpacity(0.5))),
                         ],
                       ),
                       const SizedBox(height: 20),
@@ -312,7 +324,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              Icon(Icons.fingerprint, size: 20, color: Color(0xFF1F2937)),
+                              Icon(Icons.fingerprint,
+                                  size: 20, color: Color(0xFF1F2937)),
                               const SizedBox(width: 8),
                               Text(
                                 'Use fingerprint',
@@ -333,7 +346,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           Text(
                             'Having trouble?  ',
-                            style: TextStyle(color: Color(0xFF6B7280), fontSize: 13),
+                            style: TextStyle(
+                                color: Color(0xFF6B7280), fontSize: 13),
                           ),
                           TextButton(
                             onPressed: () {},
@@ -376,14 +390,16 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(height: 16),
                       Container(
                         width: double.infinity,
-                        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+                        padding: const EdgeInsets.symmetric(
+                            vertical: 8, horizontal: 16),
                         decoration: BoxDecoration(
                           color: Color(0xFFF3F4F6).withOpacity(0.5),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Column(
                           children: [
-                            Icon(Icons.lock_outline_rounded, size: 12, color: Color(0xFF6B7280)),
+                            Icon(Icons.lock_outline_rounded,
+                                size: 12, color: Color(0xFF6B7280)),
                             const SizedBox(height: 4),
                             Text(
                               'All access is audited. Use your assigned lab credentials only.',

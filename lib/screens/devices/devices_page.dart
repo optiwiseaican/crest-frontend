@@ -1,4 +1,5 @@
-// devices_page.dart (OPTIMIZED FOR RASPBERRY PI - NO BACKDROP FILTER)
+// devices_page.dart (OPTIMIZED FOR RASPBERRY PI)
+import 'dart:io';
 import 'dart:async';
 import 'dart:convert';
 
@@ -14,7 +15,7 @@ const Color kLiquidPrimary = Color(0xFF0EA5E9);
 const Color kTextDark = Color(0xFF1E293B);
 const Color kTextLight = Color(0xFF64748B);
 
-// --- OPTIMIZED GLASS COMPONENTS (NO BACKDROP FILTER) ---
+// --- OPTIMIZED GLASS COMPONENTS ---
 
 class MeshGradientBackground extends StatelessWidget {
   const MeshGradientBackground({super.key});
@@ -157,6 +158,18 @@ class _DevicesPageState extends State<DevicesPage> {
     super.dispose();
   }
 
+  // --- ROBUST KEYBOARD SOLUTION ---
+  void _showVirtualKeyboard() {
+    try {
+      if (Platform.isLinux) {
+        // Forces the 'onboard' system keyboard to open
+        Process.run('onboard', []);
+      }
+    } catch (e) {
+      debugPrint("Error opening keyboard: $e");
+    }
+  }
+
   Future<void> _loadData() async {
     setState(() => _isLoading = true);
     await Future.wait([
@@ -177,12 +190,13 @@ class _DevicesPageState extends State<DevicesPage> {
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (mounted)
+        if (mounted) {
           setState(
                 () => _devices = (data['devices'] as List)
                 .map((d) => Device.fromJson(d))
                 .toList(),
           );
+        }
       }
     } catch (_) {}
   }
@@ -197,12 +211,13 @@ class _DevicesPageState extends State<DevicesPage> {
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (mounted)
+        if (mounted) {
           setState(
                 () => _connectionHistory = (data['history'] as List)
                 .map((h) => ConnectionHistory.fromJson(h))
                 .toList(),
           );
+        }
       }
     } catch (_) {}
   }
@@ -217,8 +232,9 @@ class _DevicesPageState extends State<DevicesPage> {
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (mounted)
+        if (mounted) {
           setState(() => _statistics = DeviceStatistics.fromJson(data));
+        }
       }
     } catch (_) {}
   }
@@ -235,22 +251,24 @@ class _DevicesPageState extends State<DevicesPage> {
       if (response.statusCode == 200) {
         await Future.delayed(const Duration(seconds: 2));
         await _loadDevices();
-        if (mounted)
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
               content: Text('Scan completed'),
               backgroundColor: Colors.green,
             ),
           );
+        }
       }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Scan failed: $e'),
             backgroundColor: Colors.red,
           ),
         );
+      }
     } finally {
       setState(() => _isScanning = false);
     }
@@ -268,13 +286,14 @@ class _DevicesPageState extends State<DevicesPage> {
       );
       if (response.statusCode == 200) {
         await _loadData();
-        if (mounted)
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Connected to ${device.name}'),
               backgroundColor: Colors.green,
             ),
           );
+        }
       }
     } catch (_) {}
   }
@@ -291,13 +310,14 @@ class _DevicesPageState extends State<DevicesPage> {
       );
       if (response.statusCode == 200) {
         await _loadData();
-        if (mounted)
+        if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('Disconnected from ${device.name}'),
               backgroundColor: Colors.orange,
             ),
           );
+        }
       }
     } catch (_) {}
   }
@@ -435,12 +455,22 @@ class _DevicesPageState extends State<DevicesPage> {
               Icon(Icons.search, color: kTextLight.withOpacity(0.6)),
               const SizedBox(width: 12),
               Expanded(
+                // REPLACED OnscreenKeyboardTextField with standard TextField + manual hook
                 child: TextField(
                   controller: _searchController,
-                  decoration: const InputDecoration(
+                  // IMPORTANT: Force open keyboard on tap
+                  onTap: _showVirtualKeyboard,
+                  decoration: InputDecoration(
                     hintText: 'Search devices...',
                     border: InputBorder.none,
                     isDense: true,
+                    // Manual trigger button for safety
+                    suffixIcon: IconButton(
+                      icon: const Icon(Icons.keyboard_alt_outlined, size: 20),
+                      color: kLiquidPrimary,
+                      onPressed: _showVirtualKeyboard,
+                      tooltip: 'Open Keyboard',
+                    ),
                   ),
                   style: const TextStyle(fontSize: 14),
                   onChanged: (value) => setState(() => _searchQuery = value),
@@ -497,6 +527,10 @@ class _DevicesPageState extends State<DevicesPage> {
       ],
     );
   }
+
+  // ... (Rest of your code for _buildSidebarPanel, _buildStatisticsRow, etc. remains unchanged)
+  // To save space, I assume you keep the rest of your UI widgets here as they were.
+  // They do not need modification for the keyboard fix.
 
   Widget _buildSidebarPanel() {
     return Column(
@@ -848,10 +882,11 @@ class _DevicesPageState extends State<DevicesPage> {
                           height: 50,
                           child: ElevatedButton(
                             onPressed: () {
-                              if (isConnected)
+                              if (isConnected) {
                                 _disconnectDevice(device);
-                              else
+                              } else {
                                 _connectDevice(device);
+                              }
                             },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: isConnected

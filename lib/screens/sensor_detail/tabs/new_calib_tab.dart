@@ -1548,7 +1548,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                   SizedBox(width: 5),
                   Text(
                     'Calibration Start',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
                   ),
                 ],
               ),

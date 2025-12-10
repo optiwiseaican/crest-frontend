@@ -1,6 +1,4 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-
 import '../../services/auth_service.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -82,26 +80,18 @@ class _SplashScreenState extends State<SplashScreen>
                       curve: Curves.easeOutBack,
                     ),
                   ),
+                  // --- Replaced Container/Icon with Image ---
                   child: Container(
-                    width: 118,
-                    height: 118,
-                    decoration: BoxDecoration(
-                      color: cs.primary,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: cs.primary.withOpacity(.22),
-                          blurRadius: 26,
-                          spreadRadius: 4,
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.science,
-                      size: 58,
-                      color: Colors.white,
+                    // Removed the fixed width/height and circle decoration
+                    // to let the image size itself or be controlled by the image widget.
+                    // You can add constraints here if needed, e.g., height: 120.
+                    child: Image.asset(
+                      'assets/crest_logo.png',
+                      height: 120, // Adjust height as needed
+                      fit: BoxFit.contain,
                     ),
                   ),
+                  // -------------------------------------------
                 ),
                 const SizedBox(height: 28),
                 Text(
