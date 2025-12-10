@@ -63,8 +63,24 @@ class CrestApp extends StatelessWidget {
       title: 'CREST Multi-Sensor System',
       debugShowCheckedModeBanner: false,
       builder: OnscreenKeyboard.builder(
-        // Optional: Lock the keyboard to the bottom like a phone
-        // alignment: Alignment.bottomCenter,
+        layout: const MobileKeyboardLayout(),
+        width: (context) {
+          // 90% of screen width but no wider than 800
+          final w = MediaQuery.of(context).size.width * 0.9;
+          return w.clamp(0.0, 800.0);
+        },
+        aspectRatio: 6 / 2, // width : height => higher ratio = shorter keyboard
+        showControlBar: false, // remove control bar to save vertical space
+        theme: OnscreenKeyboardThemeData(
+          margin: const EdgeInsets.all(8),
+          padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+          // you can also adjust text/key theme below if available in your OnscreenKeyboardThemeData
+          textKeyThemeData: TextKeyThemeData(
+            textStyle: const TextStyle(fontSize: 14),
+            margin: const EdgeInsets.all(2),
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+          ),
+        ),
       ),
       theme: ThemeData(
         useMaterial3: true,

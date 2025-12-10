@@ -1,5 +1,5 @@
-// login_screen.dart
 import 'package:flutter/material.dart';
+import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart'; // Import the package
 import '../../services/auth_service.dart';
 import '../../utils/session_manager.dart';
 
@@ -11,6 +11,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  // We keep the form key, but we'll also manually validate to be safe
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
@@ -25,7 +26,18 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleLogin() async {
-    if (!_formKey.currentState!.validate()) return;
+    // 1. Manual Validation Check
+    // Since we switched to OnscreenKeyboardTextField, we manually check emptiness
+    // to ensure the keyboard logic doesn't bypass the Form validation.
+    if (_emailController.text.trim().isEmpty || _passwordController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+            content: Text('Please enter both User ID and Password'),
+            backgroundColor: Colors.red
+        ),
+      );
+      return;
+    }
 
     setState(() => _isLoading = true);
 
@@ -87,8 +99,8 @@ class _LoginScreenState extends State<LoginScreen> {
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Container(
-                width: 440, // Reduced width for tighter look
-                padding: const EdgeInsets.all(30), // Reduced padding from 40
+                width: 440,
+                padding: const EdgeInsets.all(30),
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.85),
                   borderRadius: BorderRadius.circular(24),
@@ -112,8 +124,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       Column(
                         children: [
                           Container(
-                            width: 60, // Reduced from 70
-                            height: 60, // Reduced from 70
+                            width: 60,
+                            height: 60,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               gradient: LinearGradient(
@@ -131,17 +143,17 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             child: Icon(Icons.flash_on_rounded, color: Colors.white, size: 30),
                           ),
-                          const SizedBox(height: 16), // Reduced from 20
+                          const SizedBox(height: 16),
                           const Text(
                             'CREST NXGen',
                             style: TextStyle(
-                              fontSize: 24, // Slightly reduced font size
+                              fontSize: 24,
                               fontWeight: FontWeight.w700,
                               color: Color(0xFF1F2937),
                               letterSpacing: -0.5,
                             ),
                           ),
-                          const SizedBox(height: 6), // Reduced from 8
+                          const SizedBox(height: 6),
                           const Text(
                             'Electrochemistry Platform - Secure Lab Access',
                             style: TextStyle(
@@ -152,10 +164,13 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 30), // Reduced from 40
-                      TextFormField(
+                      const SizedBox(height: 30),
+
+                      // --- UPDATED EMAIL FIELD ---
+                      OnscreenKeyboardTextField(
                         controller: _emailController,
                         style: TextStyle(color: Color(0xFF1F2937), fontSize: 14),
+                        keyboardType: TextInputType.emailAddress, // Added keyboard type
                         decoration: InputDecoration(
                           prefixIcon: Icon(Icons.person_outline_rounded, color: Color(0xFF6B7280), size: 20),
                           hintText: 'User ID',
@@ -174,17 +189,21 @@ class _LoginScreenState extends State<LoginScreen> {
                             borderRadius: BorderRadius.circular(12),
                             borderSide: BorderSide(color: Color(0xFF3B82F6), width: 1.5),
                           ),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14), // Reduced padding
+                          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                           isDense: true,
                         ),
-                        validator: (value) => (value?.isEmpty ?? true) ? 'Required' : null,
-                        enabled: !_isLoading,
+                        // Note: OnscreenKeyboardTextField might not support standard 'validator'
+                        // depending on the version. We rely on manual check in _handleLogin.
                       ),
-                      const SizedBox(height: 12), // Reduced from 16
-                      TextFormField(
+
+                      const SizedBox(height: 12),
+
+                      // --- UPDATED PASSWORD FIELD ---
+                      OnscreenKeyboardTextField(
                         controller: _passwordController,
                         obscureText: _obscurePassword,
                         style: TextStyle(color: Color(0xFF1F2937), fontSize: 14),
+                        keyboardType: TextInputType.text,
                         decoration: InputDecoration(
                           prefixIcon: Icon(Icons.lock_outline_rounded, color: Color(0xFF6B7280), size: 20),
                           suffixIcon: Padding(
@@ -214,17 +233,15 @@ class _LoginScreenState extends State<LoginScreen> {
                             borderRadius: BorderRadius.circular(12),
                             borderSide: BorderSide(color: Color(0xFF3B82F6), width: 1.5),
                           ),
-                          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14), // Reduced padding
+                          contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                           isDense: true,
                         ),
-                        validator: (value) => (value?.isEmpty ?? true) ? 'Required' : null,
-                        enabled: !_isLoading,
-                        onFieldSubmitted: (_) => _handleLogin(),
                       ),
-                      const SizedBox(height: 24), // Reduced from 30
+
+                      const SizedBox(height: 24),
                       SizedBox(
                         width: double.infinity,
-                        height: 48, // Reduced from 52
+                        height: 48,
                         child: Container(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(12),
@@ -268,7 +285,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 20), // Reduced from 24
+                      const SizedBox(height: 20),
                       Row(
                         children: [
                           Expanded(child: Divider(color: Color(0xFF9CA3AF).withOpacity(0.5))),
@@ -282,9 +299,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           Expanded(child: Divider(color: Color(0xFF9CA3AF).withOpacity(0.5))),
                         ],
                       ),
-                      const SizedBox(height: 20), // Reduced from 24
+                      const SizedBox(height: 20),
                       Container(
-                        height: 48, // Reduced from 52
+                        height: 48,
                         decoration: BoxDecoration(
                           color: Colors.white.withOpacity(0.6),
                           borderRadius: BorderRadius.circular(12),
@@ -309,7 +326,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 24), // Reduced from 40
+                      const SizedBox(height: 24),
                       Wrap(
                         alignment: WrapAlignment.center,
                         crossAxisAlignment: WrapCrossAlignment.center,
@@ -356,7 +373,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 16), // Reduced from 20
+                      const SizedBox(height: 16),
                       Container(
                         width: double.infinity,
                         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
