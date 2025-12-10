@@ -1,13 +1,11 @@
-import 'dart:io'; // Import required for Platform check and Process.run
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import '../../services/auth_service.dart';
 
-// --- VISUAL CONSTANTS ---
 const Color kLiquidPrimary = Color(0xFF2563EB);
 const Color kTextDark = Color(0xFF1E293B);
 const Color kTextLight = Color(0xFF64748B);
-
-// --- OPTIMIZED GLASS COMPONENTS (NO BACKDROP FILTER) ---
 
 class MeshGradientBackground extends StatelessWidget {
   const MeshGradientBackground({super.key});
@@ -119,8 +117,6 @@ class GlassContainer extends StatelessWidget {
   }
 }
 
-// --- MAIN SCREEN ---
-
 class UsersManagementScreen extends StatefulWidget {
   const UsersManagementScreen({Key? key}) : super(key: key);
 
@@ -138,18 +134,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
   void initState() {
     super.initState();
     _loadData();
-  }
-
-  // --- HELPER TO OPEN SYSTEM KEYBOARD ON LINUX ---
-  void _showVirtualKeyboard() {
-    try {
-      if (Platform.isLinux) {
-        // Runs the 'onboard' command to force the keyboard open
-        Process.run('onboard', []);
-      }
-    } catch (e) {
-      debugPrint("Error opening keyboard: $e");
-    }
   }
 
   bool _toBool(dynamic value) {
@@ -700,8 +684,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
     }
   }
 
-  // --- UPDATED DIALOG STYLES ---
-
   Future<bool?> _showCreateUserDialog() async {
     final usernameC = TextEditingController();
     final emailC = TextEditingController();
@@ -722,7 +704,6 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
           'Add New User',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
-        // Use Builder to get correct context for ViewInsets if needed
         content: SingleChildScrollView(
           child: SizedBox(
             width: 400,
@@ -731,22 +712,37 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _buildDialogInput(nameC, 'Full Name', Icons.person_outline),
+                  OnscreenKeyboardTextFormField(
+                    controller: nameC,
+                    decoration: _buildInputDecoration('Full Name', Icons.person_outline),
+                    validator: (v) => v!.isEmpty ? 'Required' : null,
+                  ),
                   const SizedBox(height: 12),
-                  _buildDialogInput(emailC, 'Email', Icons.email_outlined,
-                      isEmail: true),
+                  OnscreenKeyboardTextFormField(
+                    controller: emailC,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: _buildInputDecoration('Email', Icons.email_outlined),
+                    validator: (v) => v!.isEmpty ? 'Required' : null,
+                  ),
                   const SizedBox(height: 12),
-                  _buildDialogInput(usernameC, 'Username', Icons.badge_outlined),
+                  OnscreenKeyboardTextFormField(
+                    controller: usernameC,
+                    decoration: _buildInputDecoration('Username', Icons.badge_outlined),
+                    validator: (v) => v!.isEmpty ? 'Required' : null,
+                  ),
                   const SizedBox(height: 12),
-                  _buildDialogInput(passC, 'Password', Icons.lock_outline,
-                      isPass: true),
+                  OnscreenKeyboardTextFormField(
+                    controller: passC,
+                    obscureText: true,
+                    decoration: _buildInputDecoration('Password', Icons.lock_outline),
+                    validator: (v) => v!.isEmpty ? 'Required' : null,
+                  ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     value: role,
                     items: const [
                       DropdownMenuItem(value: 'admin', child: Text('Admin')),
-                      DropdownMenuItem(
-                          value: 'lab_tech', child: Text('Lab Tech')),
+                      DropdownMenuItem(value: 'lab_tech', child: Text('Lab Tech')),
                       DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
                     ],
                     onChanged: (v) => role = v!,
@@ -758,8 +754,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
-                        borderSide:
-                        BorderSide(color: Colors.grey.shade300, width: 1),
+                        borderSide: BorderSide(color: Colors.grey.shade300, width: 1),
                       ),
                     ),
                   ),
@@ -798,8 +793,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: kLiquidPrimary,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             child: const Text('Create'),
           ),
@@ -833,17 +827,24 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _buildDialogInput(nameC, 'Full Name', Icons.person_outline),
+                  OnscreenKeyboardTextFormField(
+                    controller: nameC,
+                    decoration: _buildInputDecoration('Full Name', Icons.person_outline),
+                    validator: (v) => v!.isEmpty ? 'Required' : null,
+                  ),
                   const SizedBox(height: 12),
-                  _buildDialogInput(emailC, 'Email', Icons.email_outlined,
-                      isEmail: true),
+                  OnscreenKeyboardTextFormField(
+                    controller: emailC,
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: _buildInputDecoration('Email', Icons.email_outlined),
+                    validator: (v) => v!.isEmpty ? 'Required' : null,
+                  ),
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
                     value: role,
                     items: const [
                       DropdownMenuItem(value: 'admin', child: Text('Admin')),
-                      DropdownMenuItem(
-                          value: 'lab_tech', child: Text('Lab Tech')),
+                      DropdownMenuItem(value: 'lab_tech', child: Text('Lab Tech')),
                       DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
                     ],
                     onChanged: (v) => role = v!,
@@ -855,8 +856,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                       ),
                       enabledBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(12),
-                        borderSide:
-                        BorderSide(color: Colors.grey.shade300, width: 1),
+                        borderSide: BorderSide(color: Colors.grey.shade300, width: 1),
                       ),
                     ),
                   ),
@@ -893,8 +893,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: kLiquidPrimary,
               foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             child: const Text('Save'),
           ),
@@ -903,47 +902,25 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
     );
   }
 
-  // --- UPDATED INPUT WIDGET WITH KEYBOARD TRIGGER ---
-  Widget _buildDialogInput(
-      TextEditingController c,
-      String label,
-      IconData icon, {
-        bool isEmail = false,
-        bool isPass = false,
-      }) {
-    return TextFormField(
-      controller: c,
-      obscureText: isPass,
-      keyboardType: isEmail ? TextInputType.emailAddress : TextInputType.text,
-      // Hook to open keyboard on tap
-      onTap: _showVirtualKeyboard,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: Icon(icon, size: 20, color: kTextLight),
-        // Add a suffix icon to manually open keyboard if auto-open fails
-        suffixIcon: IconButton(
-          icon: const Icon(Icons.keyboard_alt_outlined, color: kLiquidPrimary),
-          onPressed: _showVirtualKeyboard,
-          tooltip: 'Open Keyboard',
-        ),
-        filled: true,
-        fillColor: Colors.grey.shade50,
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.shade300),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: Colors.grey.shade300),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: kLiquidPrimary, width: 1.5),
-        ),
-        contentPadding:
-        const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+  InputDecoration _buildInputDecoration(String label, IconData icon) {
+    return InputDecoration(
+      labelText: label,
+      prefixIcon: Icon(icon, size: 20, color: kTextLight),
+      filled: true,
+      fillColor: Colors.grey.shade50,
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Colors.grey.shade300),
       ),
-      validator: (v) => v!.isEmpty ? 'Required' : null,
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: Colors.grey.shade300),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: kLiquidPrimary, width: 1.5),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
     );
   }
 }
