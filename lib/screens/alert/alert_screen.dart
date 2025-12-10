@@ -1,6 +1,7 @@
 // alert_screen.dart (OPTIMIZED FOR RASPBERRY PI - NO BACKDROP FILTER)
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:http/http.dart' as http;
 
 import '../../config/constants.dart';
@@ -797,7 +798,7 @@ class _AlertScreenState extends State<AlertScreen> {
         const SizedBox(height: 4),
         SizedBox(
           height: 36,
-          child: TextFormField(
+          child: OnscreenKeyboardTextFormField(
             initialValue: value,
             onChanged: onChanged,
             keyboardType: TextInputType.number,

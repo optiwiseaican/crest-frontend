@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -206,7 +207,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
             children: List.generate(currentBuffers.length, (i) {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 12),
-                child: TextField(
+                child: OnscreenKeyboardTextFormField(
                   controller: controllers[i],
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -539,7 +540,8 @@ class _CalibrationTabState extends State<CalibrationTab> {
           children: [
             const Text('Set countdown before capture (1–300 s)'),
             const SizedBox(height: 12),
-            TextField(
+
+            OnscreenKeyboardTextFormField(
               controller: controller,
               keyboardType: TextInputType.number,
               decoration: const InputDecoration(

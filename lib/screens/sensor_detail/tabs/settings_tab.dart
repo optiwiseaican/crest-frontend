@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SettingsTab extends StatefulWidget {
@@ -250,7 +251,7 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
         ),
         const SizedBox(height: 8),
-        TextField(
+        OnscreenKeyboardTextFormField(
           controller: controller,
           style: const TextStyle(fontSize: 14),
           decoration: InputDecoration(
