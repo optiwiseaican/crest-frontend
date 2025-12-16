@@ -275,6 +275,9 @@ class CustomGlassAppBar extends StatelessWidget
                 ),
               ),
               const SizedBox(width: 12),
+              // --- UPDATED: Added Timer Section Here (Moved from Dashboard Body) ---
+              _buildTimerSection(),
+              const SizedBox(width: 16),
               _buildVerticalDivider(),
               const SizedBox(width: 12),
               _buildActionIcons(context),
@@ -283,6 +286,26 @@ class CustomGlassAppBar extends StatelessWidget
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  // --- UPDATED: Timer Widget for Top Bar ---
+  Widget _buildTimerSection() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: kLiquidPrimary.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kLiquidPrimary.withOpacity(0.1)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: const [
+          _SessionTimerText(),
+          SizedBox(width: 12),
+          _LoggedInTimerText(),
+        ],
       ),
     );
   }
@@ -666,13 +689,8 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               _buildTitle(),
-              Row(
-                children: [
-                  _buildSessionTimerPill(),
-                  const SizedBox(width: 12),
-                  _buildViewToggle(),
-                ],
-              ),
+              // UPDATED: Timer pill removed from here
+              _buildViewToggle(),
             ],
           ),
           const SizedBox(height: 30),
@@ -693,18 +711,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         const SizedBox(height: 4),
         const Text('Overview', style: TextStyle(fontSize: 14, color: kTextLight, fontWeight: FontWeight.w500)),
       ],
-    );
-  }
-
-  Widget _buildSessionTimerPill() {
-    return GlassContainer(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-      borderRadius: 100, width: 140,
-      surfaceOpacity: 0.6,
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: const [ _SessionTimerText(), _LoggedInTimerText() ],
-      ),
     );
   }
 

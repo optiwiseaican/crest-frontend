@@ -19,6 +19,7 @@ import 'services/websocket_service.dart';
 import 'state/device_store.dart';
 import 'utils/sensor_type.dart';
 import 'widgets/common/data_source_pill.dart';
+import 'utils/session_manager.dart'; // Ensure this import is present
 
 import 'services/auth_service.dart';
 import 'screens/login_screen/login_screen.dart';
@@ -28,6 +29,9 @@ import 'screens/admin_activity/admin_activity_screen.dart';
 import 'screens/calibration/calibration_history_screen.dart';
 import 'widgets/user_profile_widget.dart';
 import 'package:window_manager/window_manager.dart';
+
+// 1. Create a Global Key to access the Navigator from anywhere
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 /// Entry point
 Future<void> main() async {
@@ -49,12 +53,41 @@ Future<void> main() async {
   runApp(const CrestApp());
 }
 
-class CrestApp extends StatelessWidget {
+// 2. Convert to StatefulWidget to manage the Session Listener
+class CrestApp extends StatefulWidget {
   const CrestApp({super.key});
+
+  @override
+  State<CrestApp> createState() => _CrestAppState();
+}
+
+class _CrestAppState extends State<CrestApp> {
+  StreamSubscription<bool>? _sessionSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    // 3. Listen for session expiration globally
+    _sessionSubscription = SessionManager().onSessionExpired.listen((expired) {
+      if (expired) {
+        debugPrint('⚠️ Global Listener: Session Expired. Redirecting to login...');
+        // Use the global key to push to login, removing all previous routes
+        navigatorKey.currentState?.pushNamedAndRemoveUntil('/login', (route) => false);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _sessionSubscription?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      // 4. Assign the navigator key here
+      navigatorKey: navigatorKey,
       title: 'CREST Multi-Sensor System',
       debugShowCheckedModeBanner: false,
       builder: OnscreenKeyboard.builder(
@@ -66,7 +99,6 @@ class CrestApp extends StatelessWidget {
         aspectRatio: 6 / 2,
         showControlBar: false,
         theme: OnscreenKeyboardThemeData(
-          // Main keyboard container styling
           color: const Color(0xFFE8EDF4),
           margin: const EdgeInsets.all(8),
           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
@@ -83,8 +115,6 @@ class CrestApp extends StatelessWidget {
               spreadRadius: 2,
             ),
           ],
-
-          // Text key styling (letters, numbers)
           textKeyThemeData: TextKeyThemeData(
             textStyle: const TextStyle(
               fontSize: 16,
@@ -108,8 +138,6 @@ class CrestApp extends StatelessWidget {
               ),
             ],
           ),
-
-          // Action key styling (shift, backspace, enter, etc.)
           actionKeyThemeData: ActionKeyThemeData(
             backgroundColor: const Color(0xFF64748B),
             foregroundColor: Colors.white,

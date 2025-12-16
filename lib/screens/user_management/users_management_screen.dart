@@ -696,108 +696,136 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
 
     return showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Add New User',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        content: SingleChildScrollView(
-          child: SizedBox(
-            width: 400,
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  OnscreenKeyboardTextFormField(
-                    controller: nameC,
-                    decoration: _buildInputDecoration('Full Name', Icons.person_outline),
-                    validator: (v) => v!.isEmpty ? 'Required' : null,
-                  ),
-                  const SizedBox(height: 12),
-                  OnscreenKeyboardTextFormField(
-                    controller: emailC,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: _buildInputDecoration('Email', Icons.email_outlined),
-                    validator: (v) => v!.isEmpty ? 'Required' : null,
-                  ),
-                  const SizedBox(height: 12),
-                  OnscreenKeyboardTextFormField(
-                    controller: usernameC,
-                    decoration: _buildInputDecoration('Username', Icons.badge_outlined),
-                    validator: (v) => v!.isEmpty ? 'Required' : null,
-                  ),
-                  const SizedBox(height: 12),
-                  OnscreenKeyboardTextFormField(
-                    controller: passC,
-                    obscureText: true,
-                    decoration: _buildInputDecoration('Password', Icons.lock_outline),
-                    validator: (v) => v!.isEmpty ? 'Required' : null,
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    value: role,
-                    items: const [
-                      DropdownMenuItem(value: 'admin', child: Text('Admin')),
-                      DropdownMenuItem(value: 'lab_tech', child: Text('Lab Tech')),
-                      DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
-                    ],
-                    onChanged: (v) => role = v!,
-                    decoration: InputDecoration(
-                      labelText: 'Role',
-                      prefixIcon: const Icon(Icons.security, size: 20),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Colors.grey.shade300, width: 1),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text(
+            'Add New User',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 400,
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OnscreenKeyboardTextFormField(
+                      controller: nameC,
+                      decoration: _buildInputDecoration('Full Name', Icons.person_outline),
+                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    OnscreenKeyboardTextFormField(
+                      controller: emailC,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: _buildInputDecoration('Email', Icons.email_outlined),
+                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    OnscreenKeyboardTextFormField(
+                      controller: usernameC,
+                      decoration: _buildInputDecoration('Username', Icons.badge_outlined),
+                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    OnscreenKeyboardTextFormField(
+                      controller: passC,
+                      obscureText: true,
+                      decoration: _buildInputDecoration('Password', Icons.lock_outline),
+                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: role,
+                      items: const [
+                        DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                        DropdownMenuItem(value: 'lab_tech', child: Text('Lab Tech')),
+                        DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
+                      ],
+                      onChanged: (v) => setState(() => role = v!),
+                      decoration: InputDecoration(
+                        labelText: 'Role',
+                        prefixIcon: const Icon(Icons.security, size: 20),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.grey.shade300, width: 1),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  SwitchListTile(
-                    title: const Text('Enable Biometric'),
-                    value: bio,
-                    onChanged: (v) => bio = v,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<int>(
+                      value: timeout,
+                      items: const [
+                        // UPDATED: Added 2 minutes (120 seconds) option
+                        DropdownMenuItem(value: 120, child: Text('2 minutes')),
+                        DropdownMenuItem(value: 900, child: Text('15 minutes')),
+                        DropdownMenuItem(value: 1800, child: Text('30 minutes')),
+                        DropdownMenuItem(value: 3600, child: Text('1 hour')),
+                        DropdownMenuItem(value: 7200, child: Text('2 hours')),
+                        DropdownMenuItem(value: 14400, child: Text('4 hours')),
+                        DropdownMenuItem(value: 28800, child: Text('8 hours')),
+                      ],
+                      onChanged: (v) => setState(() => timeout = v!),
+                      decoration: InputDecoration(
+                        labelText: 'Session Timeout',
+                        prefixIcon: const Icon(Icons.timer, size: 20),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.grey.shade300, width: 1),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      title: const Text('Enable Biometric'),
+                      value: bio,
+                      onChanged: (v) => setState(() => bio = v),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel', style: TextStyle(color: kTextLight)),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (formKey.currentState!.validate()) {
-                final res = await AuthService.createUser(
-                  username: usernameC.text,
-                  email: emailC.text,
-                  password: passC.text,
-                  role: role,
-                  fullName: nameC.text,
-                  sessionTimeout: timeout,
-                  enableBiometric: bio,
-                );
-                if (res['success'] == true) Navigator.pop(ctx, true);
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: kLiquidPrimary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel', style: TextStyle(color: kTextLight)),
             ),
-            child: const Text('Create'),
-          ),
-        ],
+            ElevatedButton(
+              onPressed: () async {
+                if (formKey.currentState!.validate()) {
+                  final res = await AuthService.createUser(
+                    username: usernameC.text,
+                    email: emailC.text,
+                    password: passC.text,
+                    role: role,
+                    fullName: nameC.text,
+                    sessionTimeout: timeout,
+                    enableBiometric: bio,
+                  );
+                  if (res['success'] == true) Navigator.pop(ctx, true);
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: kLiquidPrimary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text('Create'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -806,98 +834,128 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
     final emailC = TextEditingController(text: user['email']);
     final nameC = TextEditingController(text: user['full_name']);
     String role = user['role'] ?? 'viewer';
+    int timeout = user['session_timeout'] ?? 3600;
     bool bio = _toBool(user['biometric_enrolled']);
     final formKey = GlobalKey<FormState>();
 
     return showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.transparent,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: Text(
-          'Edit ${user['username']}',
-          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-        ),
-        content: SingleChildScrollView(
-          child: SizedBox(
-            width: 400,
-            child: Form(
-              key: formKey,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  OnscreenKeyboardTextFormField(
-                    controller: nameC,
-                    decoration: _buildInputDecoration('Full Name', Icons.person_outline),
-                    validator: (v) => v!.isEmpty ? 'Required' : null,
-                  ),
-                  const SizedBox(height: 12),
-                  OnscreenKeyboardTextFormField(
-                    controller: emailC,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: _buildInputDecoration('Email', Icons.email_outlined),
-                    validator: (v) => v!.isEmpty ? 'Required' : null,
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    value: role,
-                    items: const [
-                      DropdownMenuItem(value: 'admin', child: Text('Admin')),
-                      DropdownMenuItem(value: 'lab_tech', child: Text('Lab Tech')),
-                      DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
-                    ],
-                    onChanged: (v) => role = v!,
-                    decoration: InputDecoration(
-                      labelText: 'Role',
-                      prefixIcon: const Icon(Icons.security, size: 20),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Colors.grey.shade300, width: 1),
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(
+            'Edit ${user['username']}',
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          ),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 400,
+              child: Form(
+                key: formKey,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    OnscreenKeyboardTextFormField(
+                      controller: nameC,
+                      decoration: _buildInputDecoration('Full Name', Icons.person_outline),
+                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    OnscreenKeyboardTextFormField(
+                      controller: emailC,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: _buildInputDecoration('Email', Icons.email_outlined),
+                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      value: role,
+                      items: const [
+                        DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                        DropdownMenuItem(value: 'lab_tech', child: Text('Lab Tech')),
+                        DropdownMenuItem(value: 'viewer', child: Text('Viewer')),
+                      ],
+                      onChanged: (v) => setState(() => role = v!),
+                      decoration: InputDecoration(
+                        labelText: 'Role',
+                        prefixIcon: const Icon(Icons.security, size: 20),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.grey.shade300, width: 1),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  SwitchListTile(
-                    title: const Text('Enable Biometric'),
-                    value: bio,
-                    onChanged: (v) => bio = v,
-                    contentPadding: EdgeInsets.zero,
-                  ),
-                ],
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<int>(
+                      value: timeout,
+                      items: const [
+                        // UPDATED: Added 2 minutes (120 seconds) option
+                        DropdownMenuItem(value: 120, child: Text('2 minutes')),
+                        DropdownMenuItem(value: 900, child: Text('15 minutes')),
+                        DropdownMenuItem(value: 1800, child: Text('30 minutes')),
+                        DropdownMenuItem(value: 3600, child: Text('1 hour')),
+                        DropdownMenuItem(value: 7200, child: Text('2 hours')),
+                        DropdownMenuItem(value: 14400, child: Text('4 hours')),
+                        DropdownMenuItem(value: 28800, child: Text('8 hours')),
+                      ],
+                      onChanged: (v) => setState(() => timeout = v!),
+                      decoration: InputDecoration(
+                        labelText: 'Session Timeout',
+                        prefixIcon: const Icon(Icons.timer, size: 20),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.grey.shade300, width: 1),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    SwitchListTile(
+                      title: const Text('Enable Biometric'),
+                      value: bio,
+                      onChanged: (v) => setState(() => bio = v),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel', style: TextStyle(color: kTextLight)),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              if (formKey.currentState!.validate()) {
-                final res = await AuthService.updateUser(
-                  userId: user['id'],
-                  email: emailC.text,
-                  role: role,
-                  fullName: nameC.text,
-                  biometricEnrolled: bio,
-                );
-                if (res['success'] == true) Navigator.pop(ctx, true);
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: kLiquidPrimary,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel', style: TextStyle(color: kTextLight)),
             ),
-            child: const Text('Save'),
-          ),
-        ],
+            ElevatedButton(
+              onPressed: () async {
+                if (formKey.currentState!.validate()) {
+                  final res = await AuthService.updateUser(
+                    userId: user['id'],
+                    email: emailC.text,
+                    role: role,
+                    fullName: nameC.text,
+                    sessionTimeout: timeout,
+                    biometricEnrolled: bio,
+                  );
+                  if (res['success'] == true) Navigator.pop(ctx, true);
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: kLiquidPrimary,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+              child: const Text('Save'),
+            ),
+          ],
+        ),
       ),
     );
   }
