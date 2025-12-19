@@ -438,4 +438,58 @@ class ApiService {
       rethrow;
     }
   }
+
+  // ==================== DEVICE ID ====================
+
+  /// Update device ID
+  static Future<Map<String, dynamic>> updateDeviceId(String deviceId) async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.put(
+        Uri.parse('$baseUrl/api/devices/device-id'),
+        headers: headers,
+        body: jsonEncode({'device_id': deviceId}),
+      );
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        throw Exception('Session expired. Please login again.');
+      }
+
+      if (response.statusCode != 200) {
+        throw Exception('Failed to update device ID: ${response.statusCode}');
+      }
+
+      return jsonDecode(response.body);
+    } catch (e) {
+      print('Update device ID error: $e');
+      rethrow;
+    }
+  }
+
+  /// Get current device ID
+  static Future<String> getDeviceId() async {
+    try {
+      final headers = await _getHeaders();
+      final response = await http.get(
+        Uri.parse('$baseUrl/api/devices/device-id'),
+        headers: headers,
+      );
+
+      if (response.statusCode == 401) {
+        await _handleUnauthorized();
+        return 'EPT2006'; // Default fallback
+      }
+
+      if (response.statusCode != 200) {
+        return 'EPT2006'; // Default fallback
+      }
+
+      final data = jsonDecode(response.body);
+      return data['device_id'] ?? 'EPT2006';
+    } catch (e) {
+      print('Get device ID error: $e');
+      return 'EPT2006'; // Default fallback
+    }
+  }
 }

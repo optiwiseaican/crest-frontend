@@ -1,4 +1,3 @@
-// new_measurement_tab.dart
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,7 +25,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
 
   bool _isManualMode = true;
 
-  // --- CHANGED: Interval Logic Variables ---
+  // Interval Logic Variables
   int _intervalValue = 30;
   String _intervalUnit = 'seconds'; // 'seconds', 'minutes', 'hours'
   Timer? _intervalTimer;
@@ -52,7 +51,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
     super.dispose();
   }
 
-  // --- NEW: Helper to calculate total duration based on unit selection ---
+  // Helper to calculate total duration based on unit selection
   Duration get _currentIntervalDuration {
     switch (_intervalUnit) {
       case 'minutes':
@@ -219,7 +218,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
     if (_isIntervalLogging) return;
     setState(() => _isIntervalLogging = true);
 
-    // --- CHANGED: Use calculated duration ---
     _intervalTimer = Timer.periodic(
       _currentIntervalDuration,
           (_) => _createIntervalLog(),
@@ -798,12 +796,34 @@ class _MeasurementTabState extends State<MeasurementTab> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Icon(Icons.analytics_outlined, size: 20, color: Colors.grey.shade700),
-              const SizedBox(width: 8),
-              const Text(
-                'Logging Controls',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              Row(
+                children: [
+                  Icon(Icons.analytics_outlined, size: 20, color: Colors.grey.shade700),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Logging Controls',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              // ADDED: Setup Project Button
+              ElevatedButton.icon(
+                onPressed: _showSetupDialog,
+                icon: const Icon(Icons.settings, size: 14),
+                label: const Text(
+                  'Setup project',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF2563EB),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
               ),
             ],
           ),
@@ -944,7 +964,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
     );
   }
 
-  // --- UPDATED: Interval Mode with Split Dropdowns ---
   Widget _buildIntervalModeContent(Color primaryColor) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -956,7 +975,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
         const SizedBox(height: 8),
         Row(
           children: [
-            // VALUE DROPDOWN
             Expanded(
               flex: 1,
               child: DropdownButtonFormField<int>(
@@ -969,7 +987,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
                     borderSide: BorderSide(color: Colors.grey.shade300),
                   ),
                 ),
-                // Common intervals: 1, 5, 10, 15, 30, 45, 60
                 items: [1, 5, 10, 15, 30, 45, 60].map((val) {
                   return DropdownMenuItem(value: val, child: Text(val.toString(), style: const TextStyle(fontSize: 13)));
                 }).toList(),
@@ -981,7 +998,6 @@ class _MeasurementTabState extends State<MeasurementTab> {
               ),
             ),
             const SizedBox(width: 8),
-            // UNIT DROPDOWN
             Expanded(
               flex: 2,
               child: DropdownButtonFormField<String>(

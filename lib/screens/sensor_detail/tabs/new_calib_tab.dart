@@ -121,13 +121,13 @@ class _CalibrationTabState extends State<CalibrationTab> {
             (data['buffer_values_3pt'] as List?)
                 ?.map((e) => (e as num).toDouble())
                 .toList() ??
-                [4.01, 7.00, 10.01];
+            [4.01, 7.00, 10.01];
 
         final buffer5pt =
             (data['buffer_values_5pt'] as List?)
                 ?.map((e) => (e as num).toDouble())
                 .toList() ??
-                [4.01, 6.86, 7.00, 9.18, 10.01];
+            [4.01, 6.86, 7.00, 9.18, 10.01];
 
         return {
           '3_point': buffer3pt,
@@ -632,7 +632,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
               ),
               const SizedBox(height: 4),
               ...cal.points.map(
-                    (p) => Padding(
+                (p) => Padding(
                   padding: const EdgeInsets.only(left: 6, top: 2),
                   child: Text(
                     'Step ${p.step + 1}: ${p.bufferName}\n  → ${p.capturedVoltage.toStringAsFixed(2)} mV at ${p.datetime.substring(11, 19)}',
@@ -684,12 +684,12 @@ class _CalibrationTabState extends State<CalibrationTab> {
           'points': cal.points
               .map(
                 (p) => {
-              'step': p.step,
-              'buffer_name': p.bufferName,
-              'captured_voltage': p.capturedVoltage,
-              'datetime': p.datetime,
-            },
-          )
+                  'step': p.step,
+                  'buffer_name': p.bufferName,
+                  'captured_voltage': p.capturedVoltage,
+                  'datetime': p.datetime,
+                },
+              )
               .toList(),
         }),
       );
@@ -829,6 +829,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
     final lastCalibration = _calibrationHistory.isNotEmpty
         ? _calibrationHistory.first
         : null;
+    final lastCalibTimestamp = widget.deviceData.lastCalibrationTimestamp;
 
     DateTime? nextDue;
     String nextDueText = 'Not set';
@@ -906,25 +907,29 @@ class _CalibrationTabState extends State<CalibrationTab> {
             ],
           ),
           const SizedBox(height: 10),
+
           Row(
             children: [
               Expanded(
                 child: _buildInfoColumn(
                   'Last Calibration',
-                  lastCalibration != null
+                  // Check if the timestamp exists
+                  lastCalibTimestamp != null && lastCalibTimestamp.isNotEmpty
                       ? DateFormat(
-                    'MMM dd, HH:mm',
-                  ).format(DateTime.parse(lastCalibration.timestamp))
+                          'MMM dd, yyyy',
+                        ).format(DateTime.parse(lastCalibTimestamp))
                       : 'Never',
                 ),
               ),
+              Expanded(child: _buildInfoColumn('Status', 'No Data'
+              )),
               Expanded(
                 child: _buildInfoColumn(
                   'Points',
                   lastCalibration != null
                       ? (lastCalibration.mode == '5_point'
-                      ? '5-Point'
-                      : '3-Point')
+                            ? '5-Point'
+                            : '3-Point')
                       : '--',
                 ),
               ),
@@ -1053,46 +1058,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              const Text(
-                'Auto-capture Timer:',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(width: 8),
-              InkWell(
-                onTap: _showEditTimerDialog,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.shade50,
-                    border: Border.all(color: Colors.blue.shade300),
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.timer, size: 12, color: Colors.blue.shade700),
-                      const SizedBox(width: 4),
-                      Text(
-                        '$_captureDelaySeconds seconds',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.blue.shade700,
-                        ),
-                      ),
-                      const SizedBox(width: 3),
-                      Icon(Icons.edit, size: 10, color: Colors.blue.shade700),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+
           const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
@@ -1108,28 +1074,28 @@ class _CalibrationTabState extends State<CalibrationTab> {
               ),
               child: _isLoading
                   ? const SizedBox(
-                height: 16,
-                width: 16,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                ),
-              )
+                      height: 16,
+                      width: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      ),
+                    )
                   : Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: const [
-                  Icon(Icons.play_arrow, size: 16, color: Colors.white),
-                  SizedBox(width: 5),
-                  Text(
-                    'Start Calibration',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: const [
+                        Icon(Icons.play_arrow, size: 16, color: Colors.white),
+                        SizedBox(width: 5),
+                        Text(
+                          'Start Calibration',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
-                ],
-              ),
             ),
           ),
           const SizedBox(height: 10),
@@ -1192,80 +1158,80 @@ class _CalibrationTabState extends State<CalibrationTab> {
                 ? const Center(child: CircularProgressIndicator())
                 : _calibrationHistory.isEmpty
                 ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.history,
-                    size: 32,
-                    color: Colors.grey.shade400,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'No history',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.grey.shade600,
-                    ),
-                  ),
-                ],
-              ),
-            )
-                : ListView.builder(
-              itemCount: _calibrationHistory.length,
-              itemBuilder: (context, index) {
-                final cal = _calibrationHistory[index];
-                final dateTime = DateFormat(
-                  'MMM dd, HH:mm',
-                ).format(DateTime.parse(cal.timestamp));
-                return InkWell(
-                  onTap: () => _showCalibrationDetails(cal),
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(7),
-                      border: Border.all(color: Colors.grey.shade200),
-                    ),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Row(
-                          mainAxisAlignment:
-                          MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              dateTime,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            Text(
-                              '${cal.slopeAverage.toStringAsFixed(1)}%',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                                color: _getSlopeColor(cal.slopeAverage),
-                              ),
-                            ),
-                          ],
+                        Icon(
+                          Icons.history,
+                          size: 32,
+                          color: Colors.grey.shade400,
                         ),
-                        const SizedBox(height: 3),
+                        const SizedBox(height: 8),
                         Text(
-                          '${cal.mode == '5_point' ? '5-Point' : '3-Point'} • ${cal.temperature.toStringAsFixed(1)}°C',
+                          'No history',
                           style: TextStyle(
-                            fontSize: 9,
+                            fontSize: 11,
                             color: Colors.grey.shade600,
                           ),
                         ),
                       ],
                     ),
+                  )
+                : ListView.builder(
+                    itemCount: _calibrationHistory.length,
+                    itemBuilder: (context, index) {
+                      final cal = _calibrationHistory[index];
+                      final dateTime = DateFormat(
+                        'MMM dd, HH:mm',
+                      ).format(DateTime.parse(cal.timestamp));
+                      return InkWell(
+                        onTap: () => _showCalibrationDetails(cal),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade50,
+                            borderRadius: BorderRadius.circular(7),
+                            border: Border.all(color: Colors.grey.shade200),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    dateTime,
+                                    style: const TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    '${cal.slopeAverage.toStringAsFixed(1)}%',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.bold,
+                                      color: _getSlopeColor(cal.slopeAverage),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                '${cal.mode == '5_point' ? '5-Point' : '3-Point'} • ${cal.temperature.toStringAsFixed(1)}°C',
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  color: Colors.grey.shade600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           ),
         ],
       ),
@@ -1309,7 +1275,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: List.generate(
               currentBuffers.length,
-                  (index) => _buildStepIndicator(index, currentBuffers),
+              (index) => _buildStepIndicator(index, currentBuffers),
             ),
           ),
         ],
@@ -1330,41 +1296,31 @@ class _CalibrationTabState extends State<CalibrationTab> {
                 child: Container(
                   height: 2,
                   // Transparent for the first item
-                  color:
-                  index == 0
+                  color: index == 0
                       ? Colors.transparent
-                      : (isCompleted
-                      ? Colors.green
-                      : Colors.grey.shade300),
+                      : (isCompleted ? Colors.green : Colors.grey.shade300),
                 ),
               ),
               Container(
                 width: 32,
                 height: 32,
                 decoration: BoxDecoration(
-                  color:
-                  isCompleted
+                  color: isCompleted
                       ? Colors.green
                       : isCurrent
                       ? const Color(0xFF2563EB)
                       : Colors.grey.shade300,
                   shape: BoxShape.circle,
                   border: Border.all(
-                    color:
-                    isCurrent
+                    color: isCurrent
                         ? const Color(0xFF2563EB)
                         : Colors.transparent,
                     width: 2,
                   ),
                 ),
                 child: Center(
-                  child:
-                  isCompleted
-                      ? const Icon(
-                    Icons.check,
-                    color: Colors.white,
-                    size: 16,
-                  )
+                  child: isCompleted
+                      ? const Icon(Icons.check, color: Colors.white, size: 16)
                       : null,
                 ),
               ),
@@ -1372,12 +1328,9 @@ class _CalibrationTabState extends State<CalibrationTab> {
                 child: Container(
                   height: 2,
                   // Transparent for the last item
-                  color:
-                  index == currentBuffers.length - 1
+                  color: index == currentBuffers.length - 1
                       ? Colors.transparent
-                      : (isCompleted
-                      ? Colors.green
-                      : Colors.grey.shade300),
+                      : (isCompleted ? Colors.green : Colors.grey.shade300),
                 ),
               ),
             ],
@@ -1550,7 +1503,11 @@ class _CalibrationTabState extends State<CalibrationTab> {
                   SizedBox(width: 5),
                   Text(
                     'Calibration Start',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.white),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
+                    ),
                   ),
                 ],
               ),
@@ -1703,22 +1660,22 @@ class _CalibrationTabState extends State<CalibrationTab> {
                         ),
                         child: _isLoading
                             ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              Colors.white,
-                            ),
-                          ),
-                        )
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
+                                  ),
+                                ),
+                              )
                             : const Text(
-                          'Finish & Save',
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                                'Finish & Save',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                       ),
                     ),
                     const SizedBox(width: 10),

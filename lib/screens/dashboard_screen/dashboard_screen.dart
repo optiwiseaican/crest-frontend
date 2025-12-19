@@ -72,8 +72,6 @@ class GlassContainer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // UPDATED: If the color is NOT white (i.e. offline red), we disable transparency
-    // to ensure the color is 100% visible and not washed out.
     final bool isSolid = color != Colors.white;
 
     return Container(
@@ -105,7 +103,7 @@ class GlassContainer extends StatelessWidget {
   }
 }
 
-// --- SIMPLIFIED BACKGROUND (NO BACKDROP FILTER) ---
+// --- SIMPLIFIED BACKGROUND ---
 class MeshGradientBackground extends StatelessWidget {
   const MeshGradientBackground({super.key});
 
@@ -168,7 +166,6 @@ class MeshGradientBackground extends StatelessWidget {
   }
 }
 
-// --- NAV ITEM MODEL ---
 class _NavItem {
   final IconData icon;
   final String label;
@@ -176,7 +173,6 @@ class _NavItem {
   _NavItem(this.icon, this.label, this.route);
 }
 
-// --- OPTIMIZED GLASS APP BAR (NO BACKDROP FILTER) ---
 class CustomGlassAppBar extends StatelessWidget
     implements PreferredSizeWidget {
   final String currentPage;
@@ -218,12 +214,6 @@ class CustomGlassAppBar extends StatelessWidget
       Navigator.of(context)
           .pushNamedAndRemoveUntil('/login', (route) => false);
     }
-  }
-
-  Future<void> _exitFullscreen() async {
-    try {
-      await windowManager.setFullScreen(false);
-    } catch (_) {}
   }
 
   Future<void> _toggleFullscreen() async {
@@ -275,7 +265,7 @@ class CustomGlassAppBar extends StatelessWidget
                 ),
               ),
               const SizedBox(width: 12),
-              // --- UPDATED: Added Timer Section Here (Moved from Dashboard Body) ---
+              // --- UPDATED: Timer Section with Labels ---
               _buildTimerSection(),
               const SizedBox(width: 16),
               _buildVerticalDivider(),
@@ -290,7 +280,6 @@ class CustomGlassAppBar extends StatelessWidget
     );
   }
 
-  // --- UPDATED: Timer Widget for Top Bar ---
   Widget _buildTimerSection() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
@@ -301,10 +290,10 @@ class CustomGlassAppBar extends StatelessWidget
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        children: const [
-          _SessionTimerText(),
-          SizedBox(width: 12),
-          _LoggedInTimerText(),
+        children: [
+          const _SessionTimerText(),
+          Container(width: 1, height: 14, color: kTextLight.withOpacity(0.2), margin: const EdgeInsets.symmetric(horizontal: 12)),
+          const _LoggedInTimerText(),
         ],
       ),
     );
@@ -689,7 +678,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               _buildTitle(),
-              // UPDATED: Timer pill removed from here
               _buildViewToggle(),
             ],
           ),
@@ -764,7 +752,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           onTap: () => _openSensorDetail(type),
           child: GlassContainer(
             width: cardW, height: cardH, padding: EdgeInsets.zero, borderRadius: 24,
-            // UPDATED: Pass strong colors and thicker border for offline state
             color: isConnected ? Colors.white : kOfflineBackground,
             borderColor: isConnected ? null : kOfflineBorder,
             borderWidth: isConnected ? 1.0 : 2.0,
@@ -825,7 +812,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
                             return GlassContainer(
                               width: cardW, height: cardH, padding: EdgeInsets.zero, borderRadius: 24,
-                              // UPDATED: Pass strong colors and thicker border for offline state
                               color: isConnected ? Colors.white : kOfflineBackground,
                               borderColor: isConnected ? null : kOfflineBorder,
                               borderWidth: isConnected ? 1.0 : 2.0,
@@ -926,10 +912,18 @@ class _SessionTimerTextState extends State<_SessionTimerText> {
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         const Icon(Icons.timer_outlined, size: 12, color: kTextLight),
-        const SizedBox(width: 4),
-        Text(_remainingTime, style: const TextStyle(fontSize: 11, color: kTextLight)),
+        const SizedBox(width: 6),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Session Timeout', style: TextStyle(fontSize: 8, color: kTextLight, fontWeight: FontWeight.bold)),
+            Text(_remainingTime, style: const TextStyle(fontSize: 10, color: kTextDark, fontWeight: FontWeight.w600, height: 1.1)),
+          ],
+        ),
       ],
     );
   }
@@ -965,10 +959,18 @@ class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
   @override
   Widget build(BuildContext context) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
         const Icon(Icons.access_time, size: 12, color: kTextLight),
-        const SizedBox(width: 4),
-        Text(_formatElapsedTime(), style: const TextStyle(fontSize: 11, color: kTextLight)),
+        const SizedBox(width: 6),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Login Time', style: TextStyle(fontSize: 8, color: kTextLight, fontWeight: FontWeight.bold)),
+            Text(_formatElapsedTime(), style: const TextStyle(fontSize: 10, color: kTextDark, fontWeight: FontWeight.w600, height: 1.1)),
+          ],
+        ),
       ],
     );
   }
