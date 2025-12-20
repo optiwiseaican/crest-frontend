@@ -62,7 +62,7 @@ class SessionManager {
     });
 
     // Start periodic session check (every 10 seconds)
-    _checkTimer = Timer.periodic(const Duration(seconds: 10), (timer) async {
+    _checkTimer = Timer.periodic(const Duration(seconds: 90), (timer) async {
       await _checkSessionValidity();
     });
 
