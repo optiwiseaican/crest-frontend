@@ -472,6 +472,30 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   }
 
   Future<void> _checkAuthAndInit() async {
+    final results = await Future.wait([
+      AuthService.isLoggedIn(),
+      AuthService.getUser(),
+    ]);
+
+    final isLoggedIn = results[0] as bool;
+    final user = results[1] as Map<String, dynamic>?;
+
+    if (!isLoggedIn || user == null) {
+      if (mounted) Navigator.of(context).pushReplacementNamed('/login');
+      return;
+    }
+
+    if (!mounted) return;
+    setState(() => _user = user);
+
+    _ws = WSService(AppConstants.wsUrl)..connect();
+    _attachToWebSocket();
+    _seedFromStatus();
+
+    if (mounted) setState(() => _isInitialized = true);
+  }
+
+  Future<void> _checkAuthAndInit2() async {
     final isLoggedIn = await AuthService.isLoggedIn();
     if (!isLoggedIn && mounted) {
       Navigator.of(context).pushReplacementNamed('/login');
