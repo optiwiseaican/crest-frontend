@@ -11,6 +11,9 @@ class AuthService {
   static const String _sessionTimeoutKey = 'session_timeout';
   static const String _expiresAtKey = 'expires_at';
 
+  static String? _cachedToken;
+  static Map<String, dynamic>? _cachedUser;
+
   static String _parseError(dynamic errorBody, int statusCode) {
     try {
       final error = jsonDecode(errorBody);
@@ -51,6 +54,10 @@ class AuthService {
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
 
+        _cachedToken = data['access_token'];
+        _cachedUser = data['user'];
+
+
         // Store authentication data
         await _storage.write(key: _tokenKey, value: data['access_token']);
         await _storage.write(key: _userKey, value: jsonEncode(data['user']));
@@ -80,6 +87,8 @@ class AuthService {
 
   static Future<void> logout() async {
     try {
+      _cachedToken = null;
+      _cachedUser = null;
       final token = await getToken();
       if (token != null) {
         await http.post(
@@ -100,8 +109,14 @@ class AuthService {
     }
   }
 
-  static Future<String?> getToken() async {
+  static Future<String?> getToken2() async {
     return await _storage.read(key: _tokenKey);
+  }
+
+  static Future<String?> getToken() async {
+    if (_cachedToken != null) return _cachedToken;
+    _cachedToken = await _storage.read(key: _tokenKey);
+    return _cachedToken;
   }
 
   static Future<int?> getSessionTimeout() async {
@@ -118,11 +133,26 @@ class AuthService {
     return token != null && token.isNotEmpty;
   }
 
-  static Future<Map<String, dynamic>?> getCurrentUser() async {
+  static Future<Map<String, dynamic>?> getCurrentUser2() async {
     try {
       final userJson = await _storage.read(key: _userKey);
       if (userJson != null) {
         return Map<String, dynamic>.from(jsonDecode(userJson));
+      }
+    } catch (e) {
+      print('Get user error: $e');
+    }
+    return null;
+  }
+
+  static Future<Map<String, dynamic>?> getCurrentUser() async {
+    if (_cachedUser != null) return _cachedUser;
+
+    try {
+      final userJson = await _storage.read(key: _userKey);
+      if (userJson != null) {
+        _cachedUser = Map<String, dynamic>.from(jsonDecode(userJson));
+        return _cachedUser;
       }
     } catch (e) {
       print('Get user error: $e');
