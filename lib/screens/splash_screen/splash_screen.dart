@@ -25,7 +25,7 @@ class _SplashScreenState extends State<SplashScreen>
     _fadeAnimation = CurvedAnimation(parent: _controller, curve: Curves.easeIn);
 
     _controller.forward();
-    _checkAuth();
+    _navigateToLogin();
   }
 
   @override
@@ -34,20 +34,13 @@ class _SplashScreenState extends State<SplashScreen>
     super.dispose();
   }
 
-  Future<void> _checkAuth() async {
+  Future<void> _navigateToLogin() async {
+    // Show splash for 1.2 seconds
     await Future.delayed(const Duration(milliseconds: 1200));
-    if (!mounted) return;
 
-    final isLoggedIn = await AuthService.isLoggedIn();
-    if (isLoggedIn) {
-      final user = await AuthService.getCurrentUser();
-      if (user != null && mounted) {
-        Navigator.of(context).pushReplacementNamed('/home');
-      } else {
-        if (mounted) Navigator.of(context).pushReplacementNamed('/login');
-      }
-    } else {
-      if (mounted) Navigator.of(context).pushReplacementNamed('/login');
+    // ALWAYS go to login screen on app restart
+    if (mounted) {
+      Navigator.of(context).pushReplacementNamed('/login');
     }
   }
 
@@ -80,18 +73,13 @@ class _SplashScreenState extends State<SplashScreen>
                       curve: Curves.easeOutBack,
                     ),
                   ),
-                  // --- Replaced Container/Icon with Image ---
                   child: Container(
-                    // Removed the fixed width/height and circle decoration
-                    // to let the image size itself or be controlled by the image widget.
-                    // You can add constraints here if needed, e.g., height: 120.
                     child: Image.asset(
                       'assets/crest_logo.png',
-                      height: 120, // Adjust height as needed
+                      height: 120,
                       fit: BoxFit.contain,
                     ),
                   ),
-                  // -------------------------------------------
                 ),
                 const SizedBox(height: 28),
                 Text(
