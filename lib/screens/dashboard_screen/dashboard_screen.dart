@@ -33,9 +33,10 @@ const Color kLiquidPrimary = Color(0xFF0F50D6);
 const Color kTextDark = Color(0xFF1E293B);
 const Color kTextLight = Color(0xFF64748B);
 
-// UPDATED: Much stronger colors for offline state
-const Color kOfflineBackground = Color(0xFFFFEBEB); // Solid light red background
-const Color kOfflineBorder = Color(0xFFEF5350);     // Strong Red-400 border
+// UPDATED: New colors matching the design
+const Color kOfflineBackground = Color(0xFF4A1A1A);  // Dark burgundy/red
+const Color kOfflineBorder = Color(0xFFFF4444);      // Bright red border
+const Color kOnlineBorder = Color(0xFF3B82F6);       // Blue border
 
 // --- OPTIMIZED GLASS WIDGET (UPDATED FOR HIGH VISIBILITY) ---
 class GlassContainer extends StatelessWidget {
@@ -51,7 +52,9 @@ class GlassContainer extends StatelessWidget {
   final double shadowStrength;
   final Color color;
   final Color? borderColor;
-  final double? borderWidth; // Added to support thicker borders
+  final double? borderWidth;
+  final Gradient? gradient;
+  final List<BoxShadow>? customBoxShadow;
 
   const GlassContainer({
     super.key,
@@ -68,6 +71,8 @@ class GlassContainer extends StatelessWidget {
     this.color = Colors.white,
     this.borderColor,
     this.borderWidth,
+    this.gradient,
+    this.customBoxShadow,
   });
 
   @override
@@ -79,7 +84,8 @@ class GlassContainer extends StatelessWidget {
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: isSolid ? color : color.withOpacity(0.85),
+        color: gradient == null ? (isSolid ? color : color.withOpacity(0.85)) : null,
+        gradient: gradient,
         borderRadius: BorderRadius.circular(borderRadius),
         border: border
             ? Border.all(
@@ -87,7 +93,7 @@ class GlassContainer extends StatelessWidget {
             width: borderWidth ?? 1.0
         )
             : null,
-        boxShadow: [
+        boxShadow: customBoxShadow ?? [
           BoxShadow(
             color: const Color(0xFF0F172A).withOpacity(0.08),
             blurRadius: 12,
@@ -103,7 +109,7 @@ class GlassContainer extends StatelessWidget {
   }
 }
 
-// --- SIMPLIFIED BACKGROUND ---
+// --- SIMPLIFIED BACKGROUND (NO BACKDROP FILTER) ---
 class MeshGradientBackground extends StatelessWidget {
   const MeshGradientBackground({super.key});
 
@@ -166,6 +172,7 @@ class MeshGradientBackground extends StatelessWidget {
   }
 }
 
+// --- NAV ITEM MODEL ---
 class _NavItem {
   final IconData icon;
   final String label;
@@ -173,6 +180,7 @@ class _NavItem {
   _NavItem(this.icon, this.label, this.route);
 }
 
+// --- OPTIMIZED GLASS APP BAR (NO BACKDROP FILTER) ---
 class CustomGlassAppBar extends StatelessWidget
     implements PreferredSizeWidget {
   final String currentPage;
@@ -214,6 +222,12 @@ class CustomGlassAppBar extends StatelessWidget
       Navigator.of(context)
           .pushNamedAndRemoveUntil('/login', (route) => false);
     }
+  }
+
+  Future<void> _exitFullscreen() async {
+    try {
+      await windowManager.setFullScreen(false);
+    } catch (_) {}
   }
 
   Future<void> _toggleFullscreen() async {
@@ -265,9 +279,6 @@ class CustomGlassAppBar extends StatelessWidget
                 ),
               ),
               const SizedBox(width: 12),
-              // --- UPDATED: Timer Section with Labels ---
-              _buildTimerSection(),
-              const SizedBox(width: 16),
               _buildVerticalDivider(),
               const SizedBox(width: 12),
               _buildActionIcons(context),
@@ -276,25 +287,6 @@ class CustomGlassAppBar extends StatelessWidget
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildTimerSection() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: kLiquidPrimary.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kLiquidPrimary.withOpacity(0.1)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const _SessionTimerText(),
-          Container(width: 1, height: 14, color: kTextLight.withOpacity(0.2), margin: const EdgeInsets.symmetric(horizontal: 12)),
-          const _LoggedInTimerText(),
-        ],
       ),
     );
   }
@@ -472,30 +464,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   }
 
   Future<void> _checkAuthAndInit() async {
-    final results = await Future.wait([
-      AuthService.isLoggedIn(),
-      AuthService.getUser(),
-    ]);
-
-    final isLoggedIn = results[0] as bool;
-    final user = results[1] as Map<String, dynamic>?;
-
-    if (!isLoggedIn || user == null) {
-      if (mounted) Navigator.of(context).pushReplacementNamed('/login');
-      return;
-    }
-
-    if (!mounted) return;
-    setState(() => _user = user);
-
-    _ws = WSService(AppConstants.wsUrl)..connect();
-    _attachToWebSocket();
-    _seedFromStatus();
-
-    if (mounted) setState(() => _isInitialized = true);
-  }
-
-  Future<void> _checkAuthAndInit2() async {
     final isLoggedIn = await AuthService.isLoggedIn();
     if (!isLoggedIn && mounted) {
       Navigator.of(context).pushReplacementNamed('/login');
@@ -776,9 +744,31 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           onTap: () => _openSensorDetail(type),
           child: GlassContainer(
             width: cardW, height: cardH, padding: EdgeInsets.zero, borderRadius: 24,
-            color: isConnected ? Colors.white : kOfflineBackground,
-            borderColor: isConnected ? null : kOfflineBorder,
-            borderWidth: isConnected ? 1.0 : 2.0,
+            // UPDATED: Dark background gradient for offline, white for online
+            color: isConnected ? Colors.white : Colors.black,
+            gradient: isConnected ? null : const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [kOfflineBackground, Color(0xFF5A2A2A)],
+            ),
+            // UPDATED: Red border for offline, blue for online
+            borderColor: isConnected ? kOnlineBorder.withOpacity(0.3) : kOfflineBorder,
+            borderWidth: 2.0,
+            // UPDATED: Red glow for offline, blue glow for online
+            customBoxShadow: isConnected ? [
+              BoxShadow(
+                color: kOnlineBorder.withOpacity(0.15),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ] : [
+              BoxShadow(
+                color: kOfflineBorder.withOpacity(0.4),
+                blurRadius: 20,
+                spreadRadius: 2,
+                offset: const Offset(0, 8),
+              ),
+            ],
             child: SensorCard(
               width: cardW, height: cardH, type: type,
               value: _getSensorValue(deviceData, type),
@@ -836,9 +826,31 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
                             return GlassContainer(
                               width: cardW, height: cardH, padding: EdgeInsets.zero, borderRadius: 24,
-                              color: isConnected ? Colors.white : kOfflineBackground,
-                              borderColor: isConnected ? null : kOfflineBorder,
-                              borderWidth: isConnected ? 1.0 : 2.0,
+                              // UPDATED: Dark background gradient for offline, white for online
+                              color: isConnected ? Colors.white : Colors.black,
+                              gradient: isConnected ? null : const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [kOfflineBackground, Color(0xFF5A2A2A)],
+                              ),
+                              // UPDATED: Red border for offline, blue for online
+                              borderColor: isConnected ? kOnlineBorder.withOpacity(0.3) : kOfflineBorder,
+                              borderWidth: 2.0,
+                              // UPDATED: Red glow for offline, blue glow for online
+                              customBoxShadow: isConnected ? [
+                                BoxShadow(
+                                  color: kOnlineBorder.withOpacity(0.15),
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ] : [
+                                BoxShadow(
+                                  color: kOfflineBorder.withOpacity(0.4),
+                                  blurRadius: 20,
+                                  spreadRadius: 2,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
                               child: SensorCard(
                                 width: cardW, height: cardH, type: items[i],
                                 value: _getSensorValue(deviceData, items[i]),
@@ -906,96 +918,6 @@ class _GlassStatCard extends StatelessWidget {
           Text(value, style: TextStyle(fontSize: isDate ? 12 : 20, fontWeight: FontWeight.bold, color: kTextDark, letterSpacing: -0.5), maxLines: 1, overflow: TextOverflow.ellipsis),
         ],
       ),
-    );
-  }
-}
-
-class _SessionTimerText extends StatefulWidget {
-  const _SessionTimerText({Key? key}) : super(key: key);
-  @override
-  State<_SessionTimerText> createState() => _SessionTimerTextState();
-}
-
-class _SessionTimerTextState extends State<_SessionTimerText> {
-  final _sessionManager = SessionManager();
-  late StreamSubscription<int> _timeSubscription;
-  String _remainingTime = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _remainingTime = _sessionManager.getFormattedRemainingTime();
-    _timeSubscription = _sessionManager.onRemainingTimeChanged.listen((seconds) {
-      if (mounted) setState(() => _remainingTime = _sessionManager.getFormattedRemainingTime());
-    });
-  }
-
-  @override
-  void dispose() { _timeSubscription.cancel(); super.dispose(); }
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.timer_outlined, size: 12, color: kTextLight),
-        const SizedBox(width: 6),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Session Timeout', style: TextStyle(fontSize: 8, color: kTextLight, fontWeight: FontWeight.bold)),
-            Text(_remainingTime, style: const TextStyle(fontSize: 10, color: kTextDark, fontWeight: FontWeight.w600, height: 1.1)),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _LoggedInTimerText extends StatefulWidget {
-  const _LoggedInTimerText({Key? key}) : super(key: key);
-  @override
-  State<_LoggedInTimerText> createState() => _LoggedInTimerTextState();
-}
-
-class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
-  Timer? _timer;
-  int _secondsElapsed = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (mounted) setState(() => _secondsElapsed++);
-    });
-  }
-
-  @override
-  void dispose() { _timer?.cancel(); super.dispose(); }
-
-  String _formatElapsedTime() {
-    final minutes = (_secondsElapsed / 60).floor().toString().padLeft(2, '0');
-    final seconds = (_secondsElapsed % 60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.access_time, size: 12, color: kTextLight),
-        const SizedBox(width: 6),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Login Time', style: TextStyle(fontSize: 8, color: kTextLight, fontWeight: FontWeight.bold)),
-            Text(_formatElapsedTime(), style: const TextStyle(fontSize: 10, color: kTextDark, fontWeight: FontWeight.w600, height: 1.1)),
-          ],
-        ),
-      ],
     );
   }
 }
