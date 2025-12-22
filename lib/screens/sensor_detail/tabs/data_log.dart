@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
 
@@ -181,7 +182,7 @@ class _DataLogTabState extends State<DataLogTab> {
       child: Row(
         children: [
           Expanded(
-            child: TextField(
+            child: OnscreenKeyboardTextFormField(
               controller: _searchController,
               onChanged: _onSearchChanged,
               style: const TextStyle(fontSize: 13),

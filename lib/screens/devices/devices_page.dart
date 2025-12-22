@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
@@ -456,7 +457,7 @@ class _DevicesPageState extends State<DevicesPage> {
               const SizedBox(width: 12),
               Expanded(
                 // REPLACED OnscreenKeyboardTextField with standard TextField + manual hook
-                child: TextField(
+                child: OnscreenKeyboardTextFormField(
                   controller: _searchController,
                   // IMPORTANT: Force open keyboard on tap
                   onTap: _showVirtualKeyboard,

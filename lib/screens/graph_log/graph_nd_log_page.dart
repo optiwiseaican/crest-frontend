@@ -1,6 +1,7 @@
 // graph_nd_log_page.dart
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -344,7 +345,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 6),
-        TextField(
+        OnscreenKeyboardTextFormField(
           controller: controller,
           style: const TextStyle(fontSize: 13),
           decoration: InputDecoration(

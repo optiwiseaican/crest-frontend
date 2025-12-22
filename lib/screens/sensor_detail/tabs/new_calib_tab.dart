@@ -595,68 +595,161 @@ class _CalibrationTabState extends State<CalibrationTab> {
   void _showCalibrationDetails(CalibrationData cal) {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(
-          'Calibration Details',
-          style: TextStyle(fontSize: 14),
-        ),
-        content: SingleChildScrollView(
+      builder: (context) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 400),
+          padding: const EdgeInsets.all(24),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _detailRow('Device', cal.deviceId),
-              _detailRow('Mode', cal.mode == '5_point' ? '5-Point' : '3-Point'),
-              _detailRow('Date', cal.timestamp.substring(0, 16)),
-              _detailRow(
-                'Temperature',
-                '${cal.temperature.toStringAsFixed(1)}°C',
-              ),
+              // Header
               Row(
                 children: [
-                  const Text('Slope: ', style: TextStyle(fontSize: 11)),
-                  Text(
-                    '${cal.slopeAverage.toStringAsFixed(1)}%',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: _getSlopeColor(cal.slopeAverage),
+                  Icon(Icons.analytics_outlined, color: Colors.blue.shade700, size: 24),
+                  const SizedBox(width: 12),
+                  const Text(
+                    'Calibration Details',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
+                ],
+              ),
+              const Divider(height: 32),
+
+              // Main Info Grid-style
+              _buildProfessionalRow('Device ID', cal.deviceId),
+              _buildProfessionalRow('Calibration Mode', cal.mode == '5_point' ? '5-Point' : '3-Point'),
+              _buildProfessionalRow('Timestamp', cal.timestamp.substring(0, 16)),
+              _buildProfessionalRow('Temperature', '${cal.temperature.toStringAsFixed(1)}°C'),
+
+              // Slope with status indicator
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text('Efficiency Slope', style: TextStyle(color: Colors.grey, fontSize: 13)),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: _getSlopeColor(cal.slopeAverage).withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        '${cal.slopeAverage.toStringAsFixed(1)}%',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.bold,
+                          color: _getSlopeColor(cal.slopeAverage),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 20),
+              const Text(
+                'CALIBRATION POINTS',
+                style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 11,
+                    letterSpacing: 1.1,
+                    color: Colors.grey
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              // Points List
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: cal.points.map((p) => _buildPointItem(p)).toList(),
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 24),
+
+              // Actions
+              Row(
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text('Close', style: TextStyle(color: Colors.grey.shade700)),
+                  ),
+                  const SizedBox(width: 8),
+                  ElevatedButton.icon(
+                    onPressed: () async {
+                      // 1. Close the dialog immediately
+                      Navigator.pop(context);
+
+                      // 2. Trigger the print action
+                      await _printCalibration(cal);
+                    },
+                    icon: const Icon(Icons.print_rounded, size: 18),
+                    label: const Text('Print Report'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.blue.shade700,
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
-              const Text(
-                'Calibration Points:',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 11),
-              ),
-              const SizedBox(height: 4),
-              ...cal.points.map(
-                (p) => Padding(
-                  padding: const EdgeInsets.only(left: 6, top: 2),
-                  child: Text(
-                    'Step ${p.step + 1}: ${p.bufferName}\n  → ${p.capturedVoltage.toStringAsFixed(2)} mV at ${p.datetime.substring(11, 19)}',
-                    style: const TextStyle(fontSize: 10),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+      ),
+    );
+  }
+
+// Helper widget for a cleaner row layout
+  Widget _buildProfessionalRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+        ],
+      ),
+    );
+  }
+
+// Helper widget for calibration point items
+  Widget _buildPointItem(var p) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 12,
+            backgroundColor: Colors.blue.shade100,
+            child: Text('${p.step + 1}', style: TextStyle(fontSize: 10, color: Colors.blue.shade800, fontWeight: FontWeight.bold)),
           ),
-          ElevatedButton.icon(
-            onPressed: () async {
-              await _printCalibration(cal);
-            },
-            icon: const Icon(Icons.print, size: 16),
-            label: const Text('Print'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.blue.shade600,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(p.bufferName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                Text(
+                  '${p.capturedVoltage.toStringAsFixed(2)} mV • ${p.datetime.substring(11, 19)}',
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                ),
+              ],
             ),
           ),
         ],

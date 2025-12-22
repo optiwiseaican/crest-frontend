@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async'; // Required for TimeoutException
 
 import '../../../services/api_service.dart';
 
@@ -27,6 +28,7 @@ class _SettingsTabState extends State<SettingsTab> {
   final String _accuracy = '±0.01 pH';
 
   bool _isLoadingDeviceId = true;
+  bool _isSaving = false; // Prevents multiple rapid save clicks
 
   @override
   void initState() {
@@ -73,16 +75,25 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Future<void> _saveSettings() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('auto_temp_compensation', _autoTempCompensation);
-    await prefs.setString('electrode_serial', _serialNumberController.text);
-    await prefs.setString('batch_number', _batchIdController.text);
-    await prefs.setInt('calibration_capture_timer', _captureDelaySeconds);
+    if (_isSaving) return;
+
+    setState(() => _isSaving = true);
 
     try {
+      final prefs = await SharedPreferences.getInstance();
+
+      // Save local preferences
+      await prefs.setBool('auto_temp_compensation', _autoTempCompensation);
+      await prefs.setString('electrode_serial', _serialNumberController.text);
+      await prefs.setString('batch_number', _batchIdController.text);
+      await prefs.setInt('calibration_capture_timer', _captureDelaySeconds);
+
+      // Save Device ID to backend ONLY if it changed or is not empty
       final newDeviceId = _deviceIdController.text.trim();
       if (newDeviceId.isNotEmpty) {
+        // The timeout is now handled inside ApiService.updateDeviceId
         await ApiService.updateDeviceId(newDeviceId);
+
         if (widget.onDeviceIdUpdated != null) {
           widget.onDeviceIdUpdated!(newDeviceId);
         }
@@ -101,12 +112,14 @@ class _SettingsTabState extends State<SettingsTab> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error saving device ID: $e'),
+            content: Text('Error: ${e.toString()}'),
             backgroundColor: Colors.red,
             duration: Duration(seconds: 3),
           ),
         );
       }
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
     }
   }
 
@@ -116,6 +129,7 @@ class _SettingsTabState extends State<SettingsTab> {
     );
     showDialog(
       context: context,
+      barrierDismissible: false, // Prevent accidental dismissal during input
       builder: (context) => AlertDialog(
         title: const Text('⏱️ Auto-Capture Timer'),
         content: Column(
@@ -140,12 +154,18 @@ class _SettingsTabState extends State<SettingsTab> {
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () async {
+            onPressed: () {
               final value = int.tryParse(controller.text);
               if (value != null && value > 0 && value <= 300) {
                 setState(() => _captureDelaySeconds = value);
-                await _saveSettings();
-                if (mounted) Navigator.pop(context);
+
+                // FIX: Close dialog first to free up the RPi UI thread
+                Navigator.pop(context);
+
+                // FIX: Delay the heavy save operation until after the UI has updated
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  _saveSettings();
+                });
               }
             },
             child: const Text('Set'),
@@ -167,37 +187,35 @@ class _SettingsTabState extends State<SettingsTab> {
     await prefs.setBool('auto_temp_compensation', true);
     await prefs.setInt('calibration_capture_timer', 30);
     await prefs.setString('electrode_serial', '');
-    await prefs.setString('batch_id', '');
+    await prefs.setString('batch_number', '');
 
     await _loadDeviceId();
-    if (widget.onDeviceIdUpdated != null) {
-      widget.onDeviceIdUpdated!(_deviceIdController.text);
-    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      color: Colors.grey.shade50,
-      padding: const EdgeInsets.all(16),
-      child: SingleChildScrollView(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Left: Sensor Configuration (2/3 space)
-            Expanded(
-              flex: 2,
-              child: _buildSensorConfigurationCard(),
+    return Stack(
+      children: [
+        Container(
+          color: Colors.grey.shade50,
+          padding: const EdgeInsets.all(16),
+          child: SingleChildScrollView(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 2, child: _buildSensorConfigurationCard()),
+                const SizedBox(width: 16),
+                Expanded(flex: 1, child: _buildSensorInformationCard()),
+              ],
             ),
-            const SizedBox(width: 16),
-            // Right: Sensor Information (1/3 space)
-            Expanded(
-              flex: 1,
-              child: _buildSensorInformationCard(),
-            ),
-          ],
+          ),
         ),
-      ),
+        if (_isSaving)
+          Container(
+            color: Colors.black26,
+            child: const Center(child: CircularProgressIndicator()),
+          ),
+      ],
     );
   }
 
@@ -212,17 +230,11 @@ class _SettingsTabState extends State<SettingsTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Sensor Configuration',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: Colors.black87,
-            ),
-          ),
+          const Text('Sensor Configuration',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 24),
           _isLoadingDeviceId
-              ? const Center(child: CircularProgressIndicator())
+              ? const LinearProgressIndicator()
               : _buildTextField(
             label: 'Device ID',
             controller: _deviceIdController,
@@ -258,22 +270,18 @@ class _SettingsTabState extends State<SettingsTab> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('Auto Temperature Compensation',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.black87)),
-                const SizedBox(height: 4),
-                Text('Automatically adjust for temperature',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600])),
-              ],
-            ),
+          const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Auto Temperature Compensation',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              Text('Automatically adjust for temperature',
+                  style: TextStyle(fontSize: 12, color: Colors.grey)),
+            ],
           ),
           Switch(
             value: _autoTempCompensation,
             onChanged: (v) => setState(() => _autoTempCompensation = v),
-            activeTrackColor: Colors.blue,
           ),
         ],
       ),
@@ -291,15 +299,14 @@ class _SettingsTabState extends State<SettingsTab> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(
+          const Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Auto-capture Timer',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.black87)),
-                const SizedBox(height: 4),
+                Text('Auto-capture Timer',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 Text('Time delay before capturing calibration data',
-                    style: TextStyle(fontSize: 12, color: Colors.grey[600])),
+                    style: TextStyle(fontSize: 12, color: Colors.grey)),
               ],
             ),
           ),
@@ -312,14 +319,9 @@ class _SettingsTabState extends State<SettingsTab> {
                 border: Border.all(color: Colors.blue.shade300),
                 borderRadius: BorderRadius.circular(5),
               ),
-              child: Row(
-                children: [
-                  Icon(Icons.timer, size: 16, color: Colors.blue.shade700),
-                  const SizedBox(width: 8),
-                  Text('$_captureDelaySeconds s',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.blue.shade700)),
-                ],
-              ),
+              child: Text('$_captureDelaySeconds s',
+                  style: TextStyle(
+                      fontWeight: FontWeight.bold, color: Colors.blue.shade700)),
             ),
           ),
         ],
@@ -331,29 +333,17 @@ class _SettingsTabState extends State<SettingsTab> {
     return Row(
       children: [
         ElevatedButton.icon(
-          onPressed: _saveSettings,
-          icon: const Icon(Icons.save, size: 18),
-          label: const Text('Save Settings'),
+          onPressed: _isSaving ? null : _saveSettings,
+          icon: const Icon(Icons.save),
+          label: Text(_isSaving ? 'Saving...' : 'Save Settings'),
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.blue,
             foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
           ),
         ),
         const SizedBox(width: 12),
         OutlinedButton(
-          onPressed: _resetToDefault,
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.black87,
-            side: BorderSide(color: Colors.grey.shade300),
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
+          onPressed: _isSaving ? null : _resetToDefault,
           child: const Text('Reset to Default'),
         ),
       ],
@@ -369,45 +359,16 @@ class _SettingsTabState extends State<SettingsTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Colors.black87,
-          ),
-        ),
+        Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
         const SizedBox(height: 8),
         OnscreenKeyboardTextFormField(
           controller: controller,
-          style: const TextStyle(fontSize: 14),
           decoration: InputDecoration(
             hintText: hintText,
-            hintStyle: TextStyle(
-              fontSize: 13,
-              color: Colors.grey.shade400,
-            ),
-            prefixIcon: prefixIcon != null
-                ? Icon(prefixIcon, size: 20, color: Colors.grey.shade600)
-                : null,
+            prefixIcon: Icon(prefixIcon),
             filled: true,
             fillColor: Colors.grey.shade50,
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: BorderSide(color: Colors.grey.shade300),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(8),
-              borderSide: const BorderSide(color: Colors.blue, width: 2),
-            ),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 12,
-            ),
+            border: const OutlineInputBorder(),
           ),
         ),
       ],
@@ -425,14 +386,8 @@ class _SettingsTabState extends State<SettingsTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Sensor Information',
-            style: TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: Colors.black87,
-            ),
-          ),
+          const Text('Sensor Information',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
           const SizedBox(height: 24),
           _buildInfoItem('Model', 'pH Electrode'),
           const SizedBox(height: 20),
@@ -450,23 +405,9 @@ class _SettingsTabState extends State<SettingsTab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            color: Colors.grey.shade600,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
+        Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey)),
         const SizedBox(height: 6),
-        Text(
-          value,
-          style: const TextStyle(
-            fontSize: 14,
-            color: Colors.black87,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
       ],
     );
   }

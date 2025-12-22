@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
 import 'dart:math';
@@ -220,7 +221,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
 
     _intervalTimer = Timer.periodic(
       _currentIntervalDuration,
-          (_) => _createIntervalLog(),
+      (_) => _createIntervalLog(),
     );
   }
 
@@ -248,9 +249,17 @@ class _MeasurementTabState extends State<MeasurementTab> {
             children: [
               _buildDialogField('Batch Number', batchController, Icons.qr_code),
               const SizedBox(height: 12),
-              _buildDialogField('Product Name', productController, Icons.science),
+              _buildDialogField(
+                'Product Name',
+                productController,
+                Icons.science,
+              ),
               const SizedBox(height: 12),
-              _buildDialogField('Plant / Company', plantController, Icons.factory),
+              _buildDialogField(
+                'Plant / Company',
+                plantController,
+                Icons.factory,
+              ),
             ],
           ),
         ),
@@ -288,10 +297,10 @@ class _MeasurementTabState extends State<MeasurementTab> {
   }
 
   Widget _buildDialogField(
-      String label,
-      TextEditingController controller,
-      IconData icon,
-      ) {
+    String label,
+    TextEditingController controller,
+    IconData icon,
+  ) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -300,13 +309,16 @@ class _MeasurementTabState extends State<MeasurementTab> {
           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 6),
-        TextField(
+        OnscreenKeyboardTextFormField(
           controller: controller,
           style: const TextStyle(fontSize: 13),
           decoration: InputDecoration(
             prefixIcon: Icon(icon, size: 18),
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-            contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: 10,
+            ),
           ),
         ),
       ],
@@ -329,7 +341,9 @@ class _MeasurementTabState extends State<MeasurementTab> {
     if (deviceData.calibrationActive) return 'In Progress';
 
     final lastCalib = deviceData.lastCalibration;
-    if (lastCalib == null || lastCalib.isEmpty || lastCalib.toLowerCase() == 'never') {
+    if (lastCalib == null ||
+        lastCalib.isEmpty ||
+        lastCalib.toLowerCase() == 'never') {
       return 'Not Calibrated';
     }
 
@@ -370,7 +384,9 @@ class _MeasurementTabState extends State<MeasurementTab> {
   String _getLastCalibrationText() {
     final lastCalib = widget.deviceData.lastCalibration;
 
-    if (lastCalib == null || lastCalib.isEmpty || lastCalib.toLowerCase() == 'never') {
+    if (lastCalib == null ||
+        lastCalib.isEmpty ||
+        lastCalib.toLowerCase() == 'never') {
       return 'Never calibrated';
     }
 
@@ -445,7 +461,11 @@ class _MeasurementTabState extends State<MeasurementTab> {
             children: [
               Row(
                 children: [
-                  Icon(Icons.science_outlined, size: 18, color: Colors.blue.shade700),
+                  Icon(
+                    Icons.science_outlined,
+                    size: 18,
+                    color: Colors.blue.shade700,
+                  ),
                   const SizedBox(width: 8),
                   const Text(
                     'pH Level',
@@ -454,7 +474,10 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 ],
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.green.shade50,
                   borderRadius: BorderRadius.circular(12),
@@ -546,11 +569,18 @@ class _MeasurementTabState extends State<MeasurementTab> {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.thermostat, size: 18, color: Colors.blue.shade600),
+                    Icon(
+                      Icons.thermostat,
+                      size: 18,
+                      color: Colors.blue.shade600,
+                    ),
                     const SizedBox(width: 8),
                     const Text(
                       'Temperature',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
@@ -603,7 +633,10 @@ class _MeasurementTabState extends State<MeasurementTab> {
                     const Expanded(
                       child: Text(
                         'Sensor Potential:',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -669,7 +702,10 @@ class _MeasurementTabState extends State<MeasurementTab> {
                     const Expanded(
                       child: Text(
                         'Calibrated Status',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -680,7 +716,10 @@ class _MeasurementTabState extends State<MeasurementTab> {
                   children: [
                     const Text(
                       'Status :',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                     const SizedBox(width: 6),
                     Expanded(
@@ -723,18 +762,30 @@ class _MeasurementTabState extends State<MeasurementTab> {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.sensors, size: 18, color: Colors.blue.shade600),
+                        Icon(
+                          Icons.sensors,
+                          size: 18,
+                          color: Colors.blue.shade600,
+                        ),
                         const SizedBox(width: 8),
                         const Text(
                           'Sensor Status',
-                          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ],
                     ),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
                       decoration: BoxDecoration(
-                        color: isOnline ? Colors.green.shade50 : Colors.red.shade50,
+                        color: isOnline
+                            ? Colors.green.shade50
+                            : Colors.red.shade50,
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Text(
@@ -742,7 +793,9 @@ class _MeasurementTabState extends State<MeasurementTab> {
                         style: TextStyle(
                           fontSize: 10,
                           fontWeight: FontWeight.w600,
-                          color: isOnline ? Colors.green.shade700 : Colors.red.shade700,
+                          color: isOnline
+                              ? Colors.green.shade700
+                              : Colors.red.shade700,
                         ),
                       ),
                     ),
@@ -754,12 +807,17 @@ class _MeasurementTabState extends State<MeasurementTab> {
                     Icon(
                       Icons.wifi,
                       size: 14,
-                      color: isOnline ? Colors.green.shade600 : Colors.grey.shade600,
+                      color: isOnline
+                          ? Colors.green.shade600
+                          : Colors.grey.shade600,
                     ),
                     const SizedBox(width: 6),
                     const Text(
                       'Connectivity: ',
-                      style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                     Expanded(
                       child: Text(
@@ -767,7 +825,9 @@ class _MeasurementTabState extends State<MeasurementTab> {
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
-                          color: isOnline ? Colors.green.shade700 : Colors.red.shade700,
+                          color: isOnline
+                              ? Colors.green.shade700
+                              : Colors.red.shade700,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -800,7 +860,11 @@ class _MeasurementTabState extends State<MeasurementTab> {
             children: [
               Row(
                 children: [
-                  Icon(Icons.analytics_outlined, size: 20, color: Colors.grey.shade700),
+                  Icon(
+                    Icons.analytics_outlined,
+                    size: 20,
+                    color: Colors.grey.shade700,
+                  ),
                   const SizedBox(width: 8),
                   const Text(
                     'Logging Controls',
@@ -819,7 +883,10 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2563EB),
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(6),
                   ),
@@ -848,16 +915,18 @@ class _MeasurementTabState extends State<MeasurementTab> {
                       duration: const Duration(milliseconds: 200),
                       margin: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
-                        color: !_isManualMode ? primaryColor : Colors.transparent,
+                        color: !_isManualMode
+                            ? primaryColor
+                            : Colors.transparent,
                         borderRadius: BorderRadius.circular(7),
                         boxShadow: !_isManualMode
                             ? [
-                          BoxShadow(
-                            color: primaryColor.withOpacity(0.3),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          )
-                        ]
+                                BoxShadow(
+                                  color: primaryColor.withOpacity(0.3),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
                             : [],
                       ),
                       child: Center(
@@ -866,7 +935,9 @@ class _MeasurementTabState extends State<MeasurementTab> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: !_isManualMode ? Colors.white : Colors.grey.shade700,
+                            color: !_isManualMode
+                                ? Colors.white
+                                : Colors.grey.shade700,
                           ),
                         ),
                       ),
@@ -884,16 +955,18 @@ class _MeasurementTabState extends State<MeasurementTab> {
                       duration: const Duration(milliseconds: 200),
                       margin: const EdgeInsets.all(4),
                       decoration: BoxDecoration(
-                        color: _isManualMode ? primaryColor : Colors.transparent,
+                        color: _isManualMode
+                            ? primaryColor
+                            : Colors.transparent,
                         borderRadius: BorderRadius.circular(7),
                         boxShadow: _isManualMode
                             ? [
-                          BoxShadow(
-                            color: primaryColor.withOpacity(0.3),
-                            blurRadius: 4,
-                            offset: const Offset(0, 2),
-                          )
-                        ]
+                                BoxShadow(
+                                  color: primaryColor.withOpacity(0.3),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
                             : [],
                       ),
                       child: Center(
@@ -902,7 +975,9 @@ class _MeasurementTabState extends State<MeasurementTab> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: _isManualMode ? Colors.white : Colors.grey.shade700,
+                            color: _isManualMode
+                                ? Colors.white
+                                : Colors.grey.shade700,
                           ),
                         ),
                       ),
@@ -913,7 +988,10 @@ class _MeasurementTabState extends State<MeasurementTab> {
             ),
           ),
           const SizedBox(height: 20),
-          if (_isManualMode) _buildManualModeContent(primaryColor) else _buildIntervalModeContent(primaryColor),
+          if (_isManualMode)
+            _buildManualModeContent(primaryColor)
+          else
+            _buildIntervalModeContent(primaryColor),
         ],
       ),
     );
@@ -927,13 +1005,17 @@ class _MeasurementTabState extends State<MeasurementTab> {
           children: [
             Expanded(
               child: ElevatedButton(
-                onPressed: _isIntervalLogging ? null : () => _createManualLog(shouldPrint: false),
+                onPressed: _isIntervalLogging
+                    ? null
+                    : () => _createManualLog(shouldPrint: false),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.grey.shade900,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
                 child: const Text(
                   'Record Log',
@@ -944,13 +1026,17 @@ class _MeasurementTabState extends State<MeasurementTab> {
             const SizedBox(width: 12),
             Expanded(
               child: ElevatedButton(
-                onPressed: _isIntervalLogging ? null : () => _createManualLog(shouldPrint: true),
+                onPressed: _isIntervalLogging
+                    ? null
+                    : () => _createManualLog(shouldPrint: true),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.grey.shade900,
                   foregroundColor: Colors.white,
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
                 ),
                 child: const Text(
                   'Record & Print',
@@ -981,20 +1067,30 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 value: _intervalValue,
                 decoration: InputDecoration(
                   isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: BorderSide(color: Colors.grey.shade300),
                   ),
                 ),
                 items: [1, 5, 10, 15, 30, 45, 60].map((val) {
-                  return DropdownMenuItem(value: val, child: Text(val.toString(), style: const TextStyle(fontSize: 13)));
+                  return DropdownMenuItem(
+                    value: val,
+                    child: Text(
+                      val.toString(),
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  );
                 }).toList(),
                 onChanged: _isIntervalLogging
                     ? null
                     : (value) {
-                  if (value != null) setState(() => _intervalValue = value);
-                },
+                        if (value != null)
+                          setState(() => _intervalValue = value);
+                      },
               ),
             ),
             const SizedBox(width: 8),
@@ -1004,22 +1100,35 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 value: _intervalUnit,
                 decoration: InputDecoration(
                   isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(8),
                     borderSide: BorderSide(color: Colors.grey.shade300),
                   ),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'seconds', child: Text('Seconds', style: TextStyle(fontSize: 13))),
-                  DropdownMenuItem(value: 'minutes', child: Text('Minutes', style: TextStyle(fontSize: 13))),
-                  DropdownMenuItem(value: 'hours', child: Text('Hours', style: TextStyle(fontSize: 13))),
+                  DropdownMenuItem(
+                    value: 'seconds',
+                    child: Text('Seconds', style: TextStyle(fontSize: 13)),
+                  ),
+                  DropdownMenuItem(
+                    value: 'minutes',
+                    child: Text('Minutes', style: TextStyle(fontSize: 13)),
+                  ),
+                  DropdownMenuItem(
+                    value: 'hours',
+                    child: Text('Hours', style: TextStyle(fontSize: 13)),
+                  ),
                 ],
                 onChanged: _isIntervalLogging
                     ? null
                     : (value) {
-                  if (value != null) setState(() => _intervalUnit = value);
-                },
+                        if (value != null)
+                          setState(() => _intervalUnit = value);
+                      },
               ),
             ),
           ],
@@ -1028,22 +1137,34 @@ class _MeasurementTabState extends State<MeasurementTab> {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton(
-            onPressed: _isIntervalLogging ? _stopIntervalLogging : _startIntervalLogging,
+            onPressed: _isIntervalLogging
+                ? _stopIntervalLogging
+                : _startIntervalLogging,
             style: ElevatedButton.styleFrom(
-              backgroundColor: _isIntervalLogging ? Colors.red.shade600 : primaryColor,
+              backgroundColor: _isIntervalLogging
+                  ? Colors.red.shade600
+                  : primaryColor,
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 14),
               elevation: 0,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(_isIntervalLogging ? Icons.stop : Icons.play_arrow, size: 18),
+                Icon(
+                  _isIntervalLogging ? Icons.stop : Icons.play_arrow,
+                  size: 18,
+                ),
                 const SizedBox(width: 8),
                 Text(
                   _isIntervalLogging ? 'Stop Logging' : 'Start logging',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ],
             ),
@@ -1151,76 +1272,84 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 ? const Center(child: CircularProgressIndicator())
                 : _logs.isEmpty
                 ? Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.inbox, size: 48, color: Colors.grey.shade400),
-                  const SizedBox(height: 12),
-                  Text(
-                    'No logs yet',
-                    style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-                  ),
-                ],
-              ),
-            )
-                : ListView.separated(
-              padding: EdgeInsets.zero,
-              itemCount: _currentLogs.length,
-              separatorBuilder: (_, __) => Divider(
-                height: 1,
-                color: Colors.grey.shade200,
-              ),
-              itemBuilder: (context, index) {
-                final log = _currentLogs[index];
-                final timestamp = DateFormat('yyyy-MM-dd HH:mm:ss').format(
-                  DateTime.parse(log.dateTime),
-                );
-                final userName = log.userName ?? 'admin';
-
-                return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 70,
-                        child: Text(
-                          log.displayId,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.inbox,
+                          size: 48,
+                          color: Colors.grey.shade400,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          'No logs yet',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey.shade600,
                           ),
                         ),
-                      ),
-                      Expanded(
-                        flex: 2,
-                        child: Text(
-                          timestamp,
-                          style: const TextStyle(fontSize: 11),
+                      ],
+                    ),
+                  )
+                : ListView.separated(
+                    padding: EdgeInsets.zero,
+                    itemCount: _currentLogs.length,
+                    separatorBuilder: (_, __) =>
+                        Divider(height: 1, color: Colors.grey.shade200),
+                    itemBuilder: (context, index) {
+                      final log = _currentLogs[index];
+                      final timestamp = DateFormat(
+                        'yyyy-MM-dd HH:mm:ss',
+                      ).format(DateTime.parse(log.dateTime));
+                      final userName = log.userName ?? 'admin';
+
+                      return Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
                         ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          log.ph.toStringAsFixed(2),
-                          style: const TextStyle(fontSize: 11),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 70,
+                              child: Text(
+                                log.displayId,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              flex: 2,
+                              child: Text(
+                                timestamp,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                log.ph.toStringAsFixed(2),
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                '${log.temperature.toStringAsFixed(1)}°C',
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                userName,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          '${log.temperature.toStringAsFixed(1)}°C',
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                      ),
-                      Expanded(
-                        child: Text(
-                          userName,
-                          style: const TextStyle(fontSize: 11),
-                        ),
-                      ),
-                    ],
+                      );
+                    },
                   ),
-                );
-              },
-            ),
           ),
           if (_logs.isNotEmpty)
             Container(
@@ -1246,7 +1375,10 @@ class _MeasurementTabState extends State<MeasurementTab> {
                   const SizedBox(width: 8),
                   Text(
                     'Page ${_currentPage + 1}',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(width: 8),
                   IconButton(
@@ -1255,7 +1387,10 @@ class _MeasurementTabState extends State<MeasurementTab> {
                     constraints: const BoxConstraints(),
                     iconSize: 20,
                     color: Colors.grey.shade700,
-                    onPressed: ((_currentPage + 1) * _rowsPerPage < _logs.length) ? _nextPage : null,
+                    onPressed:
+                        ((_currentPage + 1) * _rowsPerPage < _logs.length)
+                        ? _nextPage
+                        : null,
                   ),
                 ],
               ),
