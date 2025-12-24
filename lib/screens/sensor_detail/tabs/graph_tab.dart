@@ -1,14 +1,16 @@
-// graph_tab.dart (UPDATED: 0-14 pH Y-Axis, 0-30s X-Axis)
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
-import '../../../models/device_data.dart';
-import '../../../state/device_store.dart';
+
+import '../../../services/websocket_service_new.dart';
 
 class GraphTab extends StatefulWidget {
-  final DeviceData data;
+  final String sensorId;
 
-  const GraphTab({super.key, required this.data});
+  const GraphTab({
+    Key? key,
+    required this.sensorId,
+  }) : super(key: key);
 
   @override
   State<GraphTab> createState() => _GraphTabState();
@@ -22,20 +24,36 @@ class _GraphTabState extends State<GraphTab> {
   bool _isRecording = false;
   String _selectedMode = 'Live';
 
-  // --- CONFIGURATION CONSTANTS ---
-  static const int _windowDurationSeconds = 30; // X-Axis Range
-  static const double _yAxisMax = 14.0;         // Y-Axis Range
+  static const int _windowDurationSeconds = 30;
+  static const double _yAxisMax = 14.0;
+
+  StreamSubscription? _wsSubscription;
 
   @override
   void initState() {
     super.initState();
     _startRecording();
+    _connectWebSocket();
   }
 
   @override
   void dispose() {
     _stopRecording();
+    _wsSubscription?.cancel();
     super.dispose();
+  }
+
+  void _connectWebSocket() {
+    _wsSubscription = WebSocketService().stream.listen((data) {
+      if (data['sensors'] != null && _isRecording) {
+        final sensorsData = data['sensors'] as Map<String, dynamic>;
+
+        if (sensorsData.containsKey(widget.sensorId)) {
+          final sensorData = sensorsData[widget.sensorId];
+          _recordDataPointFromWebSocket(sensorData);
+        }
+      }
+    });
   }
 
   void _startRecording() {
@@ -43,12 +61,6 @@ class _GraphTabState extends State<GraphTab> {
 
     setState(() {
       _isRecording = true;
-    });
-
-    _recordDataPoint();
-
-    _recordTimer = Timer.periodic(Duration(seconds: _intervalSeconds), (timer) {
-      _recordDataPoint();
     });
   }
 
@@ -60,14 +72,12 @@ class _GraphTabState extends State<GraphTab> {
     });
   }
 
-  void _recordDataPoint() {
-    if (!mounted) return;
+  void _recordDataPointFromWebSocket(Map<String, dynamic> sensorData) {
+    if (!mounted || !_isRecording) return;
 
-    final deviceData = DeviceStore.I.device.value;
     final now = DateTime.now();
-
-    final phValue = double.tryParse(deviceData.pH) ?? 0.0;
-    final tempValue = double.tryParse(deviceData.temp) ?? 0.0;
+    final phValue = double.tryParse(sensorData['pH'] ?? '0') ?? 0.0;
+    final tempValue = double.tryParse(sensorData['temp'] ?? '0') ?? 0.0;
 
     final timeInSeconds = _dataPoints.isEmpty
         ? 0.0
@@ -81,8 +91,6 @@ class _GraphTabState extends State<GraphTab> {
         timeInSeconds: timeInSeconds,
       ));
 
-      // UPDATED: Keep enough points to fill the 30-second window
-      // (buffer size = window duration / interval)
       if (_dataPoints.length > (_windowDurationSeconds / _intervalSeconds)) {
         _dataPoints.removeAt(0);
         final firstTime = _dataPoints.first.timestamp;
@@ -130,13 +138,10 @@ class _GraphTabState extends State<GraphTab> {
         children: [
           _buildHeader(),
           const SizedBox(height: 16),
-
           Expanded(
             child: _buildGraph(),
           ),
-
           const SizedBox(height: 16),
-
           _buildStatsCards(),
         ],
       ),
@@ -217,10 +222,9 @@ class _GraphTabState extends State<GraphTab> {
           ? _buildEmptyState()
           : SfCartesianChart(
         primaryXAxis: NumericAxis(
-          // UPDATED: Fixed X-Axis range 0 to 30 seconds
           minimum: 0,
           maximum: 30,
-          interval: 5, // Marks every 5 seconds
+          interval: 5,
           title: AxisTitle(
             text: 'Time (seconds)',
             textStyle: const TextStyle(
@@ -242,7 +246,6 @@ class _GraphTabState extends State<GraphTab> {
           labelFormat: '{value}s',
         ),
         primaryYAxis: NumericAxis(
-          // UPDATED: Fixed Y-Axis range 0 to 14 pH
           minimum: 0,
           maximum: 14,
           interval: 2,

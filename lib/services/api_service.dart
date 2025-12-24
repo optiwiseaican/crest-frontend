@@ -55,6 +55,34 @@ class ApiService {
     }
   }
 
+  /// Get calibration status
+  static Future<Map<String, dynamic>> getCalibrationStatus() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/calibration/status'),
+      headers: await _getHeaders(),
+    );
+
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    } else {
+      throw Exception('Failed to get calibration status: ${response.body}');
+    }
+  }
+
+  /// Reset/Cancel calibration
+  static Future<Map<String, dynamic>> resetCalibration() async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/calibration/reset'),
+      headers: await _getHeaders(),
+    );
+
+    if (response.statusCode == 200) {
+      return jsonDecode(response.body);
+    } else {
+      throw Exception('Failed to reset calibration: ${response.body}');
+    }
+  }
+
   /// Cancel ongoing calibration
   static Future<Map<String, dynamic>> cancelCalibration() async {
     final token = await AuthService.getToken();
@@ -113,7 +141,7 @@ class ApiService {
 
   // ==================== CALIBRATION ====================
 
-  static Future<Map<String, dynamic>> startCalibration(String mode) async {
+  static Future<Map<String, dynamic>> startCalibration2(String mode) async {
     try {
       final headers = await _getHeaders();
       final response = await http.post(
@@ -134,7 +162,7 @@ class ApiService {
     }
   }
 
-  static Future<Map<String, dynamic>> captureBuffer(int step, double bufferPh) async {
+  static Future<Map<String, dynamic>> captureBuffer2(int step, double bufferPh) async {
     try {
       final headers = await _getHeaders();
       final response = await http.post(
@@ -158,7 +186,7 @@ class ApiService {
     }
   }
 
-  static Future<Map<String, dynamic>> finalizeCalibration() async {
+  static Future<Map<String, dynamic>> finalizeCalibration2() async {
     try {
       final headers = await _getHeaders();
       final response = await http.post(
@@ -233,46 +261,48 @@ class ApiService {
     }
   }
 
-  static Future<List<dynamic>> getCalibrationHistory({String? deviceId}) async {
+  static Future<Map<String, dynamic>> getCalibrationHistory({
+    String? deviceId,
+    String? sensorId,
+    int limit = 50,
+  }) async {
     try {
       final headers = await _getHeaders();
-      var url = '$baseUrl/api/calibration/history';
+      final queryParams = <String, String>{
+        'limit': limit.toString(),
+      };
+
       if (deviceId != null) {
-        url += '?device_id=$deviceId';
+        queryParams['device_id'] = deviceId;
+      }
+      if (sensorId != null) {
+        queryParams['sensor_id'] = sensorId;
       }
 
-      print('📡 Fetching calibration history: $url');
-
-      final response = await http.get(
-        Uri.parse(url),
-        headers: headers,
+      final uri = Uri.parse('$baseUrl/api/calibration/history').replace(
+        queryParameters: queryParams,
       );
+
+      print('📡 Fetching calibration history: $uri');
+
+      final response = await http.get(uri, headers: headers);
 
       print('📥 History response status: ${response.statusCode}');
       print('📥 History response body: ${response.body}');
 
       if (response.statusCode == 401) {
         await _handleUnauthorized();
-        return [];
+        return {'calibrations': []};
       }
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-
-        // Handle response properly - backend returns {"calibrations": [...]}
-        if (data is Map && data.containsKey('calibrations')) {
-          final calibrations = data['calibrations'];
-          if (calibrations is List) {
-            return calibrations;
-          }
-        }
-
-        return [];
+        return jsonDecode(response.body);
       }
-      return [];
+
+      return {'calibrations': []};
     } catch (e) {
       print('❌ Get calibration history error: $e');
-      return [];
+      return {'calibrations': []};
     }
   }
 
@@ -295,8 +325,7 @@ class ApiService {
       }
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['calibration'];
+        return jsonDecode(response.body);
       }
       return null;
     } catch (e) {
@@ -319,7 +348,7 @@ class ApiService {
       }
 
       if (response.statusCode != 200) {
-        throw Exception('Failed to delete calibration');
+        throw Exception('Failed to delete calibration: ${response.statusCode}');
       }
     } catch (e) {
       print('Delete calibration error: $e');
@@ -436,6 +465,247 @@ class ApiService {
     } catch (e) {
       print('Get sensor mode error: $e');
       rethrow;
+    }
+  }
+
+  // ==================== MULTI-SENSOR SUPPORT ====================
+
+  /// Get all sensors
+  static Future<Map<String, dynamic>> getSensors() async {
+    final response = await http.get(
+      Uri.parse('$baseUrl/api/sensors'),
+      headers: await _getHeaders(),
+    );
+
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load sensors');
+    }
+  }
+
+  /// Scan for sensors
+  static Future<Map<String, dynamic>> scanSensors() async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/sensors/scan'),
+      headers: await _getHeaders(),
+    );
+
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to scan sensors');
+    }
+  }
+
+  /// Update sensor name
+  static Future<void> updateSensorName(String sensorId, String friendlyName) async {
+    final response = await http.put(
+      Uri.parse('$baseUrl/api/sensors/$sensorId/name'),
+      headers: await _getHeaders(),
+      body: json.encode({'friendly_name': friendlyName}),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception('Failed to update sensor name');
+    }
+  }
+
+  /// Start calibration with sensor_id
+  static Future<Map<String, dynamic>> startCalibration(String mode, String sensorId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/calibration/start?sensor_id=$sensorId'),
+      headers: await _getHeaders(),
+      body: json.encode({'mode': mode}),
+    );
+
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to start calibration');
+    }
+  }
+
+  /// Capture buffer with sensor_id
+  static Future<Map<String, dynamic>> captureBuffer(
+      int bufferIndex,
+      double bufferPh,
+      String sensorId,
+      ) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/calibration/capture?sensor_id=$sensorId'),
+      headers: await _getHeaders(),
+      body: json.encode({
+        'buffer_index': bufferIndex,
+        'buffer_ph': bufferPh,
+      }),
+    );
+
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to capture buffer');
+    }
+  }
+
+  /// Finalize calibration with sensor_id
+  static Future<Map<String, dynamic>> finalizeCalibration(String sensorId) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/calibration/finalize?sensor_id=$sensorId'),
+      headers: await _getHeaders(),
+    );
+
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to finalize calibration');
+    }
+  }
+
+  // ==================== LOGS (MULTI-SENSOR) ====================
+
+  /// Get logs with optional sensor filtering
+  static Future<Map<String, dynamic>> getLogs({
+    String? sensorId,
+    int limit = 100,
+    int offset = 0,
+  }) async {
+    final queryParams = <String, String>{
+      'limit': limit.toString(),
+      'offset': offset.toString(),
+    };
+
+    if (sensorId != null) {
+      queryParams['sensor_id'] = sensorId;
+    }
+
+    final uri = Uri.parse('$baseUrl/api/logs/all').replace(
+      queryParameters: queryParams,
+    );
+
+    final response = await http.get(uri, headers: await _getHeaders());
+
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to load logs');
+    }
+  }
+
+  /// Create log with sensor_id
+  static Future<Map<String, dynamic>> createLog({
+    required double ph,
+    required double temperature,
+    required String field1,
+    required String field2,
+    required String field3,
+    required String customField1,
+    required String customField2,
+    required String sensorId,
+    String mode = '',
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/logs?sensor_id=$sensorId'),
+      headers: await _getHeaders(),
+      body: json.encode({
+        'ph': ph,
+        'temperature': temperature,
+        'field1': field1,
+        'field2': field2,
+        'field3': field3,
+        'custom_field_1': customField1,
+        'custom_field_2': customField2,
+        'mode': mode,
+      }),
+    );
+
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to create log');
+    }
+  }
+
+  /// Create log and print with sensor_id
+  static Future<Map<String, dynamic>> createLogAndPrint({
+    required double ph,
+    required double temperature,
+    required String field1,
+    required String field2,
+    required String field3,
+    required String customField1,
+    required String customField2,
+    required String sensorId,
+    String mode = '',
+  }) async {
+    final response = await http.post(
+      Uri.parse('$baseUrl/api/logs/create-and-print?sensor_id=$sensorId'),
+      headers: await _getHeaders(),
+      body: json.encode({
+        'ph': ph,
+        'temperature': temperature,
+        'field1': field1,
+        'field2': field2,
+        'field3': field3,
+        'custom_field_1': customField1,
+        'custom_field_2': customField2,
+        'mode': mode,
+      }),
+    );
+
+    if (response.statusCode == 200 || response.statusCode == 201) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to create and print log');
+    }
+  }
+
+  /// Export logs with optional sensor filtering
+  static Future<Map<String, dynamic>> exportLogs({
+    bool temporary = false,
+    String? sensorId,
+  }) async {
+    final queryParams = <String, String>{
+      'temporary': temporary.toString(),
+    };
+
+    if (sensorId != null) {
+      queryParams['sensor_id'] = sensorId;
+    }
+
+    final uri = Uri.parse('$baseUrl/api/logs/export').replace(
+      queryParameters: queryParams,
+    );
+
+    final response = await http.get(uri, headers: await _getHeaders());
+
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to export logs');
+    }
+  }
+
+  /// Clear temporary logs with optional sensor filtering
+  static Future<Map<String, dynamic>> clearTemporaryLogs({
+    String? sensorId,
+  }) async {
+    final queryParams = <String, String>{};
+
+    if (sensorId != null) {
+      queryParams['sensor_id'] = sensorId;
+    }
+
+    final uri = Uri.parse('$baseUrl/api/logs/temporary').replace(
+      queryParameters: queryParams,
+    );
+
+    final response = await http.delete(uri, headers: await _getHeaders());
+
+    if (response.statusCode == 200) {
+      return json.decode(response.body);
+    } else {
+      throw Exception('Failed to clear temporary logs');
     }
   }
 

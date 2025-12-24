@@ -1,442 +1,354 @@
 import 'dart:async';
+import 'package:crest_ui/services/websocket_service_new.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:intl/intl.dart';
-import 'dart:math';
 
-import '../../../models/device_data.dart';
-import '../../../models/log_entry.dart';
-import '../../../services/log_service.dart';
-import '../../../state/device_store.dart';
+import '../../../services/api_service.dart';
+import '../../../services/websocket_service.dart';
 
 class MeasurementTab extends StatefulWidget {
-  final DeviceData deviceData;
+  final String sensorId;
 
-  const MeasurementTab({Key? key, required this.deviceData}) : super(key: key);
+  const MeasurementTab({
+    Key? key,
+    required this.sensorId,
+  }) : super(key: key);
 
   @override
   State<MeasurementTab> createState() => _MeasurementTabState();
 }
 
-class _MeasurementTabState extends State<MeasurementTab> {
-  String _batchNumber = '';
-  String _productName = '';
-  String _plantCompany = '';
+class _MeasurementTabState extends State<MeasurementTab> with SingleTickerProviderStateMixin {
+  // Real-time data
+  String pH = '--';
+  String temperature = '--';
+  String voltage = '--';
+  String status = 'UNKNOWN';
+  bool isCalibrated = false;
+  bool isConnected = false;
+  String dataSource = 'unknown';
 
-  bool _isManualMode = true;
+  // Battery & System
+  String battery = '--';
+  String deviceId = 'EPT2006';
 
-  // Interval Logic Variables
-  int _intervalValue = 30;
-  String _intervalUnit = 'seconds'; // 'seconds', 'minutes', 'hours'
-  Timer? _intervalTimer;
-  bool _isIntervalLogging = false;
+  // Calibration info
+  String lastCalibration = 'Never';
+  double slopePercentage = 0.0;
 
-  List<LogEntry> _logs = [];
-  bool _isLoadingLogs = false;
+  // Animation
+  late AnimationController _animationController;
+  late Animation<double> _fadeAnimation;
 
-  // Pagination
-  int _currentPage = 0;
-  final int _rowsPerPage = 6;
+  StreamSubscription? _wsSubscription;
+  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
-    _loadBatchInfo();
-    _loadLogs();
+    _setupAnimations();
+    _connectWebSocket();
+    _startRefreshTimer();
+    _loadCalibrationInfo();
   }
 
   @override
   void dispose() {
-    _intervalTimer?.cancel();
+    _animationController.dispose();
+    _wsSubscription?.cancel();
+    _refreshTimer?.cancel();
     super.dispose();
   }
 
-  // Helper to calculate total duration based on unit selection
-  Duration get _currentIntervalDuration {
-    switch (_intervalUnit) {
-      case 'minutes':
-        return Duration(minutes: _intervalValue);
-      case 'hours':
-        return Duration(hours: _intervalValue);
-      case 'seconds':
-      default:
-        return Duration(seconds: _intervalValue);
-    }
+  void _setupAnimations() {
+    _animationController = AnimationController(
+      duration: const Duration(milliseconds: 800),
+      vsync: this,
+    );
+
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeIn),
+    );
+
+    _animationController.forward();
   }
 
-  Future<void> _loadBatchInfo() async {
-    final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      _batchNumber = prefs.getString('batch_number') ?? '';
-      _productName = prefs.getString('product_name') ?? '';
-      _plantCompany = prefs.getString('plant_company') ?? '';
+  void _connectWebSocket() {
+    _wsSubscription = WebSocketService().stream.listen((data) {
+      if (data['sensors'] != null) {
+        final sensorsData = data['sensors'] as Map<String, dynamic>;
+
+        // Filter by sensorId
+        if (sensorsData.containsKey(widget.sensorId)) {
+          final sensorData = sensorsData[widget.sensorId];
+
+          if (mounted) {
+            setState(() {
+              pH = sensorData['pH'] ?? '--';
+              temperature = sensorData['temp'] ?? '--';
+              voltage = sensorData['voltage_mv']?.toString() ?? '--';
+              status = sensorData['status'] ?? 'UNKNOWN';
+              isCalibrated = sensorData['is_calibrated'] ?? false;
+              isConnected = sensorData['connection_status'] == 'connected';
+              dataSource = sensorData['data_source'] ?? 'unknown';
+              battery = sensorData['bat'] ?? '--';
+            });
+          }
+        }
+      }
+
+      // Legacy support for old format
+      if (data['device'] != null && !data.containsKey('sensors')) {
+        if (mounted) {
+          setState(() {
+            deviceId = data['device'] ?? 'EPT2006';
+            pH = data['pH'] ?? '--';
+            temperature = data['temp'] ?? '--';
+            voltage = data['voltage_mv']?.toString() ?? '--';
+            status = data['status'] ?? 'UNKNOWN';
+            isCalibrated = data['is_calibrated'] ?? false;
+            battery = data['bat'] ?? '--';
+          });
+        }
+      }
     });
   }
 
-  Future<void> _saveBatchInfo() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('batch_number', _batchNumber);
-    await prefs.setString('product_name', _productName);
-    await prefs.setString('plant_company', _plantCompany);
-  }
-
-  Future<void> _loadLogs() async {
-    setState(() => _isLoadingLogs = true);
-    try {
-      final logs = await LogService.getTemporaryLogs();
+  void _startRefreshTimer() {
+    _refreshTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
       if (mounted) {
-        setState(() {
-          _logs = logs;
-          _isLoadingLogs = false;
-          _currentPage = 0;
-        });
+        _loadCalibrationInfo();
       }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _isLoadingLogs = false);
-        _showError('Error loading logs: $e');
-      }
-    }
+    });
   }
 
-  List<LogEntry> get _currentLogs {
-    if (_logs.isEmpty) return [];
-    final startIndex = _currentPage * _rowsPerPage;
-    final endIndex = min(startIndex + _rowsPerPage, _logs.length);
-    if (startIndex >= _logs.length) return [];
-    return _logs.sublist(startIndex, endIndex);
-  }
-
-  void _nextPage() {
-    if ((_currentPage + 1) * _rowsPerPage < _logs.length) {
-      setState(() => _currentPage++);
-    }
-  }
-
-  void _prevPage() {
-    if (_currentPage > 0) {
-      setState(() => _currentPage--);
-    }
-  }
-
-  Future<void> _createManualLog({bool shouldPrint = false}) async {
-    final deviceData = DeviceStore.I.device.value;
-    final phValue = double.tryParse(deviceData.pH) ?? 0.0;
-    final tempValue = double.tryParse(deviceData.temp) ?? 0.0;
-
+  Future<void> _loadCalibrationInfo() async {
     try {
-      if (shouldPrint) {
-        final result = await LogService.createLogAndPrint(
-          ph: phValue,
-          temperature: tempValue,
-          field1: _batchNumber,
-          field2: _productName,
-          field3: _plantCompany,
-          customField1: '',
-          customField2: '',
-          mode: 'Manual',
-        );
-
-        if (mounted) {
-          final log = result['log'] as LogEntry;
-          final printed = result['printed'] as bool;
-
-          setState(() {
-            _logs.insert(0, log);
-            _currentPage = 0;
-          });
-
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                printed
-                    ? '✓ Log saved and receipt printed'
-                    : '✓ Log saved (printer unavailable)',
-              ),
-              backgroundColor: printed ? Colors.green : Colors.orange,
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        }
-      } else {
-        final log = await LogService.createLog(
-          ph: phValue,
-          temperature: tempValue,
-          field1: _batchNumber,
-          field2: _productName,
-          field3: _plantCompany,
-          customField1: '',
-          customField2: '',
-          mode: 'Manual',
-        );
-
-        if (mounted) {
-          setState(() {
-            _logs.insert(0, log);
-            _currentPage = 0;
-          });
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('✓ Manual log entry created'),
-              backgroundColor: Colors.green,
-              duration: Duration(seconds: 1),
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      _showError('Error creating log: $e');
-    }
-  }
-
-  Future<void> _createIntervalLog() async {
-    final deviceData = DeviceStore.I.device.value;
-    final phValue = double.tryParse(deviceData.pH) ?? 0.0;
-    final tempValue = double.tryParse(deviceData.temp) ?? 0.0;
-
-    try {
-      final log = await LogService.createLog(
-        ph: phValue,
-        temperature: tempValue,
-        field1: _batchNumber,
-        field2: _productName,
-        field3: _plantCompany,
-        customField1: '',
-        customField2: '',
-        mode: 'Interval',
+      final response = await ApiService.getCalibrationHistory(
+        sensorId: widget.sensorId,
+        limit: 1,
       );
 
-      if (mounted) {
-        setState(() => _logs.insert(0, log));
+      if (response['calibrations'] != null &&
+          (response['calibrations'] as List).isNotEmpty) {
+        final lastCal = response['calibrations'][0];
+
+        if (mounted) {
+          setState(() {
+            lastCalibration = _formatLastCalibration(lastCal['timestamp']);
+            slopePercentage = lastCal['slope_average']?.toDouble() ?? 0.0;
+          });
+        }
       }
     } catch (e) {
-      _showError('Error creating interval log: $e');
+      // Silently fail - calibration info is not critical
     }
   }
 
-  void _startIntervalLogging() {
-    if (_isIntervalLogging) return;
-    setState(() => _isIntervalLogging = true);
+  String _formatLastCalibration(String? timestamp) {
+    if (timestamp == null) return 'Never';
 
-    _intervalTimer = Timer.periodic(
-      _currentIntervalDuration,
-      (_) => _createIntervalLog(),
-    );
-  }
+    try {
+      final calTime = DateTime.parse(timestamp);
+      final now = DateTime.now();
+      final difference = now.difference(calTime);
 
-  void _stopIntervalLogging() {
-    _intervalTimer?.cancel();
-    _intervalTimer = null;
-    setState(() => _isIntervalLogging = false);
-  }
-
-  void _showSetupDialog() {
-    final batchController = TextEditingController(text: _batchNumber);
-    final productController = TextEditingController(text: _productName);
-    final plantController = TextEditingController(text: _plantCompany);
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(
-          'Setup Project',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _buildDialogField('Batch Number', batchController, Icons.qr_code),
-              const SizedBox(height: 12),
-              _buildDialogField(
-                'Product Name',
-                productController,
-                Icons.science,
-              ),
-              const SizedBox(height: 12),
-              _buildDialogField(
-                'Plant / Company',
-                plantController,
-                Icons.factory,
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              setState(() {
-                _batchNumber = batchController.text;
-                _productName = productController.text;
-                _plantCompany = plantController.text;
-              });
-              _saveBatchInfo();
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('✓ Project setup saved'),
-                  backgroundColor: Colors.green,
-                  duration: Duration(seconds: 2),
-                ),
-              );
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2563EB),
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDialogField(
-    String label,
-    TextEditingController controller,
-    IconData icon,
-  ) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 6),
-        OnscreenKeyboardTextFormField(
-          controller: controller,
-          style: const TextStyle(fontSize: 13),
-          decoration: InputDecoration(
-            prefixIcon: Icon(icon, size: 18),
-            border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 10,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  void _showError(String message) {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message),
-        backgroundColor: Colors.red,
-        duration: const Duration(seconds: 3),
-      ),
-    );
-  }
-
-  String _getCalibrationStatus() {
-    final deviceData = widget.deviceData;
-    if (deviceData.calibrationActive) return 'In Progress';
-
-    final lastCalib = deviceData.lastCalibration;
-    if (lastCalib == null ||
-        lastCalib.isEmpty ||
-        lastCalib.toLowerCase() == 'never') {
-      return 'Not Calibrated';
-    }
-
-    final lastCalibTimestamp = deviceData.lastCalibrationTimestamp;
-    if (lastCalibTimestamp != null && lastCalibTimestamp.isNotEmpty) {
-      try {
-        final calibDate = DateTime.parse(lastCalibTimestamp);
-        final daysSince = DateTime.now().difference(calibDate).inDays;
-
-        if (daysSince <= 3) return 'Excellent';
-        if (daysSince <= 7) return 'Good';
-        if (daysSince <= 14) return 'Fair';
-        return 'Needs Calibration';
-      } catch (e) {
-        return 'Unknown';
+      if (difference.inDays > 0) {
+        return '${difference.inDays}d ago';
+      } else if (difference.inHours > 0) {
+        return '${difference.inHours}h ago';
+      } else if (difference.inMinutes > 0) {
+        return '${difference.inMinutes}m ago';
+      } else {
+        return 'Just now';
       }
+    } catch (e) {
+      return 'Unknown';
     }
-
-    return 'Not Calibrated';
   }
 
-  Color _getCalibrationStatusColor() {
-    final status = _getCalibrationStatus();
+  Color _getStatusColor() {
     switch (status) {
-      case 'Excellent':
+      case 'RUN':
         return Colors.green;
-      case 'Good':
-        return Colors.blue;
-      case 'Fair':
+      case 'CALIBRATING':
         return Colors.orange;
-      case 'In Progress':
-        return Colors.purple;
-      default:
+      case 'NOT_CALIBRATED':
+        return Colors.amber;
+      case 'SENSOR_ERROR':
+      case 'ADC_ERROR':
         return Colors.red;
+      default:
+        return Colors.grey;
     }
   }
 
-  String _getLastCalibrationText() {
-    final lastCalib = widget.deviceData.lastCalibration;
-
-    if (lastCalib == null ||
-        lastCalib.isEmpty ||
-        lastCalib.toLowerCase() == 'never') {
-      return 'Never calibrated';
+  String _getStatusText() {
+    switch (status) {
+      case 'RUN':
+        return 'Running';
+      case 'CALIBRATING':
+        return 'Calibrating';
+      case 'NOT_CALIBRATED':
+        return 'Not Calibrated';
+      case 'SENSOR_ERROR':
+        return 'Sensor Error';
+      case 'ADC_ERROR':
+        return 'ADC Error';
+      default:
+        return 'Unknown';
     }
+  }
 
-    final lastCalibTimestamp = widget.deviceData.lastCalibrationTimestamp;
-    if (lastCalibTimestamp != null && lastCalibTimestamp.isNotEmpty) {
-      try {
-        final calibDate = DateTime.parse(lastCalibTimestamp);
-        final daysSince = DateTime.now().difference(calibDate).inDays;
-
-        if (daysSince == 0) return 'Calibrated today';
-        if (daysSince == 1) return 'Calibrated yesterday';
-        if (daysSince < 0) return 'Never calibrated';
-        return 'Last calibrate: $daysSince days ago';
-      } catch (e) {
-        return 'Never calibrated';
-      }
+  IconData _getStatusIcon() {
+    switch (status) {
+      case 'RUN':
+        return Icons.check_circle;
+      case 'CALIBRATING':
+        return Icons.settings;
+      case 'NOT_CALIBRATED':
+        return Icons.warning_amber;
+      case 'SENSOR_ERROR':
+      case 'ADC_ERROR':
+        return Icons.error;
+      default:
+        return Icons.help;
     }
+  }
 
-    return 'Never calibrated';
+  Color _getPhColor() {
+    final phValue = double.tryParse(pH);
+    if (phValue == null) return Colors.grey;
+
+    if (phValue < 7) {
+      return Colors.red; // Acidic
+    } else if (phValue > 7) {
+      return Colors.blue; // Basic
+    } else {
+      return Colors.green; // Neutral
+    }
+  }
+
+  String _getPhDescription() {
+    final phValue = double.tryParse(pH);
+    if (phValue == null) return '';
+
+    if (phValue < 3) {
+      return 'Strongly Acidic';
+    } else if (phValue < 7) {
+      return 'Acidic';
+    } else if (phValue == 7) {
+      return 'Neutral';
+    } else if (phValue < 11) {
+      return 'Basic';
+    } else {
+      return 'Strongly Basic';
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return Container(
       color: Colors.grey.shade50,
-      padding: const EdgeInsets.all(16),
+      child: FadeTransition(
+        opacity: _fadeAnimation,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildHeader(),
+              const SizedBox(height: 24),
+              _buildPhDisplayCard(),
+              const SizedBox(height: 24),
+              _buildInfoGrid(),
+              const SizedBox(height: 24),
+              _buildCalibrationInfoCard(),
+              const SizedBox(height: 24),
+              _buildSystemInfoCard(),
+              if (!isCalibrated) ...[
+                const SizedBox(height: 24),
+                _buildWarningCard(),
+              ],
+              if (!isConnected) ...[
+                const SizedBox(height: 24),
+                _buildConnectionWarning(),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Live Measurement',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Sensor: ${widget.sensorId}',
+              style: TextStyle(
+                fontSize: 14,
+                color: Colors.grey.shade600,
+              ),
+            ),
+          ],
+        ),
+        _buildStatusBadge(),
+      ],
+    );
+  }
+
+  Widget _buildStatusBadge() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: _getStatusColor().withOpacity(0.1),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: _getStatusColor(), width: 2),
+      ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            flex: 5,
-            child: Column(
-              children: [
-                _buildPHCard(),
-                const SizedBox(height: 16),
-                _buildTempAndVoltageRow(),
-                const SizedBox(height: 16),
-                _buildCalibrationAndSensorRow(),
+          Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: _getStatusColor(),
+              shape: BoxShape.circle,
+              boxShadow: [
+                BoxShadow(
+                  color: _getStatusColor().withOpacity(0.5),
+                  blurRadius: 4,
+                  spreadRadius: 1,
+                ),
               ],
             ),
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            flex: 3,
-            child: Column(
-              children: [
-                _buildLoggingControlsCard(),
-                const SizedBox(height: 16),
-                Expanded(child: _buildRecentLogsCard()),
-              ],
+          const SizedBox(width: 10),
+          Icon(
+            _getStatusIcon(),
+            color: _getStatusColor(),
+            size: 18,
+          ),
+          const SizedBox(width: 8),
+          Text(
+            _getStatusText(),
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+              color: _getStatusColor(),
             ),
           ),
         ],
@@ -444,957 +356,494 @@ class _MeasurementTabState extends State<MeasurementTab> {
     );
   }
 
-  Widget _buildPHCard() {
-    final phString = widget.deviceData.pH;
+  Widget _buildPhDisplayCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(40),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            _getPhColor().withOpacity(0.8),
+            _getPhColor(),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: _getPhColor().withOpacity(0.4),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.science,
+                color: Colors.white.withOpacity(0.9),
+                size: 28,
+              ),
+              const SizedBox(width: 12),
+              const Text(
+                'pH Level',
+                style: TextStyle(
+                  fontSize: 20,
+                  color: Colors.white70,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 1.2,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          Text(
+            pH,
+            style: const TextStyle(
+              fontSize: 96,
+              fontWeight: FontWeight.bold,
+              color: Colors.white,
+              height: 1.0,
+              letterSpacing: -2,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'pH',
+            style: TextStyle(
+              fontSize: 24,
+              color: Colors.white.withOpacity(0.95),
+              fontWeight: FontWeight.w600,
+              letterSpacing: 2,
+            ),
+          ),
+          if (_getPhDescription().isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.2),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: Text(
+                _getPhDescription(),
+                style: const TextStyle(
+                  fontSize: 16,
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInfoGrid() {
+    return GridView.count(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      crossAxisCount: 2,
+      mainAxisSpacing: 16,
+      crossAxisSpacing: 16,
+      childAspectRatio: 1.5,
+      children: [
+        _buildInfoCard(
+          'Temperature',
+          '$temperature°C',
+          Icons.thermostat,
+          Colors.orange.shade50,
+          Colors.orange,
+          Colors.orange.shade100,
+        ),
+        _buildInfoCard(
+          'Voltage',
+          voltage == '--' ? '--' : '${double.tryParse(voltage)?.toStringAsFixed(1) ?? voltage} mV',
+          Icons.bolt,
+          Colors.purple.shade50,
+          Colors.purple,
+          Colors.purple.shade100,
+        ),
+        _buildInfoCard(
+          'Battery',
+          battery == '--' ? '--' : '${battery}V',
+          Icons.battery_charging_full,
+          Colors.green.shade50,
+          Colors.green,
+          Colors.green.shade100,
+        ),
+        _buildInfoCard(
+          'Data Source',
+          _getDataSourceLabel(),
+          _getDataSourceIcon(),
+          Colors.blue.shade50,
+          Colors.blue,
+          Colors.blue.shade100,
+        ),
+      ],
+    );
+  }
+
+  String _getDataSourceLabel() {
+    switch (dataSource) {
+      case 'real_sensor':
+        return 'Real Sensor';
+      case 'dummy':
+        return 'Dummy Data';
+      case 'fallback_dummy':
+        return 'Fallback';
+      case 'sensor_disconnected':
+        return 'Disconnected';
+      default:
+        return 'Unknown';
+    }
+  }
+
+  IconData _getDataSourceIcon() {
+    switch (dataSource) {
+      case 'real_sensor':
+        return Icons.sensors;
+      case 'dummy':
+        return Icons.science;
+      case 'fallback_dummy':
+        return Icons.refresh;
+      case 'sensor_disconnected':
+        return Icons.sensors_off;
+      default:
+        return Icons.help_outline;
+    }
+  }
+
+  Widget _buildInfoCard(
+      String label,
+      String value,
+      IconData icon,
+      Color backgroundColor,
+      Color iconColor,
+      Color borderColor,
+      ) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300),
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor, width: 2),
+        boxShadow: [
+          BoxShadow(
+            color: iconColor.withOpacity(0.1),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: iconColor.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, color: iconColor, size: 20),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.grey.shade700,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: iconColor,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCalibrationInfoCard() {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: isCalibrated ? Colors.green.shade50 : Colors.amber.shade50,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isCalibrated ? Colors.green.shade200 : Colors.amber.shade200,
+          width: 2,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.science_outlined,
-                    size: 18,
-                    color: Colors.blue.shade700,
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'pH Level',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
+                padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.green.shade50,
+                  color: isCalibrated
+                      ? Colors.green.withOpacity(0.2)
+                      : Colors.amber.withOpacity(0.2),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Text(
-                  'Live',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.green.shade700,
-                  ),
+                child: Icon(
+                  isCalibrated ? Icons.check_circle : Icons.pending,
+                  color: isCalibrated ? Colors.green : Colors.amber.shade700,
+                  size: 32,
                 ),
               ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                phString,
-                style: TextStyle(
-                  fontSize: 72,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.blue.shade600,
-                  height: 1.0,
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16, left: 4),
-                child: Text(
-                  'pH',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.grey.shade700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          Row(
-            children: [
-              Icon(Icons.check_circle, size: 16, color: Colors.green.shade600),
-              const SizedBox(width: 8),
-              const Text(
-                'Status : ',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-              ),
-              Text(
-                'Stable',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.green.shade700,
-                ),
-              ),
-              const Spacer(),
-              Icon(Icons.calendar_today, size: 14, color: Colors.grey.shade600),
-              const SizedBox(width: 6),
-              Text(
-                'Last Updated: Just now',
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTempAndVoltageRow() {
-    final tempValue = double.tryParse(widget.deviceData.temp) ?? 0.0;
-    final mvValue = widget.deviceData.voltageDisplay;
-
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade300),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.thermostat,
-                      size: 18,
-                      color: Colors.blue.shade600,
-                    ),
-                    const SizedBox(width: 8),
-                    const Text(
-                      'Temperature',
+                    Text(
+                      'Calibration Status',
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 14,
+                        color: Colors.grey.shade700,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
+                    const SizedBox(height: 4),
                     Text(
-                      tempValue.toStringAsFixed(1),
+                      isCalibrated ? 'Calibrated' : 'Not Calibrated',
                       style: TextStyle(
-                        fontSize: 32,
+                        fontSize: 20,
                         fontWeight: FontWeight.bold,
-                        color: Colors.blue.shade700,
-                        height: 1.0,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6, left: 2),
-                      child: Text(
-                        '°C',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade600,
-                        ),
+                        color: isCalibrated
+                            ? Colors.green.shade700
+                            : Colors.amber.shade900,
                       ),
                     ),
                   ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade300),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          if (isCalibrated) ...[
+            const SizedBox(height: 20),
+            const Divider(),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Row(
-                  children: [
-                    Icon(Icons.speed, size: 18, color: Colors.grey.shade700),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Sensor Potential:',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
+                _buildCalibrationDetail(
+                  'Last Calibration',
+                  lastCalibration,
+                  Icons.history,
                 ),
-                const SizedBox(height: 12),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      mvValue,
-                      style: const TextStyle(
-                        fontSize: 32,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                        height: 1.0,
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 6, left: 2),
-                      child: Text(
-                        'mv',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
-                    ),
-                  ],
+                _buildCalibrationDetail(
+                  'Slope',
+                  '${slopePercentage.toStringAsFixed(1)}%',
+                  Icons.trending_up,
                 ),
               ],
             ),
-          ),
-        ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 
-  Widget _buildCalibrationAndSensorRow() {
-    final status = _getCalibrationStatus();
-    final statusColor = _getCalibrationStatusColor();
-    final lastCalibText = _getLastCalibrationText();
-    final isOnline = widget.deviceData.sensorsConnected.ph;
-
-    return Row(
+  Widget _buildCalibrationDetail(String label, String value, IconData icon) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade300),
+        Row(
+          children: [
+            Icon(icon, size: 16, color: Colors.grey.shade600),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade600,
+                fontWeight: FontWeight.w500,
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.settings, size: 18, color: Colors.blue.shade600),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Calibrated Status',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    const Text(
-                      'Status :',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        status,
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: statusColor,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  lastCalibText,
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
-          ),
+          ],
         ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade300),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.sensors,
-                          size: 18,
-                          color: Colors.blue.shade600,
-                        ),
-                        const SizedBox(width: 8),
-                        const Text(
-                          'Sensor Status',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: isOnline
-                            ? Colors.green.shade50
-                            : Colors.red.shade50,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        isOnline ? 'Online' : 'Offline',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w600,
-                          color: isOnline
-                              ? Colors.green.shade700
-                              : Colors.red.shade700,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.wifi,
-                      size: 14,
-                      color: isOnline
-                          ? Colors.green.shade600
-                          : Colors.grey.shade600,
-                    ),
-                    const SizedBox(width: 6),
-                    const Text(
-                      'Connectivity: ',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        isOnline ? 'Connected' : 'Disconnected',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: isOnline
-                              ? Colors.green.shade700
-                              : Colors.red.shade700,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
           ),
         ),
       ],
     );
   }
 
-  Widget _buildLoggingControlsCard() {
-    const Color primaryColor = Color(0xFF2563EB);
-
+  Widget _buildSystemInfoCard() {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade200, width: 2),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.analytics_outlined,
-                    size: 20,
-                    color: Colors.grey.shade700,
-                  ),
-                  const SizedBox(width: 8),
-                  const Text(
-                    'Logging Controls',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ],
-              ),
-              // ADDED: Setup Project Button
-              ElevatedButton.icon(
-                onPressed: _showSetupDialog,
-                icon: const Icon(Icons.settings, size: 14),
-                label: const Text(
-                  'Setup project',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-                ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2563EB),
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(6),
-                  ),
+              Icon(Icons.info_outline, color: Colors.blue.shade700, size: 24),
+              const SizedBox(width: 12),
+              const Text(
+                'System Information',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.black87,
                 ),
               ),
             ],
           ),
           const SizedBox(height: 16),
-          Container(
-            height: 44,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade100,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.grey.shade300),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () {
-                      if (!_isIntervalLogging) {
-                        setState(() => _isManualMode = false);
-                      }
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      margin: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: !_isManualMode
-                            ? primaryColor
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(7),
-                        boxShadow: !_isManualMode
-                            ? [
-                                BoxShadow(
-                                  color: primaryColor.withOpacity(0.3),
-                                  blurRadius: 4,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ]
-                            : [],
-                      ),
-                      child: Center(
-                        child: Text(
-                          'Interval',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: !_isManualMode
-                                ? Colors.white
-                                : Colors.grey.shade700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: GestureDetector(
-                    onTap: () {
-                      if (!_isIntervalLogging) {
-                        setState(() => _isManualMode = true);
-                      }
-                    },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      margin: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: _isManualMode
-                            ? primaryColor
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(7),
-                        boxShadow: _isManualMode
-                            ? [
-                                BoxShadow(
-                                  color: primaryColor.withOpacity(0.3),
-                                  blurRadius: 4,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ]
-                            : [],
-                      ),
-                      child: Center(
-                        child: Text(
-                          'Manual Log',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: _isManualMode
-                                ? Colors.white
-                                : Colors.grey.shade700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-          if (_isManualMode)
-            _buildManualModeContent(primaryColor)
-          else
-            _buildIntervalModeContent(primaryColor),
+          const Divider(),
+          const SizedBox(height: 12),
+          _buildSystemInfoRow('Device ID', deviceId),
+          const SizedBox(height: 12),
+          _buildSystemInfoRow('Sensor ID', widget.sensorId),
+          const SizedBox(height: 12),
+          _buildSystemInfoRow('Connection', isConnected ? 'Connected' : 'Disconnected'),
         ],
       ),
     );
   }
 
-  Widget _buildManualModeContent(Color primaryColor) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildSystemInfoRow(String label, String value) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: ElevatedButton(
-                onPressed: _isIntervalLogging
-                    ? null
-                    : () => _createManualLog(shouldPrint: false),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.grey.shade900,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                child: const Text(
-                  'Record Log',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: ElevatedButton(
-                onPressed: _isIntervalLogging
-                    ? null
-                    : () => _createManualLog(shouldPrint: true),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.grey.shade900,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                child: const Text(
-                  'Record & Print',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ),
-          ],
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 14,
+            color: Colors.grey.shade600,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
+          ),
         ),
       ],
     );
   }
 
-  Widget _buildIntervalModeContent(Color primaryColor) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Interval Settings',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(
-              flex: 1,
-              child: DropdownButtonFormField<int>(
-                value: _intervalValue,
-                decoration: InputDecoration(
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
-                  ),
-                ),
-                items: [1, 5, 10, 15, 30, 45, 60].map((val) {
-                  return DropdownMenuItem(
-                    value: val,
-                    child: Text(
-                      val.toString(),
-                      style: const TextStyle(fontSize: 13),
-                    ),
-                  );
-                }).toList(),
-                onChanged: _isIntervalLogging
-                    ? null
-                    : (value) {
-                        if (value != null)
-                          setState(() => _intervalValue = value);
-                      },
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              flex: 2,
-              child: DropdownButtonFormField<String>(
-                value: _intervalUnit,
-                decoration: InputDecoration(
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 12,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(8),
-                    borderSide: BorderSide(color: Colors.grey.shade300),
-                  ),
-                ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'seconds',
-                    child: Text('Seconds', style: TextStyle(fontSize: 13)),
-                  ),
-                  DropdownMenuItem(
-                    value: 'minutes',
-                    child: Text('Minutes', style: TextStyle(fontSize: 13)),
-                  ),
-                  DropdownMenuItem(
-                    value: 'hours',
-                    child: Text('Hours', style: TextStyle(fontSize: 13)),
-                  ),
-                ],
-                onChanged: _isIntervalLogging
-                    ? null
-                    : (value) {
-                        if (value != null)
-                          setState(() => _intervalUnit = value);
-                      },
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 16),
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton(
-            onPressed: _isIntervalLogging
-                ? _stopIntervalLogging
-                : _startIntervalLogging,
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _isIntervalLogging
-                  ? Colors.red.shade600
-                  : primaryColor,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              elevation: 0,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(8),
-              ),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+  Widget _buildWarningCard() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.amber.shade50,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.amber.shade200, width: 2),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.warning_amber_rounded,
+            color: Colors.amber.shade700,
+            size: 32,
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  _isIntervalLogging ? Icons.stop : Icons.play_arrow,
-                  size: 18,
-                ),
-                const SizedBox(width: 8),
                 Text(
-                  _isIntervalLogging ? 'Stop Logging' : 'Start logging',
-                  style: const TextStyle(
+                  'Calibration Required',
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.amber.shade900,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Sensor is not calibrated. Please calibrate for accurate readings.',
+                  style: TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                    color: Colors.amber.shade800,
                   ),
                 ),
               ],
             ),
           ),
-        ),
-        if (_isIntervalLogging) ...[
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Colors.red.shade50,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.red.shade200),
-            ),
-            child: Row(
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConnectionWarning() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.red.shade50,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.red.shade200, width: 2),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.sensors_off,
+            color: Colors.red.shade700,
+            size: 32,
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.circle, size: 8, color: Colors.red.shade600),
-                const SizedBox(width: 8),
                 Text(
-                  'Logging every $_intervalValue $_intervalUnit',
+                  'Sensor Disconnected',
                   style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
                     color: Colors.red.shade900,
                   ),
                 ),
-              ],
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildRecentLogsCard() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: Column(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.history, size: 18, color: Colors.grey.shade700),
-                const SizedBox(width: 8),
-                const Text(
-                  'Recent Logs',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade50,
-              border: Border(bottom: BorderSide(color: Colors.grey.shade200)),
-            ),
-            child: Row(
-              children: [
-                const SizedBox(
-                  width: 70,
-                  child: Text(
-                    'ID',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const Expanded(
-                  flex: 2,
-                  child: Text(
-                    'Time',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const Expanded(
-                  child: Text(
-                    'pH',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const Expanded(
-                  child: Text(
-                    'Temp',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-                const Expanded(
-                  child: Text(
-                    'User',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                const SizedBox(height: 4),
+                Text(
+                  'The sensor is not connected. Please check the hardware connection.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: Colors.red.shade800,
                   ),
                 ),
               ],
             ),
           ),
-          Expanded(
-            child: _isLoadingLogs
-                ? const Center(child: CircularProgressIndicator())
-                : _logs.isEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          Icons.inbox,
-                          size: 48,
-                          color: Colors.grey.shade400,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          'No logs yet',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Colors.grey.shade600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                : ListView.separated(
-                    padding: EdgeInsets.zero,
-                    itemCount: _currentLogs.length,
-                    separatorBuilder: (_, __) =>
-                        Divider(height: 1, color: Colors.grey.shade200),
-                    itemBuilder: (context, index) {
-                      final log = _currentLogs[index];
-                      final timestamp = DateFormat(
-                        'yyyy-MM-dd HH:mm:ss',
-                      ).format(DateTime.parse(log.dateTime));
-                      final userName = log.userName ?? 'admin';
-
-                      return Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 70,
-                              child: Text(
-                                log.displayId,
-                                style: const TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 2,
-                              child: Text(
-                                timestamp,
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                log.ph.toStringAsFixed(2),
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                '${log.temperature.toStringAsFixed(1)}°C',
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                userName,
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-          ),
-          if (_logs.isNotEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: Colors.grey.shade200)),
-              ),
-              child: Row(
-                children: [
-                  Text(
-                    'Showing ${_currentPage * _rowsPerPage + 1}-${min((_currentPage + 1) * _rowsPerPage, _logs.length)} of ${_logs.length}',
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    icon: const Icon(Icons.chevron_left),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    iconSize: 20,
-                    color: Colors.grey.shade700,
-                    onPressed: _currentPage > 0 ? _prevPage : null,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Page ${_currentPage + 1}',
-                    style: const TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton(
-                    icon: const Icon(Icons.chevron_right),
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(),
-                    iconSize: 20,
-                    color: Colors.grey.shade700,
-                    onPressed:
-                        ((_currentPage + 1) * _rowsPerPage < _logs.length)
-                        ? _nextPage
-                        : null,
-                  ),
-                ],
-              ),
-            ),
         ],
       ),
     );

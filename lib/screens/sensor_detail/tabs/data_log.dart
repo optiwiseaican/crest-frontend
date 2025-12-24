@@ -1,158 +1,237 @@
-import 'dart:convert';
+import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
-import 'package:intl/intl.dart';
-import 'package:http/http.dart' as http;
 
-import '../../../config/constants.dart';
-import '../../../models/log_entry.dart';
-import '../../../services/auth_service.dart';
+import '../../../services/api_service.dart';
+import '../../../services/websocket_service_new.dart';
 
 class DataLogTab extends StatefulWidget {
-  const DataLogTab({Key? key}) : super(key: key);
+  final String sensorId;
+
+  const DataLogTab({
+    Key? key,
+    required this.sensorId,
+  }) : super(key: key);
 
   @override
   State<DataLogTab> createState() => _DataLogTabState();
 }
 
 class _DataLogTabState extends State<DataLogTab> {
-  // Data
-  List<LogEntry> _logs = [];
-  List<LogEntry> _filteredLogs = [];
-  bool _isLoading = false;
+  List<Map<String, dynamic>> logs = [];
+  bool isLoading = false;
+  bool isSaving = false;
+
+  // Current sensor readings
+  double currentPh = 0.0;
+  double currentTemp = 0.0;
+
+  // Form controllers
+  final _field1Controller = TextEditingController();
+  final _field2Controller = TextEditingController();
+  final _field3Controller = TextEditingController();
+  final _customField1Controller = TextEditingController();
+  final _customField2Controller = TextEditingController();
 
   // Pagination
-  int _currentPage = 1;
-  int _rowsPerPage = 10;
+  int _currentPage = 0;
+  final int _itemsPerPage = 50;
   int _totalLogs = 0;
 
-  // Search and filter
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-  Set<int> _selectedRows = {};
-
-  // Stats
-  double _averageValue = 0.0;
-  double _minValue = 0.0;
-  double _maxValue = 0.0;
+  StreamSubscription? _wsSubscription;
 
   @override
   void initState() {
     super.initState();
     _loadLogs();
+    _connectWebSocket();
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _field1Controller.dispose();
+    _field2Controller.dispose();
+    _field3Controller.dispose();
+    _customField1Controller.dispose();
+    _customField2Controller.dispose();
+    _wsSubscription?.cancel();
     super.dispose();
   }
 
-  Future<void> _loadLogs() async {
-    setState(() => _isLoading = true);
+  void _connectWebSocket() {
+    _wsSubscription = WebSocketService().stream.listen((data) {
+      if (data['sensors'] != null) {
+        final sensorsData = data['sensors'] as Map<String, dynamic>;
 
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        setState(() => _isLoading = false);
-        return;
-      }
+        if (sensorsData.containsKey(widget.sensorId)) {
+          final sensorData = sensorsData[widget.sensorId];
 
-      final response = await http.get(
-        Uri.parse('${AppConstants.baseUrl}/api/logs/all?limit=1000'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final logsList = (data['logs'] as List)
-            .map((log) => LogEntry.fromJson(log))
-            .toList();
-
-        if (mounted) {
-          setState(() {
-            _logs = logsList;
-            _applySearchFilter(); // Filter and update stats internally
-            _isLoading = false;
-          });
+          if (mounted) {
+            setState(() {
+              currentPh = double.tryParse(sensorData['pH'] ?? '0') ?? 0.0;
+              currentTemp = double.tryParse(sensorData['temp'] ?? '0') ?? 0.0;
+            });
+          }
         }
-      } else {
-        if (mounted) setState(() => _isLoading = false);
       }
-    } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
-    }
-  }
-
-  /// REFINED SEARCH LOGIC
-  void _applySearchFilter() {
-    setState(() {
-      if (_searchQuery.trim().isEmpty) {
-        _filteredLogs = _logs;
-      } else {
-        final query = _searchQuery.toLowerCase().trim();
-        _filteredLogs = _logs.where((log) {
-          // Check ID (both raw int and formatted displayId)
-          final matchesId = log.id.toString().contains(query) ||
-              log.displayId.toLowerCase().contains(query);
-
-          // Check Date (formatted timestamp)
-          final timestamp = DateFormat('M/d/yyyy, h:mm:ss a')
-              .format(DateTime.parse(log.dateTime)).toLowerCase();
-          final matchesDate = timestamp.contains(query);
-
-          // Check Mode, User, and Batch (field1)
-          final matchesMode = (log.mode ?? 'Manual').toLowerCase().contains(query);
-          final matchesUser = (log.userName ?? 'Unknown').toLowerCase().contains(query);
-          final matchesBatch = log.field1.toLowerCase().contains(query);
-
-          // Check Numeric Values (pH and Temp)
-          final matchesPh = log.ph.toStringAsFixed(2).contains(query);
-          final matchesTemp = log.temperature.toStringAsFixed(1).contains(query);
-
-          return matchesId || matchesDate || matchesMode || matchesUser || matchesBatch || matchesPh || matchesTemp;
-        }).toList();
-      }
-      _totalLogs = _filteredLogs.length;
-      _currentPage = 1; // Reset to page 1 on new search
-      _calculateStats();
     });
   }
 
-  void _calculateStats() {
-    if (_filteredLogs.isEmpty) {
-      _averageValue = 0.0;
-      _minValue = 0.0;
-      _maxValue = 0.0;
+  Future<void> _loadLogs() async {
+    setState(() => isLoading = true);
+
+    try {
+      final response = await ApiService.getLogs(
+        sensorId: widget.sensorId,
+        limit: _itemsPerPage,
+        offset: _currentPage * _itemsPerPage,
+      );
+
+      setState(() {
+        logs = List<Map<String, dynamic>>.from(response['logs'] ?? []);
+        _totalLogs = response['count'] ?? 0;
+        isLoading = false;
+      });
+    } catch (e) {
+      setState(() => isLoading = false);
+      _showError('Failed to load logs: $e');
+    }
+  }
+
+  Future<void> _saveLog({required bool print}) async {
+    if (currentPh == 0.0) {
+      _showError('No sensor data available. Please ensure sensor is connected.');
       return;
     }
 
-    final phValues = _filteredLogs.map((log) => log.ph).toList();
-    _averageValue = phValues.reduce((a, b) => a + b) / phValues.length;
-    _minValue = phValues.reduce((a, b) => a < b ? a : b);
-    _maxValue = phValues.reduce((a, b) => a > b ? a : b);
+    setState(() => isSaving = true);
+
+    try {
+      if (print) {
+        await ApiService.createLogAndPrint(
+          ph: currentPh,
+          temperature: currentTemp,
+          field1: _field1Controller.text,
+          field2: _field2Controller.text,
+          field3: _field3Controller.text,
+          customField1: _customField1Controller.text,
+          customField2: _customField2Controller.text,
+          sensorId: widget.sensorId,
+        );
+        _showSuccess('Log saved and printed');
+      } else {
+        await ApiService.createLog(
+          ph: currentPh,
+          temperature: currentTemp,
+          field1: _field1Controller.text,
+          field2: _field2Controller.text,
+          field3: _field3Controller.text,
+          customField1: _customField1Controller.text,
+          customField2: _customField2Controller.text,
+          sensorId: widget.sensorId,
+        );
+        _showSuccess('Log saved');
+      }
+
+      _clearFields();
+      await _loadLogs();
+    } catch (e) {
+      _showError('Failed to save log: $e');
+    } finally {
+      setState(() => isSaving = false);
+    }
   }
 
-  List<LogEntry> _getPaginatedLogs() {
-    final startIndex = (_currentPage - 1) * _rowsPerPage;
-    final endIndex = startIndex + _rowsPerPage;
+  Future<void> _exportLogs() async {
+    try {
+      final response = await ApiService.exportLogs(
+        temporary: false,
+        sensorId: widget.sensorId,
+      );
 
-    if (startIndex >= _filteredLogs.length) return [];
+      _showSuccess('Exported ${response['count']} logs');
+      // In a real implementation, you would save the CSV to file
+    } catch (e) {
+      _showError('Failed to export logs: $e');
+    }
+  }
 
-    return _filteredLogs.sublist(
-      startIndex,
-      endIndex > _filteredLogs.length ? _filteredLogs.length : endIndex,
+  Future<void> _clearTemporaryLogs() async {
+    final confirmed = await _showConfirmDialog(
+      'Clear Temporary Logs',
+      'Are you sure you want to clear all temporary logs for this sensor?',
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await ApiService.clearTemporaryLogs(sensorId: widget.sensorId);
+      _showSuccess('Temporary logs cleared');
+      await _loadLogs();
+    } catch (e) {
+      _showError('Failed to clear logs: $e');
+    }
+  }
+
+  Future<bool> _showConfirmDialog(String title, String message) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    );
+
+    return result ?? false;
+  }
+
+  void _clearFields() {
+    _field1Controller.clear();
+    _field2Controller.clear();
+    _field3Controller.clear();
+    _customField1Controller.clear();
+    _customField2Controller.clear();
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.red),
     );
   }
 
-  int get _totalPages => _totalLogs == 0 ? 1 : (_totalLogs / _rowsPerPage).ceil();
-
-  void _onSearchChanged(String query) {
-    _searchQuery = query;
-    _applySearchFilter();
+  void _showSuccess(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.green),
+    );
   }
 
-  // --- UI Build Methods ---
+  void _nextPage() {
+    if ((_currentPage + 1) * _itemsPerPage < _totalLogs) {
+      setState(() {
+        _currentPage++;
+      });
+      _loadLogs();
+    }
+  }
+
+  void _previousPage() {
+    if (_currentPage > 0) {
+      setState(() {
+        _currentPage--;
+      });
+      _loadLogs();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -160,219 +239,249 @@ class _DataLogTabState extends State<DataLogTab> {
       color: Colors.grey.shade50,
       padding: const EdgeInsets.all(16),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _buildSearchBar(),
+          _buildHeader(),
           const SizedBox(height: 16),
-          Expanded(child: _buildDataTable()),
-          const SizedBox(height: 16),
-          _buildStatsCards(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSearchBar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        children: [
           Expanded(
-            child: OnscreenKeyboardTextFormField(
-              controller: _searchController,
-              onChanged: _onSearchChanged,
-              style: const TextStyle(fontSize: 13),
-              decoration: InputDecoration(
-                hintText: 'Search by ID, Batch, Date, User...',
-                hintStyle: TextStyle(fontSize: 13, color: Colors.grey.shade400),
-                prefixIcon: Icon(Icons.search, size: 18, color: Colors.grey.shade400),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: _buildLogForm(),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  flex: 3,
+                  child: _buildLogsList(),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 8),
-          _buildActionButton(Icons.filter_alt, 'Filter', () => _showFilterDialog()),
-          const SizedBox(width: 8),
-          _buildActionButton(Icons.download, 'Export CSV', () => _exportCSV()),
-          const SizedBox(width: 8),
-          _buildActionButton(Icons.picture_as_pdf, 'Export PDF', () => _exportPDF()),
         ],
       ),
     );
   }
 
-  Widget _buildActionButton(IconData icon, String label, VoidCallback onPressed) {
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon, size: 16),
-      label: Text(label, style: const TextStyle(fontSize: 13)),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.black87,
-        side: BorderSide(color: Colors.grey.shade300),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        minimumSize: const Size(0, 32),
-      ),
+  Widget _buildHeader() {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Data Logging',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: Colors.black87,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Sensor: ${widget.sensorId}',
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.grey.shade600,
+              ),
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            OutlinedButton.icon(
+              onPressed: _exportLogs,
+              icon: const Icon(Icons.download, size: 16),
+              label: const Text('Export'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.blue,
+                side: const BorderSide(color: Colors.blue),
+              ),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: _clearTemporaryLogs,
+              icon: const Icon(Icons.delete_outline, size: 16),
+              label: const Text('Clear Temp'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.red,
+                side: const BorderSide(color: Colors.red),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 
-  Widget _buildDataTable() {
+  Widget _buildLogForm() {
     return Container(
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.grey.shade200),
       ),
-      child: Column(
-        children: [
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _filteredLogs.isEmpty
-                ? _buildEmptyState()
-                : LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  scrollDirection: Axis.vertical,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                      child: _buildTable(),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Create New Log',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 20),
+            _buildCurrentReadingsCard(),
+            const SizedBox(height: 20),
+            _buildTextField('Project Name', _field1Controller, Icons.folder_outlined),
+            const SizedBox(height: 12),
+            _buildTextField('Sample ID', _field2Controller, Icons.science_outlined),
+            const SizedBox(height: 12),
+            _buildTextField('Batch Number', _field3Controller, Icons.numbers),
+            const SizedBox(height: 12),
+            _buildTextField('Custom Field 1', _customField1Controller, Icons.edit_outlined),
+            const SizedBox(height: 12),
+            _buildTextField('Custom Field 2', _customField2Controller, Icons.edit_outlined),
+            const SizedBox(height: 24),
+            Row(
+              children: [
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: isSaving ? null : () => _saveLog(print: false),
+                    icon: isSaving
+                        ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                        : const Icon(Icons.save, size: 18),
+                    label: Text(isSaving ? 'Saving...' : 'Save'),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                      backgroundColor: Colors.blue,
                     ),
                   ),
-                );
-              },
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: isSaving ? null : () => _saveLog(print: true),
+                    icon: isSaving
+                        ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                        : const Icon(Icons.print, size: 18),
+                    label: Text(isSaving ? 'Printing...' : 'Print'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                  ),
+                ),
+              ],
             ),
-          ),
-          if (_filteredLogs.isNotEmpty) _buildPagination(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTable() {
-    final paginatedLogs = _getPaginatedLogs();
-
-    return DataTable(
-      columnSpacing: 30,
-      headingRowHeight: 50,
-      dataRowHeight: 48,
-      headingRowColor: MaterialStateProperty.all(Colors.grey.shade50),
-      columns: [
-        DataColumn(
-          label: Checkbox(
-            value: _selectedRows.isNotEmpty &&
-                paginatedLogs.every((log) => _selectedRows.contains(log.id)),
-            onChanged: (value) {
-              setState(() {
-                if (value == true) {
-                  _selectedRows.addAll(paginatedLogs.map((log) => log.id!));
-                } else {
-                  for (var log in paginatedLogs) {
-                    _selectedRows.remove(log.id);
-                  }
-                }
-              });
-            },
-          ),
-        ),
-        const DataColumn(label: Text('ID', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('Timestamp', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('Batch', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('Value', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('Temperature', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('Mode', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('User', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('Notes', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-      ],
-      rows: paginatedLogs.map((log) {
-        final isSelected = _selectedRows.contains(log.id);
-        final timestamp = DateFormat('M/d/yyyy, h:mm:ss a').format(DateTime.parse(log.dateTime));
-
-        return DataRow(
-          selected: isSelected,
-          cells: [
-            DataCell(
-              Checkbox(
-                value: isSelected,
-                onChanged: (value) {
-                  setState(() {
-                    if (value == true) {
-                      _selectedRows.add(log.id!);
-                    } else {
-                      _selectedRows.remove(log.id);
-                    }
-                  });
-                },
+            const SizedBox(height: 12),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: _clearFields,
+                icon: const Icon(Icons.clear, size: 18),
+                label: const Text('Clear Form'),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                ),
               ),
             ),
-            DataCell(Text(log.displayId, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
-            DataCell(Text(timestamp, style: const TextStyle(fontSize: 12))),
-            DataCell(Text(log.field1.isNotEmpty ? log.field1 : '-', style: const TextStyle(fontSize: 12))),
-            DataCell(Text(log.ph.toStringAsFixed(2), style: const TextStyle(fontSize: 12, color: Colors.blue, fontWeight: FontWeight.w600))),
-            DataCell(Text('${log.temperature.toStringAsFixed(1)} °C', style: const TextStyle(fontSize: 12))),
-            DataCell(_buildModeBadge(log.mode)),
-            DataCell(Text(log.userName ?? 'Unknown', style: const TextStyle(fontSize: 12))),
-            DataCell(Text(log.customField1.isNotEmpty ? log.customField1 : '-', style: TextStyle(fontSize: 12, color: Colors.grey.shade600))),
           ],
-        );
-      }).toList(),
+        ),
+      ),
     );
   }
 
-  Widget _buildModeBadge(String? mode) {
-    Color color = _getModeColor(mode);
+  Widget _buildCurrentReadingsCard() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(4),
+        gradient: LinearGradient(
+          colors: [Colors.blue.shade50, Colors.blue.shade100],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.blue.shade200),
       ),
-      child: Text(
-        mode ?? 'Manual',
-        style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-
-  Color _getModeColor(String? mode) {
-    switch (mode?.toLowerCase()) {
-      case 'manual': return Colors.blue;
-      case 'interval': return Colors.orange;
-      case 'on stable': return Colors.green;
-      default: return Colors.grey;
-    }
-  }
-
-  Widget _buildPagination() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.shade200))),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Showing ${(_currentPage - 1) * _rowsPerPage + 1} to ${(_currentPage * _rowsPerPage) > _totalLogs ? _totalLogs : _currentPage * _rowsPerPage} of $_totalLogs logs',
-            style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
-          ),
           Row(
             children: [
-              TextButton(
-                onPressed: _currentPage > 1 ? () => setState(() => _currentPage--) : null,
-                child: Text('Previous', style: TextStyle(color: _currentPage > 1 ? Colors.blue : Colors.grey)),
+              Icon(Icons.sensors, color: Colors.blue.shade700, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'Current Readings',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.blue.shade900,
+                ),
               ),
-              const SizedBox(width: 8),
-              ..._buildPageButtons(),
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: _currentPage < _totalPages ? () => setState(() => _currentPage++) : null,
-                child: Text('Next', style: TextStyle(color: _currentPage < _totalPages ? Colors.blue : Colors.grey)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              Column(
+                children: [
+                  Text(
+                    'pH',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    currentPh.toStringAsFixed(2),
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.blue.shade700,
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                width: 1,
+                height: 40,
+                color: Colors.blue.shade300,
+              ),
+              Column(
+                children: [
+                  Text(
+                    'Temperature',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${currentTemp.toStringAsFixed(1)}°C',
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.blue.shade700,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -381,70 +490,73 @@ class _DataLogTabState extends State<DataLogTab> {
     );
   }
 
-  List<Widget> _buildPageButtons() {
-    List<Widget> buttons = [];
-    int startPage = (_currentPage - 2).clamp(1, _totalPages);
-    int endPage = (startPage + 4).clamp(1, _totalPages);
-
-    // Adjust start if end is at the limit
-    if (endPage - startPage < 4) startPage = (endPage - 4).clamp(1, _totalPages);
-
-    for (int i = startPage; i <= endPage; i++) {
-      buttons.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: SizedBox(
-            width: 36,
-            height: 36,
-            child: ElevatedButton(
-              onPressed: () => setState(() => _currentPage = i),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: i == _currentPage ? Colors.blue : Colors.white,
-                foregroundColor: i == _currentPage ? Colors.white : Colors.black87,
-                padding: EdgeInsets.zero,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(4),
-                  side: BorderSide(color: i == _currentPage ? Colors.blue : Colors.grey.shade300),
-                ),
-              ),
-              child: Text(i.toString(), style: const TextStyle(fontSize: 12)),
-            ),
-          ),
-        ),
-      );
-    }
-    return buttons;
-  }
-
-  Widget _buildStatsCards() {
-    return Row(
-      children: [
-        Expanded(child: _buildStatCard('Total Logs', _totalLogs.toString(), Colors.blue)),
-        const SizedBox(width: 16),
-        Expanded(child: _buildStatCard('Average Value', _averageValue.toStringAsFixed(2), Colors.blue)),
-        const SizedBox(width: 16),
-        Expanded(child: _buildStatCard('Min Value', _minValue.toStringAsFixed(2), Colors.green)),
-        const SizedBox(width: 16),
-        Expanded(child: _buildStatCard('Max Value', _maxValue.toStringAsFixed(2), Colors.orange)),
-      ],
+  Widget _buildTextField(String label, TextEditingController controller, IconData icon) {
+    return TextField(
+      controller: controller,
+      decoration: InputDecoration(
+        labelText: label,
+        prefixIcon: Icon(icon, size: 20),
+        border: const OutlineInputBorder(),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+        filled: true,
+        fillColor: Colors.grey.shade50,
+      ),
     );
   }
 
-  Widget _buildStatCard(String label, String value, Color color) {
+  Widget _buildLogsList() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.grey.shade200),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade600, fontWeight: FontWeight.w500)),
-          const SizedBox(height: 4),
-          Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: color)),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Recent Logs',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Total: $_totalLogs logs',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                ],
+              ),
+              IconButton(
+                onPressed: _loadLogs,
+                icon: const Icon(Icons.refresh),
+                tooltip: 'Refresh',
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Expanded(
+            child: isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : logs.isEmpty
+                ? _buildEmptyState()
+                : _buildLogsTable(),
+          ),
+          if (logs.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            _buildPagination(),
+          ],
         ],
       ),
     );
@@ -455,15 +567,175 @@ class _DataLogTabState extends State<DataLogTab> {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(Icons.search_off, size: 48, color: Colors.grey.shade300),
-          const SizedBox(height: 12),
-          Text('No results found', style: TextStyle(fontSize: 16, color: Colors.grey.shade600)),
+          Icon(Icons.description_outlined, size: 64, color: Colors.grey.shade300),
+          const SizedBox(height: 16),
+          Text(
+            'No logs yet',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey.shade600,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Create your first log to get started',
+            style: TextStyle(
+              fontSize: 14,
+              color: Colors.grey.shade500,
+            ),
+          ),
         ],
       ),
     );
   }
 
-  void _showFilterDialog() => /* Implementation */ null;
-  void _exportCSV() => /* Implementation */ null;
-  void _exportPDF() => /* Implementation */ null;
+  Widget _buildLogsTable() {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: SingleChildScrollView(
+        child: DataTable(
+          columnSpacing: 20,
+          headingRowHeight: 50,
+          dataRowHeight: 60,
+          headingRowColor: MaterialStateProperty.all(Colors.grey.shade100),
+          border: TableBorder.all(color: Colors.grey.shade200, width: 1),
+          columns: const [
+            DataColumn(
+              label: Text(
+                'Date/Time',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'pH',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Temp (°C)',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Project',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Sample ID',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'Batch',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            DataColumn(
+              label: Text(
+                'User',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+          rows: logs.map((log) {
+            return DataRow(
+              cells: [
+                DataCell(
+                  Text(
+                    log['date_time']?.substring(0, 16).replaceAll('T', ' ') ?? '--',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                DataCell(
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.shade50,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      log['ph']?.toStringAsFixed(2) ?? '--',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.blue.shade700,
+                      ),
+                    ),
+                  ),
+                ),
+                DataCell(
+                  Text(
+                    log['temperature']?.toStringAsFixed(1) ?? '--',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                DataCell(
+                  Text(
+                    log['field1'] ?? '--',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                DataCell(
+                  Text(
+                    log['field2'] ?? '--',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                DataCell(
+                  Text(
+                    log['field3'] ?? '--',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+                DataCell(
+                  Text(
+                    log['user_name'] ?? '--',
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ],
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPagination() {
+    final totalPages = (_totalLogs / _itemsPerPage).ceil();
+
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          'Page ${_currentPage + 1} of $totalPages',
+          style: TextStyle(
+            fontSize: 13,
+            color: Colors.grey.shade600,
+          ),
+        ),
+        Row(
+          children: [
+            IconButton(
+              onPressed: _currentPage > 0 ? _previousPage : null,
+              icon: const Icon(Icons.chevron_left),
+              tooltip: 'Previous Page',
+            ),
+            IconButton(
+              onPressed: (_currentPage + 1) * _itemsPerPage < _totalLogs ? _nextPage : null,
+              icon: const Icon(Icons.chevron_right),
+              tooltip: 'Next Page',
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }

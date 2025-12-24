@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crest_ui/screens/dashboard_screen/dashboard_screen.dart';
+import 'package:crest_ui/screens/multi_sensor_dashboard.dart';
 import 'package:crest_ui/screens/splash_screen/splash_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -205,11 +206,11 @@ class _CrestAppState extends State<CrestApp> {
       routes: {
         '/': (context) => const SplashScreen(),
         '/login': (context) => const LoginScreen(),
-        '/home': (context) => const FocusStackHome(),
+        '/home': (context) => const MultiSensorDashboard(),
         '/users': (context) => const UsersManagementScreen(),
         '/activity': (context) => const MyActivityScreen(),
         '/admin_activity': (context) => const AdminActivityScreen(),
-        '/history': (context) => const CalibrationHistoryScreen(),
+        // '/history': (context) => const CalibrationHistoryScreen(),
         '/settings': (context) => const SettingsScreenWrapper(),
       },
     );
