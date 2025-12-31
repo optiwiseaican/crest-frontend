@@ -7,8 +7,9 @@ import '../../../state/device_store.dart';
 
 class GraphTab extends StatefulWidget {
   final DeviceData data;
+  final String sensorId; // NEW: Multi-sensor support
 
-  const GraphTab({super.key, required this.data});
+  const GraphTab({super.key, required this.data, required this.sensorId});
 
   @override
   State<GraphTab> createState() => _GraphTabState();
@@ -55,9 +56,11 @@ class _GraphTabState extends State<GraphTab> {
   void _stopRecording() {
     _recordTimer?.cancel();
     _recordTimer = null;
-    setState(() {
-      _isRecording = false;
-    });
+    if (mounted) {
+      setState(() {
+        _isRecording = false;
+      });
+    }
   }
 
   void _recordDataPoint() {

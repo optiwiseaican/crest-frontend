@@ -107,11 +107,12 @@ class LogService {
     required String customField1,
     required String customField2,
     required String mode,
+    required String sensorId,  // NEW: Required sensor_id
   }) async {
     try {
       final headers = await _getHeaders();
       final response = await http.post(
-        Uri.parse('${AppConstants.baseUrl}/api/logs'),
+        Uri.parse('${AppConstants.baseUrl}/api/logs?sensor_id=$sensorId'),  // NEW: Add sensor_id query param
         headers: headers,
         body: jsonEncode({
           'ph': ph,
@@ -154,11 +155,12 @@ class LogService {
     required String customField1,
     required String customField2,
     required String mode,
+    required String sensorId,  // NEW: Required sensor_id
   }) async {
     try {
       final headers = await _getHeaders();
       final response = await http.post(
-        Uri.parse('${AppConstants.baseUrl}/api/logs/create-and-print'),
+        Uri.parse('${AppConstants.baseUrl}/api/logs/create-and-print?sensor_id=$sensorId'),  // NEW: Add sensor_id query param
         headers: headers,
         body: jsonEncode({
           'ph': ph,
@@ -193,11 +195,15 @@ class LogService {
     }
   }
 
-  static Future<List<LogEntry>> getTemporaryLogs() async {
+  static Future<List<LogEntry>> getTemporaryLogs({String? sensorId}) async {
     try {
       final headers = await _getHeaders();
+      var url = '${AppConstants.baseUrl}/api/logs/temporary';
+      if (sensorId != null) {
+        url += '?sensor_id=$sensorId';
+      }
       final response = await http.get(
-        Uri.parse('${AppConstants.baseUrl}/api/logs/temporary'),
+        Uri.parse(url),
         headers: headers,
       );
 

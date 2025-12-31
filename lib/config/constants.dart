@@ -3,6 +3,12 @@ class AppConstants {
   static const String baseUrl = 'http://127.0.0.1:8000';
   static const String wsUrl = 'ws://127.0.0.1:8000/ws';
 
+  // Dummy Sensor Configuration
+  // Set to true to always use dummy sensors (for testing without hardware)
+  // Set to false to use real sensors when available, fallback to dummy if none found
+  static const bool forceDummyMode = false; // Change to true to force dummy mode
+  static const int dummySensorCount = 5; // Number of dummy sensors to generate
+
   // Calibration Settings
   static const int captureDelaySeconds = 15;
   static const List<double> buffers5Point = [4.01, 6.86, 7.00, 9.18, 10.01];

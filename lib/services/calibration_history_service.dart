@@ -3,12 +3,12 @@ import 'api_service.dart';
 
 class CalibrationHistoryService {
   /// Get all calibrations from history
-  static Future<List<CalibrationData>> getAllCalibrations() async {
+  static Future<List<CalibrationData>> getAllCalibrations({String? sensorId}) async {
     try {
-      print('🔍 CalibrationHistoryService: Getting all calibrations...');
+      print('🔍 CalibrationHistoryService: Getting all calibrations for sensor: $sensorId...');
 
       // ApiService.getCalibrationHistory() returns List<dynamic>
-      final historyList = await ApiService.getCalibrationHistory();
+      final historyList = await ApiService.getCalibrationHistory(sensorId: sensorId);
 
       print('✅ Received ${historyList.length} calibrations');
 
@@ -31,11 +31,11 @@ class CalibrationHistoryService {
   }
 
   /// Get the most recent calibration
-  static Future<CalibrationData?> getLastCalibration() async {
+  static Future<CalibrationData?> getLastCalibration({String? sensorId}) async {
     try {
-      print('🔍 CalibrationHistoryService: Getting last calibration...');
+      print('🔍 CalibrationHistoryService: Getting last calibration for sensor: $sensorId...');
 
-      final lastCalData = await ApiService.getLastCalibration();
+      final lastCalData = await ApiService.getLastCalibration(sensorId: sensorId);
 
       if (lastCalData == null) {
         print('ℹ️ No last calibration found');
@@ -60,9 +60,10 @@ class CalibrationHistoryService {
     required double slopeAverage,
     required List<CalibrationRow> points,
     String? notes,
+    String? sensorId,  // NEW: sensor_id parameter
   }) async {
     try {
-      print('💾 Saving calibration to history...');
+      print('💾 Saving calibration to history for sensor: $sensorId...');
 
       // Convert CalibrationRow objects to Map
       final pointsData = points.map((row) => {
@@ -80,6 +81,7 @@ class CalibrationHistoryService {
         slopeAverage: slopeAverage,
         points: pointsData,
         notes: notes,
+        sensorId: sensorId,  // NEW: Pass sensor_id
       );
 
       print('✅ Calibration saved successfully');

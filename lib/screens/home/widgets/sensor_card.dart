@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/device_data.dart';
 import '../../../utils/sensor_type.dart';
 
 extension _ColorAdjust on Color {
@@ -21,28 +22,35 @@ class SensorCard extends StatelessWidget {
     super.key,
     required this.width,
     required this.height,
-    required this.type,
+    this.type, // Optional for backward compatibility
     required this.value,
     required this.active,
     required this.connected,
     this.temperature,
     this.sensorModel,
+    this.sensorId, // NEW: For multi-sensor support
+    this.sensorData, // NEW: For multi-sensor support
   });
 
   final double width, height;
-  final SensorType type;
+  final SensorType? type; // Made optional
   final double value;
   final bool active;
   final bool connected;
   final double? temperature;
   final String? sensorModel;
+  final String? sensorId; // NEW
+  final dynamic sensorData; // NEW: DeviceData or Map
 
   static const double _cornerRadius = 24.0;
   static const double _topStripHeight = 6.0;
 
   @override
   Widget build(BuildContext context) {
-    final accent = type.accentColor;
+    // Use pH sensor color for all pH sensors (PH-001, PH-002, etc.)
+    final accent = type?.accentColor ?? SensorType.ph.accentColor;
+    final displayName = _getDisplayName();
+    final displayModel = _getDisplayModel();
 
     return SizedBox(
       width: width,
@@ -100,7 +108,7 @@ class SensorCard extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            child: Icon(type.icon, color: Colors.white, size: 24),
+                            child: Icon(type?.icon ?? SensorType.ph.icon, color: Colors.white, size: 24),
                           ),
                           const Spacer(),
                           _buildStatusPill(connected),
@@ -110,17 +118,50 @@ class SensorCard extends StatelessWidget {
                       const SizedBox(height: 12),
 
                       // Sensor name and model
-                      Text(
-                        '${type.label} Sensor',
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.black87,
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              displayName,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.black87,
+                              ),
+                            ),
+                          ),
+                          if (sensorData != null) ...[
+                            Builder(
+                              builder: (context) {
+                                final isDummy = (sensorData is Map && sensorData['data_source'] == 'dummy_sensor') ||
+                                               (sensorData is DeviceData && sensorData.dataSource == 'dummy_sensor');
+                                if (isDummy) {
+                                  return Container(
+                                    margin: const EdgeInsets.only(left: 4),
+                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                                    decoration: BoxDecoration(
+                                      color: Colors.orange.shade100,
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      'TEST',
+                                      style: TextStyle(
+                                        fontSize: 8,
+                                        fontWeight: FontWeight.w700,
+                                        color: Colors.orange.shade700,
+                                      ),
+                                    ),
+                                  );
+                                }
+                                return const SizedBox.shrink();
+                              },
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        sensorModel ?? _getDefaultModel(),
+                        displayModel,
                         style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
                       ),
 
@@ -143,7 +184,7 @@ class SensorCard extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 7),
                             child: Text(
-                              type.unit,
+                              type?.unit ?? 'pH',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w500,
@@ -252,10 +293,33 @@ class SensorCard extends StatelessWidget {
   }
 
   String _getDefaultModel() {
+    if (sensorId != null) {
+      return 'pH Sensor';
+    }
     return switch (type) {
       SensorType.ph => 'Electrode PH-701',
       SensorType.ec => 'Conductivity EC-301',
       SensorType.dox => 'DO Sensor DO-801',
+      null => 'pH Sensor',
     };
+  }
+
+  String _getDisplayName() {
+    if (sensorId != null) {
+      // Try to get friendly name from sensorData
+      if (sensorData != null) {
+        if (sensorData is Map && sensorData['friendly_name'] != null) {
+          return sensorData['friendly_name'] as String;
+        }
+        // Could also check DeviceData if needed
+      }
+      return sensorId!; // Return sensor ID (PH-001, PH-002, etc.)
+    }
+    return type?.label ?? 'pH Sensor';
+  }
+
+  String _getDisplayModel() {
+    if (sensorModel != null) return sensorModel!;
+    return _getDefaultModel();
   }
 }

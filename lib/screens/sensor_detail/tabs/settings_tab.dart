@@ -6,9 +6,10 @@ import 'dart:async'; // Required for TimeoutException
 import '../../../services/api_service.dart';
 
 class SettingsTab extends StatefulWidget {
+  final String sensorId; // NEW: Multi-sensor support
   final Function(String)? onDeviceIdUpdated;
 
-  const SettingsTab({Key? key, this.onDeviceIdUpdated}) : super(key: key);
+  const SettingsTab({Key? key, required this.sensorId, this.onDeviceIdUpdated}) : super(key: key);
 
   @override
   State<SettingsTab> createState() => _SettingsTabState();
@@ -47,7 +48,8 @@ class _SettingsTabState extends State<SettingsTab> {
 
   Future<void> _loadDeviceId() async {
     try {
-      final deviceId = await ApiService.getDeviceId();
+      // Get device_id for this specific sensor
+      final deviceId = await ApiService.getSensorDeviceId(widget.sensorId);
       if (mounted) {
         setState(() {
           _deviceIdController.text = deviceId;
@@ -65,13 +67,41 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Future<void> _loadSettings() async {
-    final prefs = await SharedPreferences.getInstance();
-    setState(() {
-      _autoTempCompensation = prefs.getBool('auto_temp_compensation') ?? true;
-      _captureDelaySeconds = prefs.getInt('calibration_capture_timer') ?? 30;
-      _serialNumberController.text = prefs.getString('electrode_serial') ?? '';
-      _batchIdController.text = prefs.getString('batch_number') ?? '';
-    });
+    try {
+      // Load settings from backend (per-sensor)
+      final sensor = await ApiService.getSensor(widget.sensorId);
+      final prefs = await SharedPreferences.getInstance();
+      
+      if (sensor != null) {
+        setState(() {
+          // Load from database (per-sensor)
+          _captureDelaySeconds = sensor['capture_timer'] ?? 30;
+          _batchIdController.text = sensor['batch_number'] ?? '';
+          
+          // Auto temp compensation is still global (can be made per-sensor later if needed)
+          _autoTempCompensation = prefs.getBool('auto_temp_compensation') ?? true;
+          _serialNumberController.text = prefs.getString('electrode_serial') ?? '';
+        });
+      } else {
+        // Fallback to SharedPreferences if sensor not found
+        setState(() {
+          _autoTempCompensation = prefs.getBool('auto_temp_compensation') ?? true;
+          _captureDelaySeconds = prefs.getInt('calibration_capture_timer') ?? 30;
+          _serialNumberController.text = prefs.getString('electrode_serial') ?? '';
+          _batchIdController.text = prefs.getString('batch_number') ?? '';
+        });
+      }
+    } catch (e) {
+      print('Error loading settings: $e');
+      // Fallback to SharedPreferences on error
+      final prefs = await SharedPreferences.getInstance();
+      setState(() {
+        _autoTempCompensation = prefs.getBool('auto_temp_compensation') ?? true;
+        _captureDelaySeconds = prefs.getInt('calibration_capture_timer') ?? 30;
+        _serialNumberController.text = prefs.getString('electrode_serial') ?? '';
+        _batchIdController.text = prefs.getString('batch_number') ?? '';
+      });
+    }
   }
 
   Future<void> _saveSettings() async {
@@ -82,17 +112,22 @@ class _SettingsTabState extends State<SettingsTab> {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // Save local preferences
+      // Save local preferences (global settings)
       await prefs.setBool('auto_temp_compensation', _autoTempCompensation);
       await prefs.setString('electrode_serial', _serialNumberController.text);
-      await prefs.setString('batch_number', _batchIdController.text);
-      await prefs.setInt('calibration_capture_timer', _captureDelaySeconds);
 
-      // Save Device ID to backend ONLY if it changed or is not empty
+      // Save per-sensor settings to backend
+      await ApiService.updateSensorSettings(
+        sensorId: widget.sensorId,
+        batchNumber: _batchIdController.text.trim(),
+        captureTimer: _captureDelaySeconds,
+      );
+
+      // Save Device ID to backend for this specific sensor
       final newDeviceId = _deviceIdController.text.trim();
       if (newDeviceId.isNotEmpty) {
-        // The timeout is now handled inside ApiService.updateDeviceId
-        await ApiService.updateDeviceId(newDeviceId);
+        // Update device_id for this specific sensor (not global)
+        await ApiService.updateSensorDeviceId(widget.sensorId, newDeviceId);
 
         if (widget.onDeviceIdUpdated != null) {
           widget.onDeviceIdUpdated!(newDeviceId);

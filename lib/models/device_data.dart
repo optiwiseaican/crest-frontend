@@ -20,6 +20,7 @@ class DeviceData {
   final String dataSource;
   final bool isCalibrated;
   final String? lastCalibrationTimestamp;
+  final String? connectionStatus; // NEW: For multi-sensor support
 
   // Summary fields
   final int activeSensors;
@@ -49,6 +50,7 @@ class DeviceData {
     required this.dataSource,
     required this.isCalibrated,
     this.lastCalibrationTimestamp,
+    this.connectionStatus,
     this.activeSensors = 0,
     this.logsToday = 0,
     this.activeAlerts = 0,
@@ -56,6 +58,9 @@ class DeviceData {
   });
 
   factory DeviceData.fromJson(Map<String, dynamic> json) {
+    // Convert LinkedMap to Map<String, dynamic> if needed
+    final jsonMap = json is Map ? Map<String, dynamic>.from(json) : json;
+    
     // Helper function to safely parse doubles
     double _parseDouble(dynamic value, double defaultValue) {
       if (value == null) return defaultValue;
@@ -87,32 +92,41 @@ class DeviceData {
     }
 
     return DeviceData(
-      device: json['device']?.toString() ?? 'EPT2006',
-      status: json['status']?.toString() ?? 'INIT',
-      pH: json['pH']?.toString() ?? '0.00',
-      temp: json['temp']?.toString() ?? '0.0',
-      bat: json['bat']?.toString() ?? '0.00',
-      voltageDisplay: json['voltage_mv']?.toString() ?? '0.00',
-      calibrationActive: json['calibration_active'] == true,
-      calibrationStep: json['calibration_step']?.toString(),
-      expectedBufferPh: _parseDouble(json['expected_buffer_ph'], 0.0),
-      calMode: _parseInt(json['cal_mode'], 5),
-      currentBufferIndex: _parseInt(json['current_buffer_index'], 0),
-      bufferValue: _parseDoubleList(json['bufferValue']),
-      phCalValue: _parseDoubleList(json['phCalValue']),
-      phCalCoeff: _parseDoubleList(json['phCalCoeff']),
-      bufSlope: _parseDoubleList(json['buf_slope']),
-      slopeTotal: _parseDouble(json['slope_total'], 0.0),
-      adc: AdcData.fromJson(json['adc'] ?? {}),
-      sensorsConnected: SensorsConnected.fromJson(json['sensors_connected'] ?? {}),
-      dataSource: json['data_source']?.toString() ?? 'real_sensor',
-      isCalibrated: json['is_calibrated'] == true,
-      lastCalibrationTimestamp: json['last_calibration_timestamp']?.toString(),
-      activeSensors: _parseInt(json['active_sensors'], 0),
-      logsToday: _parseInt(json['logs_today'], 0),
-      activeAlerts: _parseInt(json['active_alerts'], 0),
-      lastCalibration: json['last_calibration']?.toString() ?? 'Never',
+      device: jsonMap['device']?.toString() ?? 'EPT2006',
+      status: jsonMap['status']?.toString() ?? 'INIT',
+      pH: jsonMap['pH']?.toString() ?? '0.00',
+      temp: jsonMap['temp']?.toString() ?? '0.0',
+      bat: jsonMap['bat']?.toString() ?? '0.00',
+      voltageDisplay: jsonMap['voltage_mv']?.toString() ?? '0.00',
+      calibrationActive: jsonMap['calibration_active'] == true,
+      calibrationStep: jsonMap['calibration_step']?.toString(),
+      expectedBufferPh: _parseDouble(jsonMap['expected_buffer_ph'], 0.0),
+      calMode: _parseInt(jsonMap['cal_mode'], 5),
+      currentBufferIndex: _parseInt(jsonMap['current_buffer_index'], 0),
+      bufferValue: _parseDoubleList(jsonMap['bufferValue']),
+      phCalValue: _parseDoubleList(jsonMap['phCalValue']),
+      phCalCoeff: _parseDoubleList(jsonMap['phCalCoeff']),
+      bufSlope: _parseDoubleList(jsonMap['buf_slope']),
+      slopeTotal: _parseDouble(jsonMap['slope_total'], 0.0),
+      adc: AdcData.fromJson(_convertMap(jsonMap['adc'] ?? {})),
+      sensorsConnected: SensorsConnected.fromJson(_convertMap(jsonMap['sensors_connected'] ?? {})),
+      dataSource: jsonMap['data_source']?.toString() ?? 'real_sensor',
+      isCalibrated: jsonMap['is_calibrated'] == true,
+      lastCalibrationTimestamp: jsonMap['last_calibration_timestamp']?.toString(),
+      connectionStatus: jsonMap['connection_status']?.toString(),
+      activeSensors: _parseInt(jsonMap['active_sensors'], 0),
+      logsToday: _parseInt(jsonMap['logs_today'], 0),
+      activeAlerts: _parseInt(jsonMap['active_alerts'], 0),
+      lastCalibration: jsonMap['last_calibration']?.toString() ?? 'Never',
     );
+  }
+  
+  // Helper to convert LinkedMap to Map<String, dynamic>
+  static Map<String, dynamic> _convertMap(dynamic value) {
+    if (value is Map) {
+      return Map<String, dynamic>.from(value);
+    }
+    return value as Map<String, dynamic>? ?? {};
   }
 }
 
@@ -128,6 +142,9 @@ class AdcData {
   });
 
   factory AdcData.fromJson(Map<String, dynamic> json) {
+    // Convert LinkedMap to Map<String, dynamic> if needed
+    final jsonMap = json is Map ? Map<String, dynamic>.from(json) : json;
+    
     // Helper function to safely parse int lists
     List<int> _parseIntList(dynamic value) {
       if (value == null) return [];
@@ -178,6 +195,9 @@ class SensorsConnected {
   });
 
   factory SensorsConnected.fromJson(Map<String, dynamic> json) {
+    // Convert LinkedMap to Map<String, dynamic> if needed
+    final jsonMap = json is Map ? Map<String, dynamic>.from(json) : json;
+    
     // Helper function to safely parse booleans
     bool _parseBool(dynamic value) {
       if (value == null) return false;
@@ -191,9 +211,9 @@ class SensorsConnected {
     }
 
     return SensorsConnected(
-      ph: _parseBool(json['ph']),
-      ec: _parseBool(json['ec']),
-      doSensor: _parseBool(json['do']),
+      ph: _parseBool(jsonMap['ph']),
+      ec: _parseBool(jsonMap['ec']),
+      doSensor: _parseBool(jsonMap['do']),
     );
   }
 }

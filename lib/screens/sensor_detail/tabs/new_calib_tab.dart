@@ -11,18 +11,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../../config/constants.dart';
 import '../../../models/calibration_row.dart';
 import '../../../models/device_data.dart';
+import '../../../services/api_service.dart';
 import '../../../services/auth_service.dart';
 import '../../../services/calibration_history_service.dart';
 import '../../../utils/sensor_type.dart';
 
 class CalibrationTab extends StatefulWidget {
-  final SensorType sensorType;
-  final DeviceData deviceData;
+  final String sensorId; // NEW: Multi-sensor support
+  final DeviceData sensorData; // NEW: Per-sensor data
+  final SensorType sensorType; // For backward compatibility
 
   const CalibrationTab({
     Key? key,
+    required this.sensorId,
+    required this.sensorData,
     required this.sensorType,
-    required this.deviceData,
   }) : super(key: key);
 
   @override
@@ -82,15 +85,22 @@ class _CalibrationTabState extends State<CalibrationTab> {
 
   Future<void> _loadCaptureTimerPreference() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
+      // Load timer from backend (per-sensor)
+      final sensor = await ApiService.getSensor(widget.sensorId);
       if (mounted) {
         setState(() {
-          _captureDelaySeconds =
-              prefs.getInt('calibration_capture_timer') ?? 30;
+          // Load from database (per-sensor)
+          _captureDelaySeconds = sensor?['capture_timer'] ?? 30;
         });
       }
     } catch (e) {
       print('Error loading timer preference: $e');
+      // Fallback to default
+      if (mounted) {
+        setState(() {
+          _captureDelaySeconds = 30;
+        });
+      }
     }
   }
 
@@ -104,9 +114,10 @@ class _CalibrationTabState extends State<CalibrationTab> {
       }
 
       final timestamp = DateTime.now().millisecondsSinceEpoch;
+      // Pass sensor_id to get per-sensor buffer values
       final response = await http.get(
         Uri.parse(
-          '${AppConstants.baseUrl}/api/calibration/status?t=$timestamp',
+          '${AppConstants.baseUrl}/api/calibration/status?sensor_id=${widget.sensorId}&t=$timestamp',
         ),
         headers: {
           'Authorization': 'Bearer $token',
@@ -153,8 +164,9 @@ class _CalibrationTabState extends State<CalibrationTab> {
       final token = await AuthService.getToken();
       if (token == null) throw Exception('No auth token');
 
+      // Pass sensor_id to save buffer values per-sensor
       final response = await http.post(
-        Uri.parse('${AppConstants.baseUrl}/api/calibration/buffers'),
+        Uri.parse('${AppConstants.baseUrl}/api/calibration/buffers?sensor_id=${widget.sensorId}'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
@@ -245,7 +257,8 @@ class _CalibrationTabState extends State<CalibrationTab> {
   Future<void> _loadCalibrationHistory() async {
     setState(() => _isLoadingHistory = true);
     try {
-      final history = await CalibrationHistoryService.getAllCalibrations();
+      // Load calibration history filtered by sensor_id
+      final history = await CalibrationHistoryService.getAllCalibrations(sensorId: widget.sensorId);
       if (mounted) {
         setState(() {
           _calibrationHistory = history;
@@ -282,7 +295,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
       }
 
       final response = await http.post(
-        Uri.parse('${AppConstants.baseUrl}/api/calibration/start'),
+        Uri.parse('${AppConstants.baseUrl}/api/calibration/start?sensor_id=${widget.sensorId}'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
@@ -319,8 +332,8 @@ class _CalibrationTabState extends State<CalibrationTab> {
       if (mounted && _isCalibrating) {
         setState(() {
           _currentVoltage =
-              double.tryParse(widget.deviceData.voltageDisplay) ?? 0.0;
-          _currentTemperature = double.tryParse(widget.deviceData.temp) ?? 0.0;
+              double.tryParse(widget.sensorData.voltageDisplay) ?? 0.0;
+          _currentTemperature = double.tryParse(widget.sensorData.temp) ?? 0.0;
         });
       }
     });
@@ -386,7 +399,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
       if (token == null) throw Exception('Not authenticated');
 
       final response = await http.post(
-        Uri.parse('${AppConstants.baseUrl}/api/calibration/capture'),
+        Uri.parse('${AppConstants.baseUrl}/api/calibration/capture?sensor_id=${widget.sensorId}'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer $token',
@@ -433,7 +446,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
       if (token == null) throw Exception('Not authenticated');
 
       final response = await http.post(
-        Uri.parse('${AppConstants.baseUrl}/api/calibration/finalize'),
+        Uri.parse('${AppConstants.baseUrl}/api/calibration/finalize?sensor_id=${widget.sensorId}'),
         headers: {'Authorization': 'Bearer $token'},
       );
 
@@ -463,6 +476,9 @@ class _CalibrationTabState extends State<CalibrationTab> {
           _status = calculatedStatus;
         });
         _voltageTimer?.cancel();
+        
+        // Reload calibration history after finalize (calibration is already saved by backend)
+        await _loadCalibrationHistory();
       } else {
         throw Exception('Finalize failed: ${response.body}');
       }
@@ -485,27 +501,11 @@ class _CalibrationTabState extends State<CalibrationTab> {
   }
 
   Future<void> _finishAndSave() async {
-    final currentBuffers = _getCurrentBuffers();
-
     setState(() => _isLoading = true);
 
     try {
-      await CalibrationHistoryService.saveCalibration(
-        deviceId: widget.deviceData.device,
-        mode: _selectedMode,
-        temperature: _currentTemperature,
-        slopeAverage: _slope,
-        points: List.generate(currentBuffers.length, (index) {
-          return CalibrationRow(
-            index: index,
-            bufferPh: currentBuffers[index],
-            capturedVoltage: _capturedVoltages[index],
-            dateTime: _capturedTimestamps[index],
-            phAfterCal: _capturedVoltages[index],
-          );
-        }),
-      );
-
+      // Calibration is already saved by the backend during _completeCalibration()
+      // via /api/calibration/finalize endpoint, so we just need to reload the history
       await _loadCalibrationHistory();
 
       setState(() {
@@ -523,7 +523,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
       );
     } catch (e) {
       setState(() => _isLoading = false);
-      _showError('Failed to save calibration: $e');
+      _showError('Failed to load calibration history: $e');
     }
   }
 
@@ -562,10 +562,22 @@ class _CalibrationTabState extends State<CalibrationTab> {
               final value = int.tryParse(controller.text);
               if (value != null && value > 0 && value <= 300) {
                 try {
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.setInt('calibration_capture_timer', value);
+                  // Save timer to backend (per-sensor)
+                  await ApiService.updateSensorSettings(
+                    sensorId: widget.sensorId,
+                    captureTimer: value,
+                  );
                 } catch (e) {
                   print('Error saving timer preference: $e');
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Error saving timer: $e'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
+                  return;
                 }
 
                 setState(() => _captureDelaySeconds = value);
@@ -574,6 +586,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text('Timer set to $_captureDelaySeconds s'),
+                      backgroundColor: Colors.green,
                     ),
                   );
                 }
@@ -922,7 +935,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
     final lastCalibration = _calibrationHistory.isNotEmpty
         ? _calibrationHistory.first
         : null;
-    final lastCalibTimestamp = widget.deviceData.lastCalibrationTimestamp;
+    final lastCalibTimestamp = widget.sensorData.lastCalibrationTimestamp;
 
     DateTime? nextDue;
     String nextDueText = 'Not set';

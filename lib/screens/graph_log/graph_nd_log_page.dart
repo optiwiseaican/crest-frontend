@@ -140,7 +140,14 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
   void _startGraphUpdates() {
     _graphUpdateTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (mounted) {
-        final deviceData = DeviceStore.I.device.value;
+        // Get sensor data - use first available sensor or default
+        final sensorIds = DeviceStore.I.getSensorIds();
+        final sensorId = sensorIds.isNotEmpty ? sensorIds.first : 'PH-001';
+        final deviceData = DeviceStore.I.getSensor(sensorId);
+        
+        if (deviceData == null) {
+          return; // No sensor data available
+        }
         final phValue = double.tryParse(deviceData.pH) ?? 0.0;
         final tempValue = double.tryParse(deviceData.temp) ?? 0.0;
 
@@ -200,9 +207,18 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
   }
 
   Future<void> _createManualLog({bool shouldPrint = false}) async {
-    final deviceData = DeviceStore.I.device.value;
-    final phValue = double.tryParse(deviceData.pH) ?? 0.0;
-    final tempValue = double.tryParse(deviceData.temp) ?? 0.0;
+    // Get sensor data - use first available sensor or default
+    final sensorIds = DeviceStore.I.getSensorIds();
+    final sensorId = sensorIds.isNotEmpty ? sensorIds.first : 'PH-001';
+    final sensorData = DeviceStore.I.getSensor(sensorId);
+    
+    if (sensorData == null) {
+      _showError('No sensor data available');
+      return;
+    }
+    
+    final phValue = double.tryParse(sensorData.pH) ?? 0.0;
+    final tempValue = double.tryParse(sensorData.temp) ?? 0.0;
 
     try {
       final log = await LogService.createLog(
@@ -214,6 +230,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
         customField1: '',
         customField2: '',
         mode: _selectedMode,
+        sensorId: sensorId,  // NEW: Pass sensor_id
       );
 
       if (mounted) {
@@ -235,9 +252,18 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
   }
 
   Future<void> _createIntervalLog() async {
-    final deviceData = DeviceStore.I.device.value;
-    final phValue = double.tryParse(deviceData.pH) ?? 0.0;
-    final tempValue = double.tryParse(deviceData.temp) ?? 0.0;
+    // Get sensor data - use first available sensor or default
+    final sensorIds = DeviceStore.I.getSensorIds();
+    final sensorId = sensorIds.isNotEmpty ? sensorIds.first : 'PH-001';
+    final sensorData = DeviceStore.I.getSensor(sensorId);
+    
+    if (sensorData == null) {
+      _showError('No sensor data available');
+      return;
+    }
+    
+    final phValue = double.tryParse(sensorData.pH) ?? 0.0;
+    final tempValue = double.tryParse(sensorData.temp) ?? 0.0;
 
     try {
       final log = await LogService.createLog(
@@ -249,6 +275,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
         customField1: '',
         customField2: '',
         mode: 'Interval',
+        sensorId: sensorId,  // NEW: Pass sensor_id
       );
 
       if (mounted) {

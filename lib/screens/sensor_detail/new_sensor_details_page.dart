@@ -13,15 +13,17 @@ import 'tabs/new_measurement_tab.dart';
 import 'tabs/settings_tab.dart';
 
 class SensorDetailWithTabs extends StatefulWidget {
-  final SensorType sensorType;
-  final DeviceData deviceData;
+  final String sensorId; // NEW: Multi-sensor support
+  final DeviceData sensorData; // NEW: Per-sensor data
   final VoidCallback onBack;
+  final SensorType? sensorType; // Optional for backward compatibility
 
   const SensorDetailWithTabs({
     Key? key,
-    required this.sensorType,
-    required this.deviceData,
+    required this.sensorId,
+    required this.sensorData,
     required this.onBack,
+    this.sensorType, // Optional
   }) : super(key: key);
 
   @override
@@ -45,7 +47,8 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
   /// Initial fetch of the Device ID
   Future<void> _initializeDeviceId() async {
     try {
-      final id = await ApiService.getDeviceId();
+      // Get device_id for this specific sensor
+      final id = await ApiService.getSensorDeviceId(widget.sensorId);
       if (mounted) {
         setState(() => _currentDeviceId = id);
       }
@@ -70,27 +73,18 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
   }
 
   String get _sensorName {
-    switch (widget.sensorType) {
-      case SensorType.ph: return 'pH Sensor';
-      case SensorType.ec: return 'EC Sensor';
-      case SensorType.dox: return 'DO Sensor';
-    }
+    // Try to get friendly name, fallback to sensor ID
+    // Could also check sensorData for friendly_name if it's a Map
+    return widget.sensorId; // Display sensor ID (PH-001, PH-002, etc.)
   }
 
   String get _sensorSubtitle {
-    switch (widget.sensorType) {
-      case SensorType.ph: return 'Electrode PH-701';
-      case SensorType.ec: return 'Conductivity EC-301';
-      case SensorType.dox: return 'Dissolved Oxygen DO-501';
-    }
+    return 'pH Sensor'; // All sensors are pH sensors for now
   }
 
   bool get _isConnected {
-    switch (widget.sensorType) {
-      case SensorType.ph: return widget.deviceData.sensorsConnected.ph;
-      case SensorType.ec: return widget.deviceData.sensorsConnected.ec;
-      case SensorType.dox: return widget.deviceData.sensorsConnected.doSensor;
-    }
+    return widget.sensorData.connectionStatus == 'connected' ||
+        widget.sensorData.status == 'RUN';
   }
 
   @override
@@ -190,15 +184,17 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
             controller: _tabController,
             children: [
               // Pass _currentDeviceId to any tab that needs to display it
-              MeasurementTab(deviceData: widget.deviceData),
-              GraphTab(data: widget.deviceData),
-              DataLogTab(),
+              MeasurementTab(deviceData: widget.sensorData, sensorId: widget.sensorId),
+              GraphTab(data: widget.sensorData, sensorId: widget.sensorId),
+              DataLogTab(sensorId: widget.sensorId),
               CalibrationTab(
-                sensorType: widget.sensorType,
-                deviceData: widget.deviceData,
+                sensorId: widget.sensorId,
+                sensorData: widget.sensorData,
+                sensorType: widget.sensorType ?? SensorType.ph, // Default to pH
               ),
               // Pass the callback to SettingsTab to update the UI
               SettingsTab(
+                sensorId: widget.sensorId, // NEW: Pass sensorId
                 onDeviceIdUpdated: _updateGlobalDeviceId,
               ),
             ],

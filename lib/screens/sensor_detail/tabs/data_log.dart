@@ -9,7 +9,9 @@ import '../../../models/log_entry.dart';
 import '../../../services/auth_service.dart';
 
 class DataLogTab extends StatefulWidget {
-  const DataLogTab({Key? key}) : super(key: key);
+  final String sensorId; // NEW: Multi-sensor support
+
+  const DataLogTab({Key? key, required this.sensorId}) : super(key: key);
 
   @override
   State<DataLogTab> createState() => _DataLogTabState();
@@ -59,7 +61,7 @@ class _DataLogTabState extends State<DataLogTab> {
       }
 
       final response = await http.get(
-        Uri.parse('${AppConstants.baseUrl}/api/logs/all?limit=1000'),
+        Uri.parse('${AppConstants.baseUrl}/api/logs/all?sensor_id=${widget.sensorId}&limit=1000'),
         headers: {'Authorization': 'Bearer $token'},
       );
 

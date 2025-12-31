@@ -1,7 +1,6 @@
 // focus_stack_home.dart (OPTIMIZED FOR RASPBERRY PI - HIGH VISIBILITY OFFLINE)
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math' as math;
 
 import 'package:crest_ui/screens/graph_log/graph_nd_log_page.dart';
 import 'package:flutter/material.dart';
@@ -10,9 +9,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 // Internal imports
 import '../../config/constants.dart';
-import '../../main.dart';
+import '../../main.dart' show SettingsScreenWrapper;
 import '../../models/card_params.dart';
 import '../../models/device_data.dart';
+import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/websocket_service.dart';
 import '../../state/device_store.dart';
@@ -22,7 +22,6 @@ import '../audit_trail/audit_trail.dart';
 import '../devices/devices_page.dart';
 import '../home/widgets/sensor_card.dart';
 import '../sensor_detail/new_sensor_details_page.dart';
-import '../settings/settings_page.dart' hide SettingsScreenWrapper;
 import '../user_management/users_management_screen.dart';
 import 'package:crest_ui/screens/alert/alert_screen.dart';
 
@@ -450,17 +449,20 @@ class FocusStackHome extends StatefulWidget {
 }
 
 class _FocusStackHomeState extends State<FocusStackHome> {
-  final items = [SensorType.ph, SensorType.ec, SensorType.dox];
+  // Multi-sensor support: Store sensor IDs instead of hardcoded types
+  List<String> _sensorIds = [];
   int focused = 0;
 
   WSService? _ws;
   StreamSubscription<Map<String, dynamic>>? _sub;
   bool _isInitialized = false;
+  bool _isLoadingSensors = false;
+  bool _isDummyMode = false; // Track if we're using dummy sensors (detected from backend)
 
   Map<String, dynamic>? _user;
   String _currentPage = '/home';
 
-  SensorType? _selectedSensor;
+  String? _selectedSensorId;
   bool _showSensorDetail = false;
   bool _isGridView = false;
 
@@ -488,6 +490,9 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     if (!mounted) return;
     setState(() => _user = user);
 
+    // Load sensors from API
+    await _loadSensors();
+
     _ws = WSService(AppConstants.wsUrl)..connect();
     _attachToWebSocket();
     _seedFromStatus();
@@ -495,20 +500,72 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     if (mounted) setState(() => _isInitialized = true);
   }
 
-  Future<void> _checkAuthAndInit2() async {
-    final isLoggedIn = await AuthService.isLoggedIn();
-    if (!isLoggedIn && mounted) {
-      Navigator.of(context).pushReplacementNamed('/login');
-      return;
+  /// Load sensors from backend API (backend handles dummy sensors automatically)
+  Future<void> _loadSensors() async {
+    if (mounted) setState(() => _isLoadingSensors = true);
+
+    try {
+      // Load sensors from backend (backend will provide dummy sensors if none detected)
+      final sensors = await ApiService.getAllSensors();
+      
+      if (mounted) {
+        setState(() {
+          _sensorIds = sensors.map((s) {
+            final sensorMap = s is Map ? Map<String, dynamic>.from(s) : s as Map<String, dynamic>;
+            return sensorMap['sensor_id']?.toString() ?? 'UNKNOWN';
+          }).toList()..sort();
+          
+          // Check if any sensors are dummy sensors (from backend)
+          _isDummyMode = sensors.any((s) {
+            final sensorMap = s is Map ? Map<String, dynamic>.from(s) : s as Map<String, dynamic>;
+            return sensorMap['data_source']?.toString() == 'dummy_sensor';
+          });
+        });
+
+        // Initialize sensor data in DeviceStore
+        for (var sensor in sensors) {
+          // Ensure sensor is a proper Map<String, dynamic>
+          final sensorMap = sensor is Map ? Map<String, dynamic>.from(sensor) : sensor as Map<String, dynamic>;
+          
+          final sensorId = sensorMap['sensor_id']?.toString() ?? 'UNKNOWN';
+          final connectionStatus = sensorMap['connection_status']?.toString() ?? 'disconnected';
+          final dataSource = sensorMap['data_source']?.toString() ?? 'real_sensor';
+          
+          // Create a proper Map<String, dynamic> for DeviceData.fromJson
+          final sensorDataMap = <String, dynamic>{
+            'device': sensorMap['device_id']?.toString() ?? 'EPT2006',
+            'status': connectionStatus == 'connected' ? 'RUN' : 'INIT',
+            'pH': '0.00',
+            'temp': '0.0',
+            'voltage_mv': 0.0,
+            'calibration_active': false,
+            'cal_mode': 5,
+            'current_buffer_index': 0,
+            'bufferValue': [],
+            'phCalValue': [],
+            'phCalCoeff': [],
+            'buf_slope': [],
+            'slope_total': 0.0,
+            'adc': <String, dynamic>{},
+            'sensors_connected': <String, dynamic>{'ph': true, 'ec': false, 'do': false},
+            'data_source': dataSource,
+            'is_calibrated': sensorMap['is_calibrated'] == true,
+            'connection_status': connectionStatus,
+            'active_sensors': sensors.length,
+          };
+          
+          final sensorData = DeviceData.fromJson(sensorDataMap);
+          DeviceStore.I.updateSensor(sensorId, sensorData);
+        }
+      }
+    } catch (e) {
+      print('Error loading sensors: $e');
+      // On error, sensors list will be empty - WebSocket will provide data
+    } finally {
+      if (mounted) setState(() => _isLoadingSensors = false);
     }
-    final user = await AuthService.getUser();
-    if (!mounted) return;
-    setState(() => _user = user);
-    _ws = WSService(AppConstants.wsUrl)..connect();
-    _attachToWebSocket();
-    _seedFromStatus();
-    if (mounted) setState(() => _isInitialized = true);
   }
+
 
   Future<void> _loadViewPreference() async {
     try {
@@ -548,92 +605,118 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   }
 
   void _updateStore(Map<String, dynamic> data) {
-    String source = (data['data_source'] as String?) ?? 'real_sensor';
-    final m = data['sensors_connected'] as Map<String, dynamic>?;
-
-    DeviceStore.I.update((cur) => DeviceData(
-      device: data['device']?.toString() ?? cur.device,
-      status: data['status']?.toString() ?? cur.status,
-      pH: data['pH']?.toString() ?? cur.pH,
-      temp: data['temp']?.toString() ?? cur.temp,
-      bat: data['bat']?.toString() ?? cur.bat,
-      voltageDisplay: data['voltage_mv']?.toString() ?? cur.voltageDisplay,
-      calibrationActive: data['calibration_active'] ?? cur.calibrationActive,
-      calibrationStep: data['calibration_step']?.toString(),
-      expectedBufferPh: _parseDouble(data['expected_buffer_ph']),
-      calMode: data['cal_mode'] ?? cur.calMode,
-      currentBufferIndex: data['current_buffer_index'] ?? cur.currentBufferIndex,
-      bufferValue: _parseList(data['bufferValue']) ?? cur.bufferValue,
-      phCalValue: _parseList(data['phCalValue']) ?? cur.phCalValue,
-      phCalCoeff: _parseList(data['phCalCoeff']) ?? cur.phCalCoeff,
-      bufSlope: _parseList(data['buf_slope']) ?? cur.bufSlope,
-      slopeTotal: _parseDouble(data['slope_total']) ?? cur.slopeTotal,
-      adc: AdcData.fromJson(data['adc'] ?? {}),
-      sensorsConnected: SensorsConnected(
-        ph: m?['ph'] ?? false,
-        ec: m?['ec'] ?? false,
-        doSensor: m?['do'] ?? false,
-      ),
-      dataSource: source,
-      isCalibrated: data['is_calibrated'] ?? cur.isCalibrated,
-      lastCalibrationTimestamp: data['last_calibration_timestamp']?.toString(),
-      activeSensors: data['active_sensors'] ?? cur.activeSensors,
-      logsToday: data['logs_today'] ?? cur.logsToday,
-      activeAlerts: data['active_alerts'] ?? cur.activeAlerts,
-      lastCalibration: data['last_calibration'] ?? cur.lastCalibration,
+    // Update global statistics
+    DeviceStore.I.updateStats(GlobalStats(
+      activeSensors: data['active_sensors'] ?? 0,
+      logsToday: data['logs_today'] ?? 0,
+      activeAlerts: data['active_alerts'] ?? 0,
+      lastCalibration: data['last_calibration']?.toString() ?? 'Never',
+      device: data['device']?.toString() ?? 'EPT2006',
     ));
+
+    // Handle multi-sensor data from backend
+    if (data.containsKey('sensors') && data['sensors'] is Map) {
+      final sensorsData = data['sensors'] as Map<String, dynamic>;
+      
+      for (var entry in sensorsData.entries) {
+        final sensorId = entry.key;
+        final sensorJson = entry.value as Map<String, dynamic>;
+        
+        // Convert sensor JSON to DeviceData
+        final sensorData = DeviceData.fromJson({
+          ...sensorJson,
+          'device': data['device']?.toString() ?? 'EPT2006',
+          'voltage_mv': sensorJson['voltage_mv'] ?? 0.0,
+          'active_sensors': data['active_sensors'] ?? 0,
+          'logs_today': data['logs_today'] ?? 0,
+          'active_alerts': data['active_alerts'] ?? 0,
+          'last_calibration': data['last_calibration']?.toString() ?? 'Never',
+        });
+        
+        DeviceStore.I.updateSensor(sensorId, sensorData);
+      }
+
+      // Update sensor IDs list if new sensors detected
+      final currentIds = DeviceStore.I.getSensorIds();
+      if (mounted && currentIds.length != _sensorIds.length) {
+        setState(() {
+          _sensorIds = List<String>.from(currentIds);
+          
+          // Check if any sensors are dummy sensors
+          _isDummyMode = currentIds.any((sid) {
+            final sensorData = DeviceStore.I.getSensor(sid);
+            return sensorData?.dataSource == 'dummy_sensor';
+          });
+        });
+      }
+    } else {
+      // Legacy fallback: Update first sensor or create default
+      final firstSensorId = _sensorIds.isNotEmpty ? _sensorIds.first : 'PH-001';
+      final legacyData = DeviceData.fromJson({
+        'device': data['device']?.toString() ?? 'EPT2006',
+        'status': data['status']?.toString() ?? 'INIT',
+        'pH': data['pH']?.toString() ?? '0.00',
+        'temp': data['temp']?.toString() ?? '0.0',
+        'bat': data['bat']?.toString() ?? '0.00',
+        'voltage_mv': data['voltage_mv'] ?? 0.0,
+        'calibration_active': data['calibration_active'] ?? false,
+        'calibration_step': data['calibration_step']?.toString(),
+        'expected_buffer_ph': data['expected_buffer_ph'],
+        'cal_mode': data['cal_mode'] ?? 5,
+        'current_buffer_index': data['current_buffer_index'] ?? 0,
+        'bufferValue': data['bufferValue'] ?? [],
+        'phCalValue': data['phCalValue'] ?? [],
+        'phCalCoeff': data['phCalCoeff'] ?? [],
+        'buf_slope': data['buf_slope'] ?? [],
+        'slope_total': data['slope_total'] ?? 0.0,
+        'adc': data['adc'] ?? {},
+        'sensors_connected': data['sensors_connected'] ?? {'ph': false, 'ec': false, 'do': false},
+        'data_source': data['data_source'] ?? 'real_sensor',
+        'is_calibrated': data['is_calibrated'] ?? false,
+        'last_calibration_timestamp': data['last_calibration_timestamp']?.toString(),
+        'active_sensors': data['active_sensors'] ?? 0,
+        'logs_today': data['logs_today'] ?? 0,
+        'active_alerts': data['active_alerts'] ?? 0,
+        'last_calibration': data['last_calibration'] ?? 'Never',
+      });
+      DeviceStore.I.updateSensor(firstSensorId, legacyData);
+    }
   }
 
-  double? _parseDouble(dynamic value) {
-    if (value == null) return null;
-    if (value is num) return value.toDouble();
-    if (value is String) return double.tryParse(value);
-    return null;
-  }
 
-  List<double>? _parseList(dynamic value) {
-    if (value == null) return null;
-    if (value is List) return value.map((e) => (e as num).toDouble()).toList();
-    return null;
-  }
-
-  void _bringToFront(BuildContext context, int idx, DeviceData deviceData) {
-    final selectedType = items[idx];
+  void _bringToFront(BuildContext context, int idx) {
+    if (idx >= _sensorIds.length) return;
+    final sensorId = _sensorIds[idx];
     if (idx == focused) {
-      _openSensorDetail(selectedType);
+      _openSensorDetail(sensorId);
       return;
     }
     setState(() => focused = idx);
   }
 
-  void _openSensorDetail(SensorType type) {
-    if (type == SensorType.ph) {
-      setState(() {
-        _selectedSensor = type;
-        _showSensorDetail = true;
-      });
-    } else {
-      _showToast('${type.label} detail is coming soon!', type.accentColor);
-    }
+  void _openSensorDetail(String sensorId) {
+    setState(() {
+      _selectedSensorId = sensorId;
+      _showSensorDetail = true;
+      DeviceStore.I.selectSensor(sensorId);
+    });
   }
 
-  void _showToast(String msg, Color color) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(msg), backgroundColor: color,
-      behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    ));
-  }
 
   @override
   Widget build(BuildContext context) {
-    if (!_isInitialized || _ws == null || _user == null) {
+    if (!_isInitialized || _ws == null || _user == null || _isLoadingSensors) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
-    return ValueListenableBuilder<DeviceData>(
-      valueListenable: DeviceStore.I.device,
-      builder: (_, deviceData, __) {
+    return ValueListenableBuilder<Map<String, DeviceData>>(
+      valueListenable: DeviceStore.I.sensors,
+      builder: (_, sensorsMap, __) {
+        // Get first sensor for legacy compatibility or use selected sensor
+        final deviceData = _selectedSensorId != null && sensorsMap.containsKey(_selectedSensorId)
+            ? sensorsMap[_selectedSensorId]!
+            : (sensorsMap.isNotEmpty ? sensorsMap.values.first : DeviceStore.I.device.value);
+
         return Scaffold(
           extendBodyBehindAppBar: true,
           appBar: CustomGlassAppBar(
@@ -643,7 +726,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
               setState(() {
                 _currentPage = route;
                 _showSensorDetail = false;
-                _selectedSensor = null;
+                _selectedSensorId = null;
               });
             },
             user: _user,
@@ -651,7 +734,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           body: Stack(
             children: [
               const Positioned.fill(child: MeshGradientBackground()),
-              SafeArea(child: _buildPageContent(deviceData)),
+              SafeArea(child: _buildPageContent(deviceData, sensorsMap)),
             ],
           ),
         );
@@ -659,16 +742,20 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     );
   }
 
-  Widget _buildPageContent(DeviceData deviceData) {
-    if (_showSensorDetail && _selectedSensor != null) {
-      return SensorDetailWithTabs(
-        sensorType: _selectedSensor!,
-        deviceData: deviceData,
-        onBack: () => setState(() {
-          _showSensorDetail = false;
-          _selectedSensor = null;
-        }),
-      );
+  Widget _buildPageContent(DeviceData deviceData, Map<String, DeviceData> sensorsMap) {
+    if (_showSensorDetail && _selectedSensorId != null) {
+      final sensorData = sensorsMap[_selectedSensorId];
+      if (sensorData != null) {
+        return SensorDetailWithTabs(
+          sensorId: _selectedSensorId!,
+          sensorData: sensorData,
+          onBack: () => setState(() {
+            _showSensorDetail = false;
+            _selectedSensorId = null;
+            DeviceStore.I.selectSensor(null);
+          }),
+        );
+      }
     }
 
     Widget content;
@@ -719,9 +806,47 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text('Dashboard', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: kTextDark, letterSpacing: -0.8)),
+        Row(
+          children: [
+            const Text('Dashboard', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: kTextDark, letterSpacing: -0.8)),
+            if (_isDummyMode) ...[
+              const SizedBox(width: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade100,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.orange.shade300, width: 1),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.science_outlined, size: 14, color: Colors.orange.shade700),
+                    const SizedBox(width: 4),
+                    Text(
+                      'DUMMY MODE',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.orange.shade700,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
         const SizedBox(height: 4),
-        const Text('Overview', style: TextStyle(fontSize: 14, color: kTextLight, fontWeight: FontWeight.w500)),
+        Text(
+          _isDummyMode ? 'Testing Mode (Dummy Sensors)' : 'Overview',
+          style: TextStyle(
+            fontSize: 14,
+            color: _isDummyMode ? Colors.orange.shade700 : kTextLight,
+            fontWeight: FontWeight.w500,
+          ),
+        ),
       ],
     );
   }
@@ -767,28 +892,73 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     final cardW = (sz.width * 0.40).clamp(280.0, 300.0);
     final cardH = 260.0;
 
-    return Wrap(
-      alignment: WrapAlignment.center, spacing: 20, runSpacing: 20,
-      children: items.map((type) {
-        final bool isConnected = deviceData.sensorsConnected.getSensorStatus(type);
-
-        return GestureDetector(
-          onTap: () => _openSensorDetail(type),
-          child: GlassContainer(
-            width: cardW, height: cardH, padding: EdgeInsets.zero, borderRadius: 24,
-            color: isConnected ? Colors.white : kOfflineBackground,
-            borderColor: isConnected ? null : kOfflineBorder,
-            borderWidth: isConnected ? 1.0 : 2.0,
-            child: SensorCard(
-              width: cardW, height: cardH, type: type,
-              value: _getSensorValue(deviceData, type),
-              active: true,
-              connected: isConnected,
-              temperature: double.tryParse(deviceData.temp) ?? 0.0,
+    if (_sensorIds.isEmpty) {
+      if (_isDummyMode) {
+        // Dummy mode but no sensors yet - should not happen, but handle gracefully
+        return const Center(child: CircularProgressIndicator());
+      }
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.sensors_off, size: 64, color: Colors.grey.shade400),
+            const SizedBox(height: 16),
+            Text(
+              'No sensors detected',
+              style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
             ),
-          ),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              onPressed: _loadSensors,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Scan for Sensors'),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return ValueListenableBuilder<Map<String, DeviceData>>(
+      valueListenable: DeviceStore.I.sensors,
+      builder: (_, sensorsMap, __) {
+        return Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 20,
+          runSpacing: 20,
+          children: _sensorIds.map((sensorId) {
+            final sensorData = sensorsMap[sensorId];
+            if (sensorData == null) return const SizedBox.shrink();
+
+            final isConnected = sensorData.connectionStatus == 'connected' ||
+                sensorData.status == 'RUN';
+            final phValue = double.tryParse(sensorData.pH) ?? 0.0;
+            final tempValue = double.tryParse(sensorData.temp) ?? 0.0;
+
+            return GestureDetector(
+              onTap: () => _openSensorDetail(sensorId),
+              child: GlassContainer(
+                width: cardW,
+                height: cardH,
+                padding: EdgeInsets.zero,
+                borderRadius: 24,
+                color: isConnected ? Colors.white : kOfflineBackground,
+                borderColor: isConnected ? null : kOfflineBorder,
+                borderWidth: isConnected ? 1.0 : 2.0,
+                child: SensorCard(
+                  width: cardW,
+                  height: cardH,
+                  sensorId: sensorId,
+                  sensorData: sensorData,
+                  value: phValue,
+                  active: true,
+                  connected: isConnected,
+                  temperature: tempValue,
+                ),
+              ),
+            );
+          }).toList(),
         );
-      }).toList(),
+      },
     );
   }
 
@@ -797,10 +967,36 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     final cardW = (sz.width * 0.40).clamp(280.0, 320.0);
     final cardH = 260.0;
 
+    if (_sensorIds.isEmpty) {
+      if (_isDummyMode) {
+        // Dummy mode but no sensors yet - should not happen, but handle gracefully
+        return const Center(child: CircularProgressIndicator());
+      }
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.sensors_off, size: 64, color: Colors.grey.shade400),
+            const SizedBox(height: 16),
+            Text(
+              'No sensors detected',
+              style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              onPressed: _loadSensors,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Scan for Sensors'),
+            ),
+          ],
+        ),
+      );
+    }
+
     const peekShift = 140.0;
     const smallScale = 0.88;
 
-    final params = List.generate(items.length, (i) {
+    final params = List.generate(_sensorIds.length, (i) {
       final isFront = i == focused;
       final dx = (i - focused) * peekShift;
       final scale = isFront ? 1.0 : smallScale;
@@ -810,72 +1006,116 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       return CardParams(dx, top, scale, opacity, z, isFront);
     });
 
-    final order = List<int>.generate(items.length, (i) => i)..sort((a, b) => params[a].z.compareTo(params[b].z));
+    final order = List<int>.generate(_sensorIds.length, (i) => i)..sort((a, b) => params[a].z.compareTo(params[b].z));
 
-    return Center(
-      child: SizedBox(
-        width: cardW + (peekShift * (items.length - 1)), height: cardH + 60,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            for (final i in order)
-              AnimatedPositioned(
-                key: ValueKey(i),
-                duration: const Duration(milliseconds: 300), curve: Curves.easeOutBack,
-                left: (cardW + (peekShift * (items.length - 1))) / 2 - cardW / 2 + params[i].dx,
-                top: 20 + params[i].top,
-                child: AnimatedScale(
-                  scale: params[i].scale, duration: const Duration(milliseconds: 300),
-                  child: AnimatedOpacity(
-                    opacity: params[i].opacity, duration: const Duration(milliseconds: 300),
-                    child: GestureDetector(
-                      onTap: () => _bringToFront(context, i, deviceData),
-                      child: Builder(
-                          builder: (context) {
-                            final bool isConnected = deviceData.sensorsConnected.getSensorStatus(items[i]);
+    return ValueListenableBuilder<Map<String, DeviceData>>(
+      valueListenable: DeviceStore.I.sensors,
+      builder: (_, sensorsMap, __) {
+        return Center(
+          child: SizedBox(
+            width: cardW + (peekShift * (_sensorIds.length - 1)),
+            height: cardH + 60,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                for (final i in order)
+                  AnimatedPositioned(
+                    key: ValueKey(_sensorIds[i]),
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeOutBack,
+                    left: (cardW + (peekShift * (_sensorIds.length - 1))) / 2 - cardW / 2 + params[i].dx,
+                    top: 20 + params[i].top,
+                    child: AnimatedScale(
+                      scale: params[i].scale,
+                      duration: const Duration(milliseconds: 300),
+                      child: AnimatedOpacity(
+                        opacity: params[i].opacity,
+                        duration: const Duration(milliseconds: 300),
+                        child: GestureDetector(
+                          onTap: () => _bringToFront(context, i),
+                          child: Builder(
+                            builder: (context) {
+                              final sensorId = _sensorIds[i];
+                              final sensorData = sensorsMap[sensorId];
+                              if (sensorData == null) return const SizedBox.shrink();
 
-                            return GlassContainer(
-                              width: cardW, height: cardH, padding: EdgeInsets.zero, borderRadius: 24,
-                              color: isConnected ? Colors.white : kOfflineBackground,
-                              borderColor: isConnected ? null : kOfflineBorder,
-                              borderWidth: isConnected ? 1.0 : 2.0,
-                              child: SensorCard(
-                                width: cardW, height: cardH, type: items[i],
-                                value: _getSensorValue(deviceData, items[i]),
-                                active: params[i].isFront,
-                                connected: isConnected,
-                                temperature: double.tryParse(deviceData.temp) ?? 0.0,
-                              ),
-                            );
-                          }
+                              final isConnected = sensorData.connectionStatus == 'connected' ||
+                                  sensorData.status == 'RUN';
+                              final phValue = double.tryParse(sensorData.pH) ?? 0.0;
+                              final tempValue = double.tryParse(sensorData.temp) ?? 0.0;
+
+                              return GlassContainer(
+                                width: cardW,
+                                height: cardH,
+                                padding: EdgeInsets.zero,
+                                borderRadius: 24,
+                                color: isConnected ? Colors.white : kOfflineBackground,
+                                borderColor: isConnected ? null : kOfflineBorder,
+                                borderWidth: isConnected ? 1.0 : 2.0,
+                                child: SensorCard(
+                                  width: cardW,
+                                  height: cardH,
+                                  sensorId: sensorId,
+                                  sensorData: sensorData,
+                                  value: phValue,
+                                  active: params[i].isFront,
+                                  connected: isConnected,
+                                  temperature: tempValue,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
-          ],
-        ),
-      ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
-  double _getSensorValue(DeviceData deviceData, SensorType type) {
-    switch (type) {
-      case SensorType.ph: return double.tryParse(deviceData.pH) ?? 0.0;
-      case SensorType.ec: return 0.0;
-      case SensorType.dox: return 0.0;
-    }
-  }
+  // Removed _getSensorValue - no longer needed with multi-sensor support
 
   Widget _buildSummaryRow(DeviceData deviceData) {
-    return Wrap(
-      alignment: WrapAlignment.center, spacing: 16, runSpacing: 16,
-      children: [
-        _GlassStatCard(title: 'Active Sensors', value: deviceData.activeSensors.toString(), icon: Icons.hub_rounded, color: Colors.green.shade600),
-        _GlassStatCard(title: 'Logs Today', value: deviceData.logsToday.toString(), icon: Icons.history_edu_rounded, color: Colors.blue.shade600),
-        _GlassStatCard(title: 'Active Alerts', value: deviceData.activeAlerts.toString(), icon: Icons.warning_amber_rounded, color: Colors.orange.shade600),
-        _GlassStatCard(title: 'Last Calibration', value: deviceData.lastCalibration.isEmpty ? '--' : deviceData.lastCalibration, icon: Icons.tune_rounded, color: Colors.purple.shade600, isDate: true),
-      ],
+    return ValueListenableBuilder<GlobalStats>(
+      valueListenable: DeviceStore.I.stats,
+      builder: (_, stats, __) {
+        return Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 16,
+          runSpacing: 16,
+          children: [
+            _GlassStatCard(
+              title: 'Active Sensors',
+              value: stats.activeSensors.toString(),
+              icon: Icons.hub_rounded,
+              color: Colors.green.shade600,
+            ),
+            _GlassStatCard(
+              title: 'Logs Today',
+              value: stats.logsToday.toString(),
+              icon: Icons.history_edu_rounded,
+              color: Colors.blue.shade600,
+            ),
+            _GlassStatCard(
+              title: 'Active Alerts',
+              value: stats.activeAlerts.toString(),
+              icon: Icons.warning_amber_rounded,
+              color: Colors.orange.shade600,
+            ),
+            _GlassStatCard(
+              title: 'Last Calibration',
+              value: stats.lastCalibration.isEmpty ? '--' : stats.lastCalibration,
+              icon: Icons.tune_rounded,
+              color: Colors.purple.shade600,
+              isDate: true,
+            ),
+          ],
+        );
+      },
     );
   }
 }

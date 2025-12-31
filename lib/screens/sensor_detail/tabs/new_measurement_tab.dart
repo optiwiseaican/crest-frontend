@@ -12,8 +12,9 @@ import '../../../state/device_store.dart';
 
 class MeasurementTab extends StatefulWidget {
   final DeviceData deviceData;
+  final String sensorId; // NEW: Multi-sensor support
 
-  const MeasurementTab({Key? key, required this.deviceData}) : super(key: key);
+  const MeasurementTab({Key? key, required this.deviceData, required this.sensorId}) : super(key: key);
 
   @override
   State<MeasurementTab> createState() => _MeasurementTabState();
@@ -84,7 +85,8 @@ class _MeasurementTabState extends State<MeasurementTab> {
   Future<void> _loadLogs() async {
     setState(() => _isLoadingLogs = true);
     try {
-      final logs = await LogService.getTemporaryLogs();
+      // Load logs filtered by sensor_id
+      final logs = await LogService.getTemporaryLogs(sensorId: widget.sensorId);
       if (mounted) {
         setState(() {
           _logs = logs;
@@ -136,6 +138,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
           customField1: '',
           customField2: '',
           mode: 'Manual',
+          sensorId: widget.sensorId,  // NEW: Pass sensor_id
         );
 
         if (mounted) {
@@ -169,6 +172,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
           customField1: '',
           customField2: '',
           mode: 'Manual',
+          sensorId: widget.sensorId,  // NEW: Pass sensor_id
         );
 
         if (mounted) {
@@ -205,6 +209,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
         customField1: '',
         customField2: '',
         mode: 'Interval',
+        sensorId: widget.sensorId,  // NEW: Pass sensor_id
       );
 
       if (mounted) {
