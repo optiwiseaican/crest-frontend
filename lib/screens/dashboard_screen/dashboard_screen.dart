@@ -457,7 +457,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   StreamSubscription<Map<String, dynamic>>? _sub;
   bool _isInitialized = false;
   bool _isLoadingSensors = false;
-  bool _isDummyMode = false; // Track if we're using dummy sensors (detected from backend)
 
   Map<String, dynamic>? _user;
   String _currentPage = '/home';
@@ -500,12 +499,12 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     if (mounted) setState(() => _isInitialized = true);
   }
 
-  /// Load sensors from backend API (backend handles dummy sensors automatically)
+  /// Load sensors from backend API (always returns 5 sensors)
   Future<void> _loadSensors() async {
     if (mounted) setState(() => _isLoadingSensors = true);
 
     try {
-      // Load sensors from backend (backend will provide dummy sensors if none detected)
+      // Load sensors from backend (always returns 5 sensors: PH-001 to PH-005)
       final sensors = await ApiService.getAllSensors();
       
       if (mounted) {
@@ -515,11 +514,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             return sensorMap['sensor_id']?.toString() ?? 'UNKNOWN';
           }).toList()..sort();
           
-          // Check if any sensors are dummy sensors (from backend)
-          _isDummyMode = sensors.any((s) {
-            final sensorMap = s is Map ? Map<String, dynamic>.from(s) : s as Map<String, dynamic>;
-            return sensorMap['data_source']?.toString() == 'dummy_sensor';
-          });
         });
 
         // Initialize sensor data in DeviceStore
@@ -642,11 +636,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         setState(() {
           _sensorIds = List<String>.from(currentIds);
           
-          // Check if any sensors are dummy sensors
-          _isDummyMode = currentIds.any((sid) {
-            final sensorData = DeviceStore.I.getSensor(sid);
-            return sensorData?.dataSource == 'dummy_sensor';
-          });
         });
       }
     } else {
@@ -809,41 +798,14 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         Row(
           children: [
             const Text('Dashboard', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: kTextDark, letterSpacing: -0.8)),
-            if (_isDummyMode) ...[
-              const SizedBox(width: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.orange.shade100,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: Colors.orange.shade300, width: 1),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.science_outlined, size: 14, color: Colors.orange.shade700),
-                    const SizedBox(width: 4),
-                    Text(
-                      'DUMMY MODE',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.orange.shade700,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
           ],
         ),
         const SizedBox(height: 4),
         Text(
-          _isDummyMode ? 'Testing Mode (Dummy Sensors)' : 'Overview',
+          'Overview',
           style: TextStyle(
             fontSize: 14,
-            color: _isDummyMode ? Colors.orange.shade700 : kTextLight,
+            color: kTextLight,
             fontWeight: FontWeight.w500,
           ),
         ),
@@ -893,10 +855,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     final cardH = 260.0;
 
     if (_sensorIds.isEmpty) {
-      if (_isDummyMode) {
-        // Dummy mode but no sensors yet - should not happen, but handle gracefully
-        return const Center(child: CircularProgressIndicator());
-      }
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -929,7 +887,8 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             final sensorData = sensorsMap[sensorId];
             if (sensorData == null) return const SizedBox.shrink();
 
-            final isConnected = sensorData.connectionStatus == 'connected' ||
+            final isConnected = sensorData.connectionStatus == 'online' ||
+                sensorData.connectionStatus == 'connected' ||
                 sensorData.status == 'RUN';
             final phValue = double.tryParse(sensorData.pH) ?? 0.0;
             final tempValue = double.tryParse(sensorData.temp) ?? 0.0;
@@ -968,10 +927,6 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     final cardH = 260.0;
 
     if (_sensorIds.isEmpty) {
-      if (_isDummyMode) {
-        // Dummy mode but no sensors yet - should not happen, but handle gracefully
-        return const Center(child: CircularProgressIndicator());
-      }
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,

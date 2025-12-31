@@ -35,13 +35,16 @@ class _GraphTabState extends State<GraphTab> {
 
   @override
   void dispose() {
-    _stopRecording();
+    // Cancel timer without calling setState (widget is being disposed)
+    _recordTimer?.cancel();
+    _recordTimer = null;
     super.dispose();
   }
 
   void _startRecording() {
     if (_isRecording) return;
 
+    if (!mounted) return;
     setState(() {
       _isRecording = true;
     });
@@ -49,6 +52,10 @@ class _GraphTabState extends State<GraphTab> {
     _recordDataPoint();
 
     _recordTimer = Timer.periodic(Duration(seconds: _intervalSeconds), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
       _recordDataPoint();
     });
   }

@@ -130,33 +130,6 @@ class SensorCard extends StatelessWidget {
                               ),
                             ),
                           ),
-                          if (sensorData != null) ...[
-                            Builder(
-                              builder: (context) {
-                                final isDummy = (sensorData is Map && sensorData['data_source'] == 'dummy_sensor') ||
-                                               (sensorData is DeviceData && sensorData.dataSource == 'dummy_sensor');
-                                if (isDummy) {
-                                  return Container(
-                                    margin: const EdgeInsets.only(left: 4),
-                                    padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                                    decoration: BoxDecoration(
-                                      color: Colors.orange.shade100,
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      'TEST',
-                                      style: TextStyle(
-                                        fontSize: 8,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.orange.shade700,
-                                      ),
-                                    ),
-                                  );
-                                }
-                                return const SizedBox.shrink();
-                              },
-                            ),
-                          ],
                         ],
                       ),
                       const SizedBox(height: 3),
@@ -172,11 +145,11 @@ class SensorCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.end,
                         children: [
                           Text(
-                            connected ? value.toStringAsFixed(2) : '--',
+                            connected ? value.toStringAsFixed(2) : '0.00',
                             style: TextStyle(
                               fontSize: 36,
                               fontWeight: FontWeight.w700,
-                              color: Colors.grey.shade900,
+                              color: connected ? Colors.grey.shade900 : Colors.grey.shade400,
                               height: 1.0,
                             ),
                           ),
@@ -199,9 +172,9 @@ class SensorCard extends StatelessWidget {
 
                       // Temperature
                       Text(
-                        (connected && temperature != null)
+                        (connected && temperature != null && temperature! > 0)
                             ? 'Temperature: ${temperature!.toStringAsFixed(1)} °C'
-                            : 'Temperature: -- °C',
+                            : 'Temperature: 0.0 °C',
                         style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
                       ),
 
@@ -258,8 +231,8 @@ class SensorCard extends StatelessWidget {
 
   Widget _buildStatusPill(bool connected) {
     final isStable = connected;
-    final bgColor = isStable ? const Color(0xFF16A34A) : Colors.red.shade600;
-    final text = isStable ? 'Stable ✓' : 'Offline';
+    final bgColor = isStable ? const Color(0xFF16A34A) : Colors.grey.shade600;
+    final text = isStable ? 'Online' : 'Offline';
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
