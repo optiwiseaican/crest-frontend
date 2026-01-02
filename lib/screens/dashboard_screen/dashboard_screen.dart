@@ -499,12 +499,12 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     if (mounted) setState(() => _isInitialized = true);
   }
 
-  /// Load sensors from backend API (always returns 5 sensors)
+  /// Load sensors from backend API (always returns 4 sensors)
   Future<void> _loadSensors() async {
     if (mounted) setState(() => _isLoadingSensors = true);
 
     try {
-      // Load sensors from backend (always returns 5 sensors: PH-001 to PH-005)
+      // Load sensors from backend (always returns 4 sensors: PH-001 to PH-004)
       final sensors = await ApiService.getAllSensors();
       
       if (mounted) {
