@@ -509,19 +509,29 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       
       if (mounted) {
         setState(() {
-          _sensorIds = sensors.map((s) {
-            final sensorMap = s is Map ? Map<String, dynamic>.from(s) : s as Map<String, dynamic>;
-            return sensorMap['sensor_id']?.toString() ?? 'UNKNOWN';
-          }).toList()..sort();
+          // Filter to only include PH-001 to PH-004 (exclude PH-005)
+          _sensorIds = sensors
+              .map((s) {
+                final sensorMap = s is Map ? Map<String, dynamic>.from(s) : s as Map<String, dynamic>;
+                return sensorMap['sensor_id']?.toString() ?? 'UNKNOWN';
+              })
+              .where((sensorId) => sensorId.startsWith('PH-') && 
+                     ['PH-001', 'PH-002', 'PH-003', 'PH-004'].contains(sensorId))
+              .toList()..sort();
           
         });
 
-        // Initialize sensor data in DeviceStore
+        // Initialize sensor data in DeviceStore (only PH-001 to PH-004)
         for (var sensor in sensors) {
           // Ensure sensor is a proper Map<String, dynamic>
           final sensorMap = sensor is Map ? Map<String, dynamic>.from(sensor) : sensor as Map<String, dynamic>;
           
           final sensorId = sensorMap['sensor_id']?.toString() ?? 'UNKNOWN';
+          
+          // Skip PH-005 (only support PH-001 to PH-004)
+          if (!['PH-001', 'PH-002', 'PH-003', 'PH-004'].contains(sensorId)) {
+            continue;
+          }
           final connectionStatus = sensorMap['connection_status']?.toString() ?? 'disconnected';
           final dataSource = sensorMap['data_source']?.toString() ?? 'real_sensor';
           
@@ -614,6 +624,12 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       
       for (var entry in sensorsData.entries) {
         final sensorId = entry.key;
+        
+        // Skip PH-005 (only support PH-001 to PH-004)
+        if (!['PH-001', 'PH-002', 'PH-003', 'PH-004'].contains(sensorId)) {
+          continue;
+        }
+        
         final sensorJson = entry.value as Map<String, dynamic>;
         
         // Convert sensor JSON to DeviceData
@@ -630,12 +646,17 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         DeviceStore.I.updateSensor(sensorId, sensorData);
       }
 
-      // Update sensor IDs list if new sensors detected
+      // Update sensor IDs list if new sensors detected (only PH-001 to PH-004)
       final currentIds = DeviceStore.I.getSensorIds();
-      if (mounted && currentIds.length != _sensorIds.length) {
+      // Filter to only include PH-001 to PH-004 (exclude PH-005)
+      final filteredIds = currentIds
+          .where((sensorId) => sensorId.startsWith('PH-') && 
+                 ['PH-001', 'PH-002', 'PH-003', 'PH-004'].contains(sensorId))
+          .toList()..sort();
+      
+      if (mounted && filteredIds.length != _sensorIds.length) {
         setState(() {
-          _sensorIds = List<String>.from(currentIds);
-          
+          _sensorIds = filteredIds;
         });
       }
     } else {
