@@ -872,8 +872,11 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
   Widget _buildSensorGrid(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
-    final cardW = (sz.width * 0.40).clamp(280.0, 300.0);
-    final cardH = 260.0;
+    // Calculate card width to fit 4 cards in one row with spacing
+    // Account for padding (48px total) and spacing between cards (60px for 3 gaps)
+    final availableWidth = sz.width - 48 - 60; // Subtract padding and spacing
+    final cardW = (availableWidth / 4).clamp(200.0, 250.0);
+    final cardH = 180.0; // Reduced height for more compact cards to prevent overflow
 
     if (_sensorIds.isEmpty) {
       return Center(
@@ -901,7 +904,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       valueListenable: DeviceStore.I.sensors,
       builder: (_, sensorsMap, __) {
         return Wrap(
-          alignment: WrapAlignment.center,
+          alignment: WrapAlignment.start,
           spacing: 20,
           runSpacing: 20,
           children: _sensorIds.map((sensorId) {

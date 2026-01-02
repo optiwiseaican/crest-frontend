@@ -45,12 +45,22 @@ class SensorCard extends StatelessWidget {
   static const double _cornerRadius = 24.0;
   static const double _topStripHeight = 6.0;
 
+  // Calculate scale factor based on card size (for compact cards)
+  double get _scaleFactor {
+    // If card is smaller than 250px wide, scale down content
+    if (width < 250) {
+      return (width / 280).clamp(0.75, 1.0);
+    }
+    return 1.0;
+  }
+
   @override
   Widget build(BuildContext context) {
     // Use pH sensor color for all pH sensors (PH-001, PH-002, etc.)
     final accent = type?.accentColor ?? SensorType.ph.accentColor;
     final displayName = _getDisplayName();
     final displayModel = _getDisplayModel();
+    final scale = _scaleFactor;
 
     return SizedBox(
       width: width,
@@ -79,8 +89,9 @@ class SensorCard extends StatelessWidget {
                   ],
                 ),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 14 + _topStripHeight, 14, 14),
+                  padding: EdgeInsets.fromLTRB(12 * scale, (12 + _topStripHeight) * scale, 12 * scale, 12 * scale),
                   child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       // Header: Icon and Status
@@ -88,8 +99,8 @@ class SensorCard extends StatelessWidget {
                         children: [
                           // Icon container
                           Container(
-                            width: 42,
-                            height: 42,
+                            width: 36 * scale,
+                            height: 36 * scale,
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
                                 begin: Alignment.topLeft,
@@ -108,14 +119,14 @@ class SensorCard extends StatelessWidget {
                                 ),
                               ],
                             ),
-                            child: Icon(type?.icon ?? SensorType.ph.icon, color: Colors.white, size: 24),
+                            child: Icon(type?.icon ?? SensorType.ph.icon, color: Colors.white, size: 20 * scale),
                           ),
                           const Spacer(),
-                          _buildStatusPill(connected),
+                          _buildStatusPill(connected, scale),
                         ],
                       ),
 
-                      const SizedBox(height: 12),
+                      SizedBox(height: 8 * scale),
 
                       // Sensor name and model
                       Row(
@@ -123,22 +134,26 @@ class SensorCard extends StatelessWidget {
                           Expanded(
                             child: Text(
                               displayName,
-                              style: const TextStyle(
-                                fontSize: 13,
+                              style: TextStyle(
+                                fontSize: 12 * scale,
                                 fontWeight: FontWeight.w600,
                                 color: Colors.black87,
                               ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 3),
+                      SizedBox(height: 2 * scale),
                       Text(
                         displayModel,
-                        style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                        style: TextStyle(fontSize: 9 * scale, color: Colors.grey.shade600),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
 
-                      const SizedBox(height: 14),
+                      SizedBox(height: 10 * scale),
 
                       // Value and Unit
                       Row(
@@ -147,19 +162,19 @@ class SensorCard extends StatelessWidget {
                           Text(
                             connected ? value.toStringAsFixed(2) : '0.00',
                             style: TextStyle(
-                              fontSize: 36,
+                              fontSize: 32 * scale,
                               fontWeight: FontWeight.w700,
                               color: connected ? Colors.grey.shade900 : Colors.grey.shade400,
                               height: 1.0,
                             ),
                           ),
-                          const SizedBox(width: 6),
+                          SizedBox(width: 6 * scale),
                           Padding(
-                            padding: const EdgeInsets.only(bottom: 7),
+                            padding: EdgeInsets.only(bottom: 7 * scale),
                             child: Text(
                               type?.unit ?? 'pH',
                               style: TextStyle(
-                                fontSize: 14,
+                                fontSize: 14 * scale,
                                 fontWeight: FontWeight.w500,
                                 color: Colors.grey.shade600,
                               ),
@@ -168,17 +183,17 @@ class SensorCard extends StatelessWidget {
                         ],
                       ),
 
-                      const SizedBox(height: 10),
+                      SizedBox(height: 8 * scale),
 
                       // Temperature
                       Text(
                         (connected && temperature != null && temperature! > 0)
                             ? 'Temperature: ${temperature!.toStringAsFixed(1)} °C'
                             : 'Temperature: 0.0 °C',
-                        style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+                        style: TextStyle(fontSize: 9 * scale, color: Colors.grey.shade600),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
-
-                      const Spacer(),
                     ],
                   ),
                 ),
@@ -229,33 +244,33 @@ class SensorCard extends StatelessWidget {
     );
   }
 
-  Widget _buildStatusPill(bool connected) {
+  Widget _buildStatusPill(bool connected, double scale) {
     final isStable = connected;
     final bgColor = isStable ? const Color(0xFF16A34A) : Colors.grey.shade600;
     final text = isStable ? 'Online' : 'Offline';
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: EdgeInsets.symmetric(horizontal: 10 * scale, vertical: 5 * scale),
       decoration: BoxDecoration(
         color: bgColor,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(16 * scale),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 5,
-            height: 5,
+            width: 5 * scale,
+            height: 5 * scale,
             decoration: const BoxDecoration(
               color: Colors.white,
               shape: BoxShape.circle,
             ),
           ),
-          const SizedBox(width: 5),
+          SizedBox(width: 5 * scale),
           Text(
             text,
-            style: const TextStyle(
-              fontSize: 9,
+            style: TextStyle(
+              fontSize: 9 * scale,
               fontWeight: FontWeight.w600,
               color: Colors.white,
             ),
