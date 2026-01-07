@@ -109,7 +109,10 @@ class MeshGradientBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.of(context).size;
     return Container(
+      width: size.width,
+      height: size.height,
       decoration: const BoxDecoration(
         color: Color(0xFFF1F5F9),
       ),
@@ -128,8 +131,8 @@ class MeshGradientBackground extends StatelessWidget {
               size: 700,
               opacity: 0.12),
           _buildOrb(
-              top: MediaQuery.of(context).size.height * 0.3,
-              left: MediaQuery.of(context).size.width * 0.2,
+              top: size.height * 0.3,
+              left: size.width * 0.2,
               color: Colors.teal.shade100,
               size: 500,
               opacity: 0.15),
@@ -729,6 +732,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             : (sensorsMap.isNotEmpty ? sensorsMap.values.first : DeviceStore.I.device.value);
 
         return Scaffold(
+          backgroundColor: const Color(0xFFF1F5F9),  // Match background color
           extendBodyBehindAppBar: true,
           appBar: CustomGlassAppBar(
             currentPage: _currentPage,
@@ -742,11 +746,13 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             },
             user: _user,
           ),
-          body: Stack(
-            children: [
-              const Positioned.fill(child: MeshGradientBackground()),
-              SafeArea(child: _buildPageContent(deviceData, sensorsMap)),
-            ],
+          body: SizedBox.expand(  // Force Stack to fill entire screen
+            child: Stack(
+              children: [
+                const Positioned.fill(child: MeshGradientBackground()),
+                SafeArea(child: _buildPageContent(deviceData, sensorsMap)),
+              ],
+            ),
           ),
         );
       },
