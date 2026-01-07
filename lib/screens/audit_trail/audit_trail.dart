@@ -10,8 +10,8 @@ import '../../services/auth_service.dart';
 
 // --- VISUAL CONSTANTS ---
 const Color kLiquidPrimary = Color(0xFF2563EB);
-const Color kTextDark = Color(0xFF1E293B);
-const Color kTextLight = Color(0xFF64748B);
+const Color kTextDark = Color(0xFF0F172A);
+const Color kTextLight = Color(0xFF334155);
 
 // --- OPTIMIZED GLASS COMPONENTS (NO BACKDROP FILTER) ---
 
@@ -484,7 +484,7 @@ class _AdminActivityViewState extends State<AdminActivityView> {
         items: items,
         onChanged: onChanged,
         isExpanded: true,
-        style: const TextStyle(fontSize: 12, color: kTextDark, fontWeight: FontWeight.w500),
+        style: const TextStyle(fontSize: 12, color: kTextDark, fontWeight: FontWeight.w700),
         icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: kTextLight),
         dropdownColor: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -627,7 +627,7 @@ class _ActivityRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
       child: Row(
         children: [
-          Expanded(flex: 2, child: Text(displayCol1, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: kTextDark))),
+          Expanded(flex: 2, child: Text(displayCol1, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: kTextDark))),
           Expanded(
             flex: 3,
             child: Row(

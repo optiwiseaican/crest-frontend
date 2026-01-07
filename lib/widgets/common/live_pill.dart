@@ -33,7 +33,7 @@ class LivePill extends StatelessWidget {
             active ? 'LIVE' : 'IDLE',
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: active ? _darken(color, .1) : cs.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w800,
               letterSpacing: 0.6,
             ),
           ),

@@ -161,7 +161,7 @@ class _GraphTabState extends State<GraphTab> {
           'Real-Time Graph',
           style: TextStyle(
             fontSize: 18,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w800,
             color: Colors.black87,
           ),
         ),
@@ -209,7 +209,7 @@ class _GraphTabState extends State<GraphTab> {
         label,
         style: const TextStyle(
           fontSize: 13,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w800,
         ),
       ),
     );
@@ -297,7 +297,7 @@ class _GraphTabState extends State<GraphTab> {
             ),
             format: 'point.xs\nvalue: point.y',
           ),
-          lineColor: Colors.grey.shade400,
+          lineColor: Color(0xFF94A3B8),
           lineWidth: 1,
           lineDashArray: const [5, 5],
           markerSettings: const TrackballMarkerSettings(
@@ -328,8 +328,8 @@ class _GraphTabState extends State<GraphTab> {
             'No data yet',
             style: TextStyle(
               fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: Colors.grey.shade600,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF475569),
             ),
           ),
           const SizedBox(height: 8),
@@ -397,8 +397,8 @@ class _GraphTabState extends State<GraphTab> {
             label,
             style: TextStyle(
               fontSize: 13,
-              color: Colors.grey.shade600,
-              fontWeight: FontWeight.w500,
+              color: Color(0xFF475569),
+              fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 8),
@@ -406,7 +406,7 @@ class _GraphTabState extends State<GraphTab> {
             value,
             style: const TextStyle(
               fontSize: 24,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w800,
               color: Colors.blue,
             ),
           ),

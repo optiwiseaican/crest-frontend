@@ -729,7 +729,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(label, style: const TextStyle(color: Colors.grey, fontSize: 13)),
-          Text(value, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
         ],
       ),
     );
@@ -760,7 +760,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                 Text(p.bufferName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
                 Text(
                   '${p.capturedVoltage.toStringAsFixed(2)} mV • ${p.datetime.substring(11, 19)}',
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                  style: TextStyle(fontSize: 11, color: Color(0xFF475569)),
                 ),
               ],
             ),
@@ -1005,7 +1005,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                   statusText,
                   style: TextStyle(
                     color: statusColor,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w800,
                     fontSize: 10,
                   ),
                 ),
@@ -1059,14 +1059,14 @@ class _CalibrationTabState extends State<CalibrationTab> {
       children: [
         Text(
           label,
-          style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+          style: TextStyle(fontSize: 10, color: Color(0xFF475569)),
         ),
         const SizedBox(height: 2),
         Text(
           value,
           style: TextStyle(
             fontSize: 12,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w800,
             color: color ?? const Color(0xFF1F2937),
           ),
         ),
@@ -1092,7 +1092,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
           const SizedBox(height: 12),
           const Text(
             'Calibration Type',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 5),
           DropdownButtonFormField<String>(
@@ -1129,7 +1129,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
             children: [
               const Text(
                 'Buffer Values:',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w500),
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
               ),
               const SizedBox(width: 8),
               InkWell(
@@ -1154,7 +1154,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                             .join(', '),
                         style: TextStyle(
                           fontSize: 11,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w800,
                           color: Colors.blue.shade700,
                         ),
                       ),
@@ -1196,7 +1196,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                           'Start Calibration',
                           style: TextStyle(
                             fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w800,
                             color: Colors.white,
                           ),
                         ),
@@ -1270,14 +1270,14 @@ class _CalibrationTabState extends State<CalibrationTab> {
                         Icon(
                           Icons.history,
                           size: 32,
-                          color: Colors.grey.shade400,
+                          color: Color(0xFF94A3B8),
                         ),
                         const SizedBox(height: 8),
                         Text(
                           'No history',
                           style: TextStyle(
                             fontSize: 11,
-                            color: Colors.grey.shade600,
+                            color: Color(0xFF475569),
                           ),
                         ),
                       ],
@@ -1311,7 +1311,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                                     dateTime,
                                     style: const TextStyle(
                                       fontSize: 10,
-                                      fontWeight: FontWeight.w600,
+                                      fontWeight: FontWeight.w800,
                                     ),
                                   ),
                                   Text(
@@ -1329,7 +1329,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                                 '${cal.mode == '5_point' ? '5-Point' : '3-Point'} • ${cal.temperature.toStringAsFixed(1)}°C',
                                 style: TextStyle(
                                   fontSize: 9,
-                                  color: Colors.grey.shade600,
+                                  color: Color(0xFF475569),
                                 ),
                               ),
                             ],
@@ -1452,7 +1452,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
           ),
           Text(
             'pH ${currentBuffers[index].toStringAsFixed(2)}',
-            style: TextStyle(fontSize: 8, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 8, color: Color(0xFF475569)),
           ),
         ],
       ),
@@ -1531,7 +1531,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                         style: TextStyle(
                           color: Colors.orange.shade700,
                           fontSize: 10,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w800,
                         ),
                       ),
                     ],
@@ -1549,7 +1549,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                   style: TextStyle(
                     fontSize: 11,
                     color: Colors.blue.shade900,
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
@@ -1571,7 +1571,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
         children: [
           Text(
             label,
-            style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 10, color: Color(0xFF475569)),
           ),
           const SizedBox(height: 3),
           Text(
@@ -1611,7 +1611,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                     'Calibration Start',
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w800,
                       color: Colors.white,
                     ),
                   ),
@@ -1644,7 +1644,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                       'Capturing...',
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ] else ...[
@@ -1654,7 +1654,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                       'Captured',
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ],
@@ -1676,7 +1676,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
             'Cancel',
             style: TextStyle(
               fontSize: 12,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w800,
               color: Colors.grey.shade700,
             ),
           ),
@@ -1720,7 +1720,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                 const SizedBox(height: 5),
                 Text(
                   'All calibration points passed successfully',
-                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                  style: TextStyle(fontSize: 12, color: Color(0xFF475569)),
                 ),
                 const SizedBox(height: 20),
                 Row(
@@ -1779,7 +1779,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                                 'Finish & Save',
                                 style: TextStyle(
                                   fontSize: 12,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
                       ),
@@ -1816,7 +1816,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
                             'Recalibrate',
                             style: TextStyle(
                               fontSize: 12,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w800,
                               color: Colors.grey.shade700,
                             ),
                           ),
@@ -1857,7 +1857,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
         children: [
           Text(
             label,
-            style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 10, color: Color(0xFF475569)),
           ),
           const SizedBox(height: 5),
           Text(

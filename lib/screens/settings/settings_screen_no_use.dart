@@ -143,7 +143,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Text(
                   _user?['email'] ?? '',
                   style: TextStyle(
-                    color: Colors.grey.shade600,
+                    color: Color(0xFF475569),
                     fontSize: 14,
                   ),
                 ),
@@ -273,7 +273,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.bold,
-              color: Colors.grey.shade600,
+              color: Color(0xFF475569),
               letterSpacing: 1.2,
             ),
           ),

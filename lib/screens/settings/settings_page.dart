@@ -7,8 +7,8 @@ import '../../state/device_store.dart';
 
 // --- VISUAL CONSTANTS ---
 const Color kLiquidPrimary = Color(0xFF2563EB);
-const Color kTextDark = Color(0xFF1E293B);
-const Color kTextLight = Color(0xFF64748B);
+const Color kTextDark = Color(0xFF0F172A);
+const Color kTextLight = Color(0xFF334155);
 
 // --- OPTIMIZED GLASS COMPONENTS (NO BACKDROP FILTER) ---
 
@@ -142,7 +142,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   const Text('Device Information', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: kTextDark, letterSpacing: -0.5)),
                   const SizedBox(height: 4),
-                  const Text('Hardware status and information', style: TextStyle(fontSize: 14, color: kTextLight, fontWeight: FontWeight.w500)),
+                  const Text('Hardware status and information', style: TextStyle(fontSize: 14, color: kTextLight, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 24),
                   GlassContainer(
                     width: double.infinity,
@@ -250,7 +250,7 @@ class _SettingsPageState extends State<SettingsPage> {
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(fontSize: 13, color: kTextLight, fontWeight: FontWeight.w500),
+              style: const TextStyle(fontSize: 13, color: kTextLight, fontWeight: FontWeight.w700),
             ),
           ),
           Text(

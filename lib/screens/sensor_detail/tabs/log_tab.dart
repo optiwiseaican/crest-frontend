@@ -694,7 +694,7 @@
 //       alignment: Alignment.centerLeft,
 //       child: Text(
 //         text,
-//         style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11),
+//         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11),
 //         overflow: TextOverflow.ellipsis,
 //       ),
 //     );
@@ -1065,7 +1065,7 @@
 //                     isDense: true,
 //                     filled: true,
 //                     fillColor: Colors.grey.shade50,
-//                     prefixIcon: Icon(icon, size: 16, color: Colors.grey.shade600),
+//                     prefixIcon: Icon(icon, size: 16, color: Color(0xFF475569)),
 //                     prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 0),
 //                     contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
 //                     border: border,
@@ -1104,7 +1104,7 @@
 //       child: ElevatedButton.icon(
 //         onPressed: onTap,
 //         icon: Icon(icon, size: 18),
-//         label: Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
+//         label: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
 //         style: ElevatedButton.styleFrom(
 //           backgroundColor: color,
 //           foregroundColor: Colors.white,
@@ -1147,7 +1147,7 @@
 //               title,
 //               style: const TextStyle(
 //                 fontSize: 12.5,
-//                 fontWeight: FontWeight.w600,
+//                 fontWeight: FontWeight.w800,
 //               ),
 //             ),
 //           ),

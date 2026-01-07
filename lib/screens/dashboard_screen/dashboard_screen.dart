@@ -27,10 +27,11 @@ import 'package:crest_ui/screens/alert/alert_screen.dart';
 
 import 'package:window_manager/window_manager.dart';
 
-// --- VISUAL CONSTANTS ---
+// --- VISUAL CONSTANTS (OPTIMIZED FOR RASPBERRY PI HIGH CONTRAST) ---
 const Color kLiquidPrimary = Color(0xFF0F50D6);
-const Color kTextDark = Color(0xFF1E293B);
-const Color kTextLight = Color(0xFF64748B);
+const Color kTextDark = Color(0xFF0F172A);      // Much darker for better contrast
+const Color kTextLight = Color(0xFF334155);     // Darker gray instead of light gray
+const Color kTextMedium = Color(0xFF475569);    // Medium gray for secondary text
 
 // UPDATED: Much stronger colors for offline state
 const Color kOfflineBackground = Color(0xFFFFEBEB); // Solid light red background
@@ -336,7 +337,7 @@ class CustomGlassAppBar extends StatelessWidget
                 style: TextStyle(
                     fontSize: 11,
                     color: kTextLight,
-                    fontWeight: FontWeight.w500)),
+                    fontWeight: FontWeight.w700)),
           ],
         )
       ],
@@ -826,8 +827,8 @@ class _FocusStackHomeState extends State<FocusStackHome> {
           'Overview',
           style: TextStyle(
             fontSize: 14,
-            color: kTextLight,
-            fontWeight: FontWeight.w500,
+            color: kTextMedium,  // Changed from kTextLight for better visibility
+            fontWeight: FontWeight.w800,  // Bolder
           ),
         ),
       ],
@@ -883,11 +884,11 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.sensors_off, size: 64, color: Colors.grey.shade400),
+            Icon(Icons.sensors_off, size: 64, color: Color(0xFF94A3B8)),
             const SizedBox(height: 16),
             Text(
               'No sensors detected',
-              style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 16, color: Color(0xFF475569)),
             ),
             const SizedBox(height: 8),
             ElevatedButton.icon(
@@ -955,11 +956,11 @@ class _FocusStackHomeState extends State<FocusStackHome> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.sensors_off, size: 64, color: Colors.grey.shade400),
+            Icon(Icons.sensors_off, size: 64, color: Color(0xFF94A3B8)),
             const SizedBox(height: 16),
             Text(
               'No sensors detected',
-              style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
+              style: TextStyle(fontSize: 16, color: Color(0xFF475569)),
             ),
             const SizedBox(height: 8),
             ElevatedButton.icon(
@@ -1118,11 +1119,11 @@ class _GlassStatCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(title, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: kTextLight), overflow: TextOverflow.ellipsis),
+              Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: kTextDark), overflow: TextOverflow.ellipsis),  // Darker and bolder
               Icon(icon, size: 14, color: color.withOpacity(0.8)),
             ],
           ),
-          Text(value, style: TextStyle(fontSize: isDate ? 12 : 20, fontWeight: FontWeight.bold, color: kTextDark, letterSpacing: -0.5), maxLines: 1, overflow: TextOverflow.ellipsis),
+          Text(value, style: TextStyle(fontSize: isDate ? 13 : 24, fontWeight: FontWeight.w900, color: kTextDark, letterSpacing: -0.5), maxLines: 1, overflow: TextOverflow.ellipsis),  // Larger and bolder
         ],
       ),
     );
@@ -1163,8 +1164,8 @@ class _SessionTimerTextState extends State<_SessionTimerText> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Session Timeout', style: TextStyle(fontSize: 8, color: kTextLight, fontWeight: FontWeight.bold)),
-            Text(_remainingTime, style: const TextStyle(fontSize: 10, color: kTextDark, fontWeight: FontWeight.w600, height: 1.1)),
+            const Text('Session Timeout', style: TextStyle(fontSize: 9, color: kTextMedium, fontWeight: FontWeight.w700)),  // Darker
+            Text(_remainingTime, style: const TextStyle(fontSize: 11, color: kTextDark, fontWeight: FontWeight.w800, height: 1.1)),  // Bolder
           ],
         ),
       ],
@@ -1210,8 +1211,8 @@ class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Login Time', style: TextStyle(fontSize: 8, color: kTextLight, fontWeight: FontWeight.bold)),
-            Text(_formatElapsedTime(), style: const TextStyle(fontSize: 10, color: kTextDark, fontWeight: FontWeight.w600, height: 1.1)),
+            const Text('Login Time', style: TextStyle(fontSize: 9, color: kTextMedium, fontWeight: FontWeight.w700)),  // Darker
+            Text(_formatElapsedTime(), style: const TextStyle(fontSize: 11, color: kTextDark, fontWeight: FontWeight.w800, height: 1.1)),  // Bolder
           ],
         ),
       ],

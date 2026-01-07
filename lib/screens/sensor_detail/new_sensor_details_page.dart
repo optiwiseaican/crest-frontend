@@ -130,7 +130,7 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
                           _currentDeviceId,
                           style: TextStyle(
                             fontSize: 10,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w800,
                             color: Colors.blue.shade700,
                           ),
                         ),
@@ -142,7 +142,7 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
                     _sensorSubtitle,
                     style: TextStyle(
                       fontSize: 11,
-                      color: Colors.grey.shade600,
+                      color: Color(0xFF475569),
                       height: 1.0,
                     ),
                   ),
@@ -163,9 +163,9 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
           child: TabBar(
             controller: _tabController,
             labelColor: const Color(0xFF2563EB),
-            unselectedLabelColor: Colors.grey.shade600,
+            unselectedLabelColor: Color(0xFF475569),
             indicatorColor: const Color(0xFF2563EB),
-            labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
             tabAlignment: TabAlignment.start,
             isScrollable: true,
             tabs: const [
@@ -222,7 +222,7 @@ class _SensorDetailWithTabsState extends State<SensorDetailWithTabs>
             _isConnected ? 'Connected' : 'Offline',
             style: TextStyle(
               color: _isConnected ? Colors.green.shade700 : Colors.red.shade700,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w800,
               fontSize: 10,
             ),
           ),

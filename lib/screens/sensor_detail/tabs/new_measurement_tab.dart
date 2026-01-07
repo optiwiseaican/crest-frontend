@@ -311,7 +311,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 6),
         OnscreenKeyboardTextFormField(
@@ -474,7 +474,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                   const SizedBox(width: 8),
                   const Text(
                     'pH Level',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
                   ),
                 ],
               ),
@@ -491,7 +491,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                   'Live',
                   style: TextStyle(
                     fontSize: 11,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w800,
                     color: Colors.green.shade700,
                   ),
                 ),
@@ -517,7 +517,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                   'pH',
                   style: TextStyle(
                     fontSize: 24,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w800,
                     color: Colors.grey.shade700,
                   ),
                 ),
@@ -531,22 +531,22 @@ class _MeasurementTabState extends State<MeasurementTab> {
               const SizedBox(width: 8),
               const Text(
                 'Status : ',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
               ),
               Text(
                 'Stable',
                 style: TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w800,
                   color: Colors.green.shade700,
                 ),
               ),
               const Spacer(),
-              Icon(Icons.calendar_today, size: 14, color: Colors.grey.shade600),
+              Icon(Icons.calendar_today, size: 14, color: Color(0xFF475569)),
               const SizedBox(width: 6),
               Text(
                 'Last Updated: Just now',
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                style: TextStyle(fontSize: 11, color: Color(0xFF475569)),
               ),
             ],
           ),
@@ -584,7 +584,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                       'Temperature',
                       style: TextStyle(
                         fontSize: 13,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ],
@@ -608,8 +608,8 @@ class _MeasurementTabState extends State<MeasurementTab> {
                         '°C',
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade600,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF475569),
                         ),
                       ),
                     ),
@@ -640,7 +640,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                         'Sensor Potential:',
                         style: TextStyle(
                           fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w800,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -666,8 +666,8 @@ class _MeasurementTabState extends State<MeasurementTab> {
                         'mv',
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade600,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF475569),
                         ),
                       ),
                     ),
@@ -709,7 +709,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                         'Calibrated Status',
                         style: TextStyle(
                           fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w800,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -723,7 +723,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                       'Status :',
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(width: 6),
@@ -732,7 +732,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                         status,
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w800,
                           color: statusColor,
                         ),
                         overflow: TextOverflow.ellipsis,
@@ -743,7 +743,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 const SizedBox(height: 4),
                 Text(
                   lastCalibText,
-                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                  style: TextStyle(fontSize: 11, color: Color(0xFF475569)),
                   overflow: TextOverflow.ellipsis,
                 ),
               ],
@@ -777,7 +777,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                           'Sensor Status',
                           style: TextStyle(
                             fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                       ],
@@ -797,7 +797,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                         isOnline ? 'Online' : 'Offline',
                         style: TextStyle(
                           fontSize: 10,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w800,
                           color: isOnline
                               ? Colors.green.shade700
                               : Colors.red.shade700,
@@ -814,14 +814,14 @@ class _MeasurementTabState extends State<MeasurementTab> {
                       size: 14,
                       color: isOnline
                           ? Colors.green.shade600
-                          : Colors.grey.shade600,
+                          : Color(0xFF475569),
                     ),
                     const SizedBox(width: 6),
                     const Text(
                       'Connectivity: ',
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     Expanded(
@@ -829,7 +829,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                         isOnline ? 'Connected' : 'Disconnected',
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w800,
                           color: isOnline
                               ? Colors.green.shade700
                               : Colors.red.shade700,
@@ -883,7 +883,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 icon: const Icon(Icons.settings, size: 14),
                 label: const Text(
                   'Setup project',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2563EB),
@@ -939,7 +939,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                           'Interval',
                           style: TextStyle(
                             fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w800,
                             color: !_isManualMode
                                 ? Colors.white
                                 : Colors.grey.shade700,
@@ -979,7 +979,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                           'Manual Log',
                           style: TextStyle(
                             fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w800,
                             color: _isManualMode
                                 ? Colors.white
                                 : Colors.grey.shade700,
@@ -1024,7 +1024,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 ),
                 child: const Text(
                   'Record Log',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
                 ),
               ),
             ),
@@ -1045,7 +1045,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 ),
                 child: const Text(
                   'Record & Print',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
                 ),
               ),
             ),
@@ -1061,7 +1061,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
       children: [
         const Text(
           'Interval Settings',
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 8),
         Row(
@@ -1168,7 +1168,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                   _isIntervalLogging ? 'Stop Logging' : 'Start logging',
                   style: const TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ],
@@ -1192,7 +1192,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                   'Logging every $_intervalValue $_intervalUnit',
                   style: TextStyle(
                     fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w800,
                     color: Colors.red.shade900,
                   ),
                 ),
@@ -1241,32 +1241,32 @@ class _MeasurementTabState extends State<MeasurementTab> {
                   width: 70,
                   child: Text(
                     'ID',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                   ),
                 ),
                 const Expanded(
                   flex: 2,
                   child: Text(
                     'Time',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                   ),
                 ),
                 const Expanded(
                   child: Text(
                     'pH',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                   ),
                 ),
                 const Expanded(
                   child: Text(
                     'Temp',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                   ),
                 ),
                 const Expanded(
                   child: Text(
                     'User',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                   ),
                 ),
               ],
@@ -1283,14 +1283,14 @@ class _MeasurementTabState extends State<MeasurementTab> {
                         Icon(
                           Icons.inbox,
                           size: 48,
-                          color: Colors.grey.shade400,
+                          color: Color(0xFF94A3B8),
                         ),
                         const SizedBox(height: 12),
                         Text(
                           'No logs yet',
                           style: TextStyle(
                             fontSize: 13,
-                            color: Colors.grey.shade600,
+                            color: Color(0xFF475569),
                           ),
                         ),
                       ],
@@ -1321,7 +1321,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                                 log.displayId,
                                 style: const TextStyle(
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
                             ),
@@ -1366,7 +1366,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                 children: [
                   Text(
                     'Showing ${_currentPage * _rowsPerPage + 1}-${min((_currentPage + 1) * _rowsPerPage, _logs.length)} of ${_logs.length}',
-                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+                    style: TextStyle(fontSize: 11, color: Color(0xFF475569)),
                   ),
                   const Spacer(),
                   IconButton(
@@ -1382,7 +1382,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                     'Page ${_currentPage + 1}',
                     style: const TextStyle(
                       fontSize: 11,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                   const SizedBox(width: 8),

@@ -20,7 +20,7 @@ class DS {
   static final grey100 = Colors.grey.shade100;
   static final grey200 = Colors.grey.shade200;
   static final grey300 = Colors.grey.shade300;
-  static final grey600 = Colors.grey.shade600;
+  static final grey600 = Color(0xFF475569);
   static final grey800 = Colors.grey.shade800;
 
   static const good = Color(0xFF15B37A);
@@ -521,7 +521,7 @@ class StatusPane extends StatelessWidget {
                 value,
                 style: const TextStyle(
                   fontSize: 13,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w800,
                 ),
                 overflow: TextOverflow.fade,
                 softWrap: false,
@@ -698,7 +698,7 @@ class PhTile extends StatelessWidget {
                                 maxLines: 1, overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   color: Colors.white.withOpacity(.92),
-                                  fontSize: 11, fontWeight: FontWeight.w600,
+                                  fontSize: 11, fontWeight: FontWeight.w800,
                                 ),
                               ),
                             ],

@@ -175,7 +175,7 @@ class _CalibrationInfoCardState extends State<CalibrationInfoCard> {
                         formula['description'] ?? '',
                         style: TextStyle(
                           fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w800,
                           color: Colors.blue.shade900,
                         ),
                       ),
@@ -219,14 +219,14 @@ class _CalibrationInfoCardState extends State<CalibrationInfoCard> {
   Widget _buildInfoRow(IconData icon, String label, String value, {Color? valueColor}) {
     return Row(
       children: [
-        Icon(icon, size: 20, color: Colors.grey.shade600),
+        Icon(icon, size: 20, color: Color(0xFF475569)),
         const SizedBox(width: 8),
         Text(
           '$label: ',
           style: TextStyle(
             fontSize: 14,
             color: Colors.grey.shade700,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w700,
           ),
         ),
         Expanded(
@@ -235,7 +235,7 @@ class _CalibrationInfoCardState extends State<CalibrationInfoCard> {
             style: TextStyle(
               fontSize: 14,
               color: valueColor ?? Colors.black87,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ),
@@ -284,7 +284,7 @@ class _CalibrationInfoCardState extends State<CalibrationInfoCard> {
             style: const TextStyle(
               fontSize: 13,
               fontFamily: 'monospace',
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 4),

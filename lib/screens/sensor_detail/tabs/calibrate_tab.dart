@@ -21,7 +21,7 @@
 //
 //   static final cBorder = Colors.grey.shade200;
 //   static final cBg = Colors.grey.shade50;
-//   static final cMutedText = Colors.grey.shade600;
+//   static final cMutedText = Color(0xFF475569);
 //   static final cTitle = Colors.grey.shade900;
 //
 //   static const brand = Color(0xFF6236FF);
@@ -1102,7 +1102,7 @@
 //                               style: TextStyle(
 //                                   fontSize: 12.5,
 //                                   color: DS.cTitle,
-//                                   fontWeight: FontWeight.w600),
+//                                   fontWeight: FontWeight.w800),
 //                             ),
 //                           ],
 //                         ),
@@ -1371,7 +1371,7 @@
 //               msg,
 //               style: TextStyle(
 //                   fontSize: 11.5,
-//                   fontWeight: FontWeight.w600,
+//                   fontWeight: FontWeight.w800,
 //                   color: active ? Colors.blue.shade900 : DS.cTitle),
 //             ),
 //           ),
@@ -1809,7 +1809,7 @@
 //                                 style: TextStyle(
 //                                     color: Colors.white.withOpacity(0.92),
 //                                     fontSize: 11,
-//                                     fontWeight: FontWeight.w600),
+//                                     fontWeight: FontWeight.w800),
 //                               ),
 //                             ],
 //                           );

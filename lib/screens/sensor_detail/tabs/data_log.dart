@@ -190,8 +190,8 @@ class _DataLogTabState extends State<DataLogTab> {
               style: const TextStyle(fontSize: 13),
               decoration: InputDecoration(
                 hintText: 'Search by ID, Batch, Date, User...',
-                hintStyle: TextStyle(fontSize: 13, color: Colors.grey.shade400),
-                prefixIcon: Icon(Icons.search, size: 18, color: Colors.grey.shade400),
+                hintStyle: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
+                prefixIcon: Icon(Icons.search, size: 18, color: Color(0xFF94A3B8)),
                 border: InputBorder.none,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 8),
@@ -284,14 +284,14 @@ class _DataLogTabState extends State<DataLogTab> {
             },
           ),
         ),
-        const DataColumn(label: Text('ID', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('Timestamp', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('Batch', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('Value', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('Temperature', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('Mode', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('User', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
-        const DataColumn(label: Text('Notes', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
+        const DataColumn(label: Text('ID', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
+        const DataColumn(label: Text('Timestamp', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
+        const DataColumn(label: Text('Batch', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
+        const DataColumn(label: Text('Value', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
+        const DataColumn(label: Text('Temperature', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
+        const DataColumn(label: Text('Mode', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
+        const DataColumn(label: Text('User', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
+        const DataColumn(label: Text('Notes', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
       ],
       rows: paginatedLogs.map((log) {
         final isSelected = _selectedRows.contains(log.id);
@@ -314,14 +314,14 @@ class _DataLogTabState extends State<DataLogTab> {
                 },
               ),
             ),
-            DataCell(Text(log.displayId, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+            DataCell(Text(log.displayId, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
             DataCell(Text(timestamp, style: const TextStyle(fontSize: 12))),
             DataCell(Text(log.field1.isNotEmpty ? log.field1 : '-', style: const TextStyle(fontSize: 12))),
-            DataCell(Text(log.ph.toStringAsFixed(2), style: const TextStyle(fontSize: 12, color: Colors.blue, fontWeight: FontWeight.w600))),
+            DataCell(Text(log.ph.toStringAsFixed(2), style: const TextStyle(fontSize: 12, color: Colors.blue, fontWeight: FontWeight.w800))),
             DataCell(Text('${log.temperature.toStringAsFixed(1)} °C', style: const TextStyle(fontSize: 12))),
             DataCell(_buildModeBadge(log.mode)),
             DataCell(Text(log.userName ?? 'Unknown', style: const TextStyle(fontSize: 12))),
-            DataCell(Text(log.customField1.isNotEmpty ? log.customField1 : '-', style: TextStyle(fontSize: 12, color: Colors.grey.shade600))),
+            DataCell(Text(log.customField1.isNotEmpty ? log.customField1 : '-', style: TextStyle(fontSize: 12, color: Color(0xFF475569)))),
           ],
         );
       }).toList(),
@@ -338,7 +338,7 @@ class _DataLogTabState extends State<DataLogTab> {
       ),
       child: Text(
         mode ?? 'Manual',
-        style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w600),
+        style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w800),
       ),
     );
   }
@@ -361,7 +361,7 @@ class _DataLogTabState extends State<DataLogTab> {
         children: [
           Text(
             'Showing ${(_currentPage - 1) * _rowsPerPage + 1} to ${(_currentPage * _rowsPerPage) > _totalLogs ? _totalLogs : _currentPage * _rowsPerPage} of $_totalLogs logs',
-            style: TextStyle(fontSize: 13, color: Colors.grey.shade600),
+            style: TextStyle(fontSize: 13, color: Color(0xFF475569)),
           ),
           Row(
             children: [
@@ -444,9 +444,9 @@ class _DataLogTabState extends State<DataLogTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(fontSize: 12, color: Colors.grey.shade600, fontWeight: FontWeight.w500)),
+          Text(label, style: TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
-          Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: color)),
+          Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: color)),
         ],
       ),
     );
@@ -459,7 +459,7 @@ class _DataLogTabState extends State<DataLogTab> {
         children: [
           Icon(Icons.search_off, size: 48, color: Colors.grey.shade300),
           const SizedBox(height: 12),
-          Text('No results found', style: TextStyle(fontSize: 16, color: Colors.grey.shade600)),
+          Text('No results found', style: TextStyle(fontSize: 16, color: Color(0xFF475569))),
         ],
       ),
     );

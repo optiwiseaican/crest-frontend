@@ -148,7 +148,7 @@
 //                   deviceData.isConnected ? "Connected" : "Disconnected",
 //                   style: const TextStyle(
 //                     color: Colors.white,
-//                     fontWeight: FontWeight.w600,
+//                     fontWeight: FontWeight.w800,
 //                     fontSize: 12.5,
 //                   ),
 //                 ),

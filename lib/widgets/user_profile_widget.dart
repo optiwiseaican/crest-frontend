@@ -122,7 +122,7 @@ class _UserProfileWidgetState extends State<UserProfileWidget> {
                 Text(
                   _user!['username'],
                   style: const TextStyle(
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w800,
                     fontSize: 11,
                     height: 1.0, // Set height to 1.0 to minimize line height
                   ),
@@ -132,7 +132,7 @@ class _UserProfileWidgetState extends State<UserProfileWidget> {
                   style: TextStyle(
                     fontSize: 9,
                     color: _getRoleColor(_user!['role']),
-                    fontWeight: FontWeight.w500,
+                    fontWeight: FontWeight.w700,
                     height: 1.0, // Set height to 1.0 to minimize line height
                   ),
                 ),
@@ -160,7 +160,7 @@ class _UserProfileWidgetState extends State<UserProfileWidget> {
               Text(
                 _user!['email'],
                 style: TextStyle(
-                  color: Colors.grey.shade600,
+                  color: Color(0xFF475569),
                   fontSize: 11,
                 ),
               ),
@@ -176,7 +176,7 @@ class _UserProfileWidgetState extends State<UserProfileWidget> {
                   AuthService.getRoleDisplayName(_user!['role']),
                   style: TextStyle(
                     fontSize: 9,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w800,
                     color: _getRoleColor(_user!['role']),
                   ),
                 ),

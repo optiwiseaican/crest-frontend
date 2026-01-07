@@ -369,7 +369,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
       children: [
         Text(
           label,
-          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 6),
         OnscreenKeyboardTextFormField(
@@ -447,7 +447,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
           style: TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.bold,
-            color: Color(0xFF1E293B),
+            color: Color(0xFF0F172A),
           ),
         ),
         Row(
@@ -456,8 +456,8 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
               'Select Sensor',
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF64748B),
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF334155),
               ),
             ),
             const SizedBox(width: 12),
@@ -494,7 +494,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
                       entry.key,
                       style: TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w800,
                         color: isSelected ? Colors.white : Colors.grey.shade700,
                       ),
                     ),
@@ -508,7 +508,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
               icon: const Icon(Icons.download, size: 16),
               label: const Text(
                 'Export Data',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF2563EB),
@@ -641,7 +641,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
                               'Live',
                               style: TextStyle(
                                 fontSize: 9,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w800,
                                 color: Colors.green.shade700,
                               ),
                             ),
@@ -670,8 +670,8 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
                         sensor.unit,
                         style: TextStyle(
                           fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade600,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFF475569),
                         ),
                       ),
                     ),
@@ -753,7 +753,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
                 style: TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: Color(0xFF1E293B),
+                  color: Color(0xFF0F172A),
                 ),
               ),
               ElevatedButton.icon(
@@ -761,7 +761,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
                 icon: const Icon(Icons.settings, size: 14),
                 label: const Text(
                   'Setup project',
-                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF2563EB),
@@ -815,7 +815,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 11,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w800,
             color: isSelected ? Colors.white : Colors.grey.shade700,
           ),
         ),
@@ -848,7 +848,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
         const SizedBox(height: 8),
         Text(
           'Status: Ready for manual logging.',
-          style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
+          style: TextStyle(fontSize: 11, color: Color(0xFF475569)),
         ),
       ],
     );
@@ -861,7 +861,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
       children: [
         const Text(
           'Interval Settings',
-          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.black87),
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: Colors.black87),
         ),
         const SizedBox(height: 8),
         Row(
@@ -944,7 +944,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
             style: TextStyle(
               fontSize: 11,
               color: Colors.orange.shade800,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
@@ -982,15 +982,15 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFF1E293B),
+                    color: Color(0xFF0F172A),
                   ),
                 ),
                 Text(
                   'Total Logs: $totalLogs',
                   style: const TextStyle(
                     fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF64748B),
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF334155),
                   ),
                 ),
               ],
@@ -1086,7 +1086,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
                   const SizedBox(width: 8),
                   Text(
                     'Page ${_currentPage + 1} of $totalPages',
-                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                    style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(width: 8),
                   IconButton(

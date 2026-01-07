@@ -118,11 +118,11 @@ class _CrestAppState extends State<CrestApp> {
           textKeyThemeData: TextKeyThemeData(
             textStyle: const TextStyle(
               fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF1E293B),
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF0F172A),
             ),
             backgroundColor: Colors.white,
-            foregroundColor: const Color(0xFF1E293B),
+            foregroundColor: const Color(0xFF0F172A),
             margin: const EdgeInsets.all(3),
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
             borderRadius: BorderRadius.circular(8),
@@ -139,7 +139,7 @@ class _CrestAppState extends State<CrestApp> {
             ],
           ),
           actionKeyThemeData: ActionKeyThemeData(
-            backgroundColor: const Color(0xFF64748B),
+            backgroundColor: const Color(0xFF334155),
             foregroundColor: Colors.white,
             margin: const EdgeInsets.all(3),
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),

@@ -135,9 +135,9 @@ class SensorCard extends StatelessWidget {
                             child: Text(
                               displayName,
                               style: TextStyle(
-                                fontSize: 12 * scale,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.black87,
+                                fontSize: 13 * scale,  // Slightly larger
+                                fontWeight: FontWeight.w800,  // Much bolder
+                                color: const Color(0xFF0F172A),  // Darker black
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -148,7 +148,11 @@ class SensorCard extends StatelessWidget {
                       SizedBox(height: 2 * scale),
                       Text(
                         displayModel,
-                        style: TextStyle(fontSize: 9 * scale, color: Colors.grey.shade600),
+                        style: TextStyle(
+                          fontSize: 10 * scale,  // Slightly larger
+                          fontWeight: FontWeight.w800,  // Bolder
+                          color: const Color(0xFF475569),  // Darker gray
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -163,8 +167,8 @@ class SensorCard extends StatelessWidget {
                             connected ? value.toStringAsFixed(2) : '0.00',
                             style: TextStyle(
                               fontSize: 32 * scale,
-                              fontWeight: FontWeight.w700,
-                              color: connected ? Colors.grey.shade900 : Colors.grey.shade400,
+                              fontWeight: FontWeight.w900,  // Extra bold
+                              color: connected ? const Color(0xFF0F172A) : Color(0xFF94A3B8),  // Darker black
                               height: 1.0,
                             ),
                           ),
@@ -174,9 +178,9 @@ class SensorCard extends StatelessWidget {
                             child: Text(
                               type?.unit ?? 'pH',
                               style: TextStyle(
-                                fontSize: 14 * scale,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.grey.shade600,
+                                fontSize: 15 * scale,  // Slightly larger
+                                fontWeight: FontWeight.w700,  // Bolder
+                                color: const Color(0xFF475569),  // Darker gray
                               ),
                             ),
                           ),
@@ -190,7 +194,11 @@ class SensorCard extends StatelessWidget {
                         (connected && temperature != null && temperature! > 0)
                             ? 'Temperature: ${temperature!.toStringAsFixed(1)} °C'
                             : 'Temperature: 0.0 °C',
-                        style: TextStyle(fontSize: 9 * scale, color: Colors.grey.shade600),
+                        style: TextStyle(
+                          fontSize: 10 * scale,  // Slightly larger
+                          fontWeight: FontWeight.w800,  // Bolder
+                          color: const Color(0xFF475569),  // Darker gray
+                        ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -246,7 +254,7 @@ class SensorCard extends StatelessWidget {
 
   Widget _buildStatusPill(bool connected, double scale) {
     final isStable = connected;
-    final bgColor = isStable ? const Color(0xFF16A34A) : Colors.grey.shade600;
+    final bgColor = isStable ? const Color(0xFF16A34A) : Color(0xFF475569);
     final text = isStable ? 'Online' : 'Offline';
 
     return Container(
@@ -271,7 +279,7 @@ class SensorCard extends StatelessWidget {
             text,
             style: TextStyle(
               fontSize: 9 * scale,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w800,
               color: Colors.white,
             ),
           ),

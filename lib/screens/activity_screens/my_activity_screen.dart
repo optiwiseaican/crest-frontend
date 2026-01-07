@@ -135,15 +135,15 @@ class _MyActivityScreenState extends State<MyActivityScreen> {
             Icon(
               Icons.inbox_outlined,
               size: 80,
-              color: Colors.grey.shade400,
+              color: Color(0xFF94A3B8),
             ),
             const SizedBox(height: 16),
             Text(
               'No activity data',
               style: TextStyle(
                 fontSize: 18,
-                color: Colors.grey.shade600,
-                fontWeight: FontWeight.w500,
+                color: Color(0xFF475569),
+                fontWeight: FontWeight.w700,
               ),
             ),
             const SizedBox(height: 8),

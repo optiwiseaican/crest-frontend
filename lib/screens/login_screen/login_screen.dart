@@ -137,9 +137,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           const Text(
                             'CREST NXGen',
                             style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF1F2937),
+                              fontSize: 26,  // Larger
+                              fontWeight: FontWeight.w900,  // Bolder
+                              color: Color(0xFF0F172A),  // Darker
                               letterSpacing: -0.5,
                             ),
                           ),
@@ -147,9 +147,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           const Text(
                             'Electrochemistry Platform - Secure Lab Access',
                             style: TextStyle(
-                              fontSize: 13,
-                              color: Color(0xFF4B5563),
-                              fontWeight: FontWeight.w500,
+                              fontSize: 14,  // Larger
+                              color: Color(0xFF334155),  // Darker
+                              fontWeight: FontWeight.w700,  // Bolder
                             ),
                           ),
                         ],
@@ -285,7 +285,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               'Login',
                               style: TextStyle(
                                 fontSize: 16,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w800,
                                 color: Colors.white,
                               ),
                             ),
@@ -303,7 +303,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             child: Text(
                               'or',
                               style: TextStyle(
-                                  color: Color(0xFF6B7280), fontSize: 13),
+                                  color: Color(0xFF475569),  // Darker
+                                  fontSize: 14,  // Larger
+                                  fontWeight: FontWeight.w700),  // Bolder
                             ),
                           ),
                           Expanded(
@@ -330,9 +332,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               Text(
                                 'Use fingerprint',
                                 style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: Color(0xFF1F2937),
+                                  fontSize: 16,  // Larger
+                                  fontWeight: FontWeight.w800,  // Bolder
+                                  color: Color(0xFF0F172A),  // Darker
                                 ),
                               )
                             ],
@@ -347,7 +349,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           Text(
                             'Having trouble?  ',
                             style: TextStyle(
-                                color: Color(0xFF6B7280), fontSize: 13),
+                                color: Color(0xFF475569),  // Darker
+                                fontSize: 14,  // Larger
+                                fontWeight: FontWeight.w800),  // Bolder
                           ),
                           TextButton(
                             onPressed: () {},
@@ -361,7 +365,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               style: TextStyle(
                                 color: Color(0xFF2563EB),
                                 fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
@@ -381,7 +385,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               style: TextStyle(
                                 color: Color(0xFF2563EB),
                                 fontSize: 13,
-                                fontWeight: FontWeight.w600,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
@@ -405,8 +409,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               'All access is audited. Use your assigned lab credentials only.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                fontSize: 11,
-                                color: Color(0xFF6B7280),
+                                fontSize: 12,  // Larger
+                                color: Color(0xFF475569),  // Darker
+                                fontWeight: FontWeight.w800,  // Bolder
                               ),
                             ),
                           ],

@@ -102,7 +102,7 @@ class ActivityCard extends StatelessWidget {
         title: Text(
           _formatAction(action),
           style: const TextStyle(
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w800,
             fontSize: 16,
           ),
         ),
@@ -114,7 +114,7 @@ class ActivityCard extends StatelessWidget {
               username,
               style: TextStyle(
                 fontSize: 13,
-                color: Colors.grey.shade600,
+                color: Color(0xFF475569),
               ),
             ),
             if (details != null && details.isNotEmpty) ...[

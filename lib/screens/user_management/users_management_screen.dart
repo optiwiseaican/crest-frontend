@@ -4,8 +4,8 @@ import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import '../../services/auth_service.dart';
 
 const Color kLiquidPrimary = Color(0xFF2563EB);
-const Color kTextDark = Color(0xFF1E293B);
-const Color kTextLight = Color(0xFF64748B);
+const Color kTextDark = Color(0xFF0F172A);
+const Color kTextLight = Color(0xFF334155);
 
 class MeshGradientBackground extends StatelessWidget {
   const MeshGradientBackground({super.key});
@@ -285,7 +285,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                           'Add User',
                           style: TextStyle(
                             fontSize: 13,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
                         style: ElevatedButton.styleFrom(
@@ -488,7 +488,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                 style: const TextStyle(
                   fontSize: 11,
                   color: kTextLight,
-                  fontWeight: FontWeight.w500,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -530,7 +530,7 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                     user['full_name'] ?? user['username'],
                     style: const TextStyle(
                       fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w800,
                       color: kTextDark,
                     ),
                     overflow: TextOverflow.ellipsis,

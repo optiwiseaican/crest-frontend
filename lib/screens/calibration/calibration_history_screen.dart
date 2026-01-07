@@ -153,7 +153,7 @@ class _CalibrationHistoryScreenState extends State<CalibrationHistoryScreen> {
                     ),
                     Text(
                       'Device: ${cal['device_id'] ?? 'Unknown'}',
-                      style: TextStyle(color: Colors.grey.shade600),
+                      style: TextStyle(color: Color(0xFF475569)),
                     ),
                   ],
                 ),
@@ -272,15 +272,15 @@ class _CalibrationHistoryScreenState extends State<CalibrationHistoryScreen> {
             child: Text(
               label,
               style: TextStyle(
-                color: Colors.grey.shade600,
-                fontWeight: FontWeight.w500,
+                color: Color(0xFF475569),
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(fontWeight: FontWeight.w600),
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
           ),
         ],
@@ -382,7 +382,7 @@ class _CalibrationHistoryScreenState extends State<CalibrationHistoryScreen> {
                                 Text(
                                   'Device: ${cal['device_id'] ?? 'Unknown'}',
                                   style: TextStyle(
-                                    color: Colors.grey.shade600,
+                                    color: Color(0xFF475569),
                                     fontSize: 13,
                                   ),
                                 ),
@@ -412,7 +412,7 @@ class _CalibrationHistoryScreenState extends State<CalibrationHistoryScreen> {
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          Icon(Icons.person, size: 16, color: Colors.grey.shade600),
+                          Icon(Icons.person, size: 16, color: Color(0xFF475569)),
                           const SizedBox(width: 4),
                           Text(
                             performedBy,
@@ -422,7 +422,7 @@ class _CalibrationHistoryScreenState extends State<CalibrationHistoryScreen> {
                             ),
                           ),
                           const Spacer(),
-                          Icon(Icons.access_time, size: 16, color: Colors.grey.shade600),
+                          Icon(Icons.access_time, size: 16, color: Color(0xFF475569)),
                           const SizedBox(width: 4),
                           Text(
                             _formatDateTime(cal['timestamp']),
@@ -470,7 +470,7 @@ class _CalibrationHistoryScreenState extends State<CalibrationHistoryScreen> {
         label,
         style: TextStyle(
           fontSize: 11,
-          fontWeight: FontWeight.w600,
+          fontWeight: FontWeight.w800,
         ),
       ),
     );

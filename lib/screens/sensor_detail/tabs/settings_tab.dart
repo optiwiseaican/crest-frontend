@@ -309,7 +309,7 @@ class _SettingsTabState extends State<SettingsTab> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text('Auto Temperature Compensation',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
               Text('Automatically adjust for temperature',
                   style: TextStyle(fontSize: 12, color: Colors.grey)),
             ],
@@ -339,7 +339,7 @@ class _SettingsTabState extends State<SettingsTab> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('Auto-capture Timer',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
                 Text('Time delay before capturing calibration data',
                     style: TextStyle(fontSize: 12, color: Colors.grey)),
               ],

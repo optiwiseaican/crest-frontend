@@ -13,8 +13,8 @@ import '../../services/auth_service.dart';
 
 // --- VISUAL CONSTANTS ---
 const Color kLiquidPrimary = Color(0xFF0EA5E9);
-const Color kTextDark = Color(0xFF1E293B);
-const Color kTextLight = Color(0xFF64748B);
+const Color kTextDark = Color(0xFF0F172A);
+const Color kTextLight = Color(0xFF334155);
 
 // --- OPTIMIZED GLASS COMPONENTS ---
 
@@ -408,7 +408,7 @@ class _DevicesPageState extends State<DevicesPage> {
               style: TextStyle(
                 fontSize: 13,
                 color: kTextLight,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -427,7 +427,7 @@ class _DevicesPageState extends State<DevicesPage> {
               : const Icon(Icons.bluetooth_searching, size: 16),
           label: Text(
             _isScanning ? 'Scanning...' : 'Scan Devices',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
           ),
           style: ElevatedButton.styleFrom(
             backgroundColor: kLiquidPrimary,
@@ -624,7 +624,7 @@ class _DevicesPageState extends State<DevicesPage> {
             style: TextStyle(
               fontSize: 11,
               color: kTextLight,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w800,
             ),
           ),
           const SizedBox(height: 4),
@@ -646,7 +646,7 @@ class _DevicesPageState extends State<DevicesPage> {
       text,
       style: TextStyle(
         fontSize: 12,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w800,
         color: kTextDark.withOpacity(0.7),
       ),
     );
@@ -669,7 +669,7 @@ class _DevicesPageState extends State<DevicesPage> {
                     device.name,
                     style: const TextStyle(
                       fontSize: 13,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w800,
                       color: kTextDark,
                     ),
                   ),
@@ -704,7 +704,7 @@ class _DevicesPageState extends State<DevicesPage> {
                     device.status,
                     style: TextStyle(
                       fontSize: 12,
-                      fontWeight: FontWeight.w500,
+                      fontWeight: FontWeight.w700,
                       color: isConnected
                           ? Colors.green.shade700
                           : Colors.red.shade700,
@@ -737,7 +737,7 @@ class _DevicesPageState extends State<DevicesPage> {
                 history.deviceName,
                 style: const TextStyle(
                   fontSize: 12,
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w800,
                   color: kTextDark,
                 ),
               ),
@@ -758,7 +758,7 @@ class _DevicesPageState extends State<DevicesPage> {
               history.action,
               style: TextStyle(
                 fontSize: 10,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w800,
                 color: history.status == 'Success' ? Colors.green : Colors.red,
               ),
             ),
@@ -938,7 +938,7 @@ class _DevicesPageState extends State<DevicesPage> {
             style: TextStyle(
               fontSize: 14,
               color: kTextLight,
-              fontWeight: FontWeight.w500,
+              fontWeight: FontWeight.w700,
             ),
           ),
           isStatus
@@ -962,7 +962,7 @@ class _DevicesPageState extends State<DevicesPage> {
               value,
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: FontWeight.w600,
+                fontWeight: FontWeight.w800,
                 color: isConnected
                     ? Colors.green.shade700
                     : Colors.red.shade700,
@@ -973,7 +973,7 @@ class _DevicesPageState extends State<DevicesPage> {
             value,
             style: const TextStyle(
               fontSize: 15,
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w800,
               color: kTextDark,
             ),
           ),

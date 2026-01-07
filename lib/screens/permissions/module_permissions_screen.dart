@@ -102,7 +102,7 @@ class _ModulePermissionsScreenState extends State<ModulePermissionsScreen> {
       appBar: AppBar(
         title: const Text('Access Control'),
         backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF1E293B),
+        foregroundColor: const Color(0xFF0F172A),
         elevation: 0,
       ),
       body: _isLoading
@@ -118,7 +118,7 @@ class _ModulePermissionsScreenState extends State<ModulePermissionsScreen> {
               style: TextStyle(
                 fontSize: 28,
                 fontWeight: FontWeight.bold,
-                color: Color(0xFF1E293B),
+                color: Color(0xFF0F172A),
               ),
             ),
             const SizedBox(height: 32),
@@ -148,7 +148,7 @@ class _ModulePermissionsScreenState extends State<ModulePermissionsScreen> {
                           child: Text(
                             'Module / Function',
                             style: TextStyle(
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w800,
                               fontSize: 15,
                             ),
                           ),
@@ -158,7 +158,7 @@ class _ModulePermissionsScreenState extends State<ModulePermissionsScreen> {
                           child: Text(
                             AuthService.getRoleDisplayName(role),
                             style: const TextStyle(
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w800,
                               fontSize: 15,
                             ),
                             textAlign: TextAlign.center,
@@ -190,7 +190,7 @@ class _ModulePermissionsScreenState extends State<ModulePermissionsScreen> {
                                 _getModuleDisplayName(module),
                                 style: const TextStyle(
                                   fontSize: 15,
-                                  fontWeight: FontWeight.w500,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
@@ -269,7 +269,7 @@ class _ModulePermissionsScreenState extends State<ModulePermissionsScreen> {
           label,
           style: const TextStyle(
             fontSize: 14,
-            fontWeight: FontWeight.w500,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ],

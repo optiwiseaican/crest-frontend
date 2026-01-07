@@ -9,8 +9,8 @@ import '../../services/auth_service.dart';
 
 // --- VISUAL CONSTANTS (MATCHING HOME) ---
 const Color kLiquidPrimary = Color(0xFF2563EB);
-const Color kTextDark = Color(0xFF1E293B);
-const Color kTextLight = Color(0xFF64748B);
+const Color kTextDark = Color(0xFF0F172A);
+const Color kTextLight = Color(0xFF334155);
 
 // --- OPTIMIZED GLASS COMPONENTS (NO BACKDROP FILTER) ---
 
@@ -307,7 +307,7 @@ class _AlertScreenState extends State<AlertScreen> {
               style: TextStyle(
                 fontSize: 13,
                 color: kTextLight,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ],
@@ -468,7 +468,7 @@ class _AlertScreenState extends State<AlertScreen> {
                     'Status',
                     style: TextStyle(
                       fontSize: 11,
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w800,
                       color: kTextLight,
                     ),
                   ),
@@ -488,7 +488,7 @@ class _AlertScreenState extends State<AlertScreen> {
                           setting.enabled ? 'On' : 'Off',
                           style: TextStyle(
                             fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                            fontWeight: FontWeight.w800,
                             color: kTextDark,
                           ),
                         ),
@@ -556,7 +556,7 @@ class _AlertScreenState extends State<AlertScreen> {
             ),
             child: const Text(
               'Save Changes',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12, color: Colors.white),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: Colors.white),
             ),
           ),
         ),
@@ -602,7 +602,7 @@ class _AlertScreenState extends State<AlertScreen> {
                       'Active Only',
                       style: TextStyle(
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w800,
                         color: kTextLight,
                       ),
                     ),
@@ -640,7 +640,7 @@ class _AlertScreenState extends State<AlertScreen> {
                   Text(
                     'System Healthy',
                     style: TextStyle(
-                      fontWeight: FontWeight.w600,
+                      fontWeight: FontWeight.w800,
                       fontSize: 13,
                       color: kTextDark,
                     ),
@@ -687,7 +687,7 @@ class _AlertScreenState extends State<AlertScreen> {
                     Text(
                       alert.title,
                       style: TextStyle(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w800,
                         fontSize: 13,
                         color: kTextDark,
                       ),
@@ -716,7 +716,7 @@ class _AlertScreenState extends State<AlertScreen> {
                       style: TextStyle(
                         color: kTextLight,
                         fontSize: 11,
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w800,
                         decoration: TextDecoration.underline,
                       ),
                     ),
@@ -743,7 +743,7 @@ class _AlertScreenState extends State<AlertScreen> {
           label,
           style: TextStyle(
             fontSize: 11,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w800,
             color: kTextLight,
           ),
         ),
@@ -762,7 +762,7 @@ class _AlertScreenState extends State<AlertScreen> {
               isExpanded: true,
               style: TextStyle(
                 color: kTextDark,
-                fontWeight: FontWeight.w500,
+                fontWeight: FontWeight.w700,
                 fontSize: 12,
               ),
               items: items
@@ -791,7 +791,7 @@ class _AlertScreenState extends State<AlertScreen> {
           label,
           style: TextStyle(
             fontSize: 11,
-            fontWeight: FontWeight.w600,
+            fontWeight: FontWeight.w800,
             color: kTextLight,
           ),
         ),
@@ -803,7 +803,7 @@ class _AlertScreenState extends State<AlertScreen> {
             onChanged: onChanged,
             keyboardType: TextInputType.number,
             style: TextStyle(
-              fontWeight: FontWeight.w600,
+              fontWeight: FontWeight.w800,
               fontSize: 12,
               color: kTextDark,
             ),
