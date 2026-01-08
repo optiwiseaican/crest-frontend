@@ -456,22 +456,12 @@ class _DevicesPageState extends State<DevicesPage> {
               Icon(Icons.search, color: kTextLight.withOpacity(0.6)),
               const SizedBox(width: 12),
               Expanded(
-                // REPLACED OnscreenKeyboardTextField with standard TextField + manual hook
-                child: OnscreenKeyboardTextFormField(
+                child: TextField(
                   controller: _searchController,
-                  // IMPORTANT: Force open keyboard on tap
-                  onTap: _showVirtualKeyboard,
-                  decoration: InputDecoration(
+                  decoration: const InputDecoration(
                     hintText: 'Search devices...',
                     border: InputBorder.none,
                     isDense: true,
-                    // Manual trigger button for safety
-                    suffixIcon: IconButton(
-                      icon: const Icon(Icons.keyboard_alt_outlined, size: 20),
-                      color: kLiquidPrimary,
-                      onPressed: _showVirtualKeyboard,
-                      tooltip: 'Open Keyboard',
-                    ),
                   ),
                   style: const TextStyle(fontSize: 14),
                   onChanged: (value) => setState(() => _searchQuery = value),
@@ -713,6 +703,36 @@ class _DevicesPageState extends State<DevicesPage> {
                 ],
               ),
             ),
+            const SizedBox(width: 12),
+            ElevatedButton(
+              onPressed: () {
+                if (isConnected) {
+                  _disconnectDevice(device);
+                } else {
+                  _connectDevice(device);
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isConnected
+                    ? Colors.red.shade400
+                    : Colors.green.shade500,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                minimumSize: const Size(90, 32),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                elevation: 2,
+              ),
+              child: Text(
+                isConnected ? 'Disconnect' : 'Connect',
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
             Icon(
               Icons.chevron_right_rounded,
               size: 18,
@@ -777,7 +797,7 @@ class _DevicesPageState extends State<DevicesPage> {
         children: [
           const Positioned.fill(child: MeshGradientBackground()),
           SafeArea(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(
                 children: [
@@ -805,10 +825,10 @@ class _DevicesPageState extends State<DevicesPage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 32),
+                  const SizedBox(height: 24),
                   GlassContainer(
                     width: double.infinity,
-                    padding: const EdgeInsets.all(32),
+                    padding: const EdgeInsets.all(24),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -821,7 +841,7 @@ class _DevicesPageState extends State<DevicesPage> {
                                 Text(
                                   device.name,
                                   style: const TextStyle(
-                                    fontSize: 24,
+                                    fontSize: 22,
                                     fontWeight: FontWeight.w800,
                                     color: kTextDark,
                                   ),
@@ -829,7 +849,7 @@ class _DevicesPageState extends State<DevicesPage> {
                                 Text(
                                   device.deviceId,
                                   style: TextStyle(
-                                    fontSize: 14,
+                                    fontSize: 13,
                                     color: kTextLight,
                                   ),
                                 ),
@@ -844,14 +864,14 @@ class _DevicesPageState extends State<DevicesPage> {
                               child: Icon(
                                 _getConnectionIcon(device.connectionType),
                                 color: kLiquidPrimary,
-                                size: 28,
+                                size: 26,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 32),
-                        const Divider(),
                         const SizedBox(height: 24),
+                        const Divider(),
+                        const SizedBox(height: 16),
                         _buildDetailItem('Type', device.type),
                         _buildDetailItem(
                           'Status',
@@ -876,39 +896,6 @@ class _DevicesPageState extends State<DevicesPage> {
                           device.batteryLevel != null
                               ? '${device.batteryLevel!.toStringAsFixed(0)}%'
                               : 'N/A',
-                        ),
-                        const SizedBox(height: 40),
-                        SizedBox(
-                          width: double.infinity,
-                          height: 50,
-                          child: ElevatedButton(
-                            onPressed: () {
-                              if (isConnected) {
-                                _disconnectDevice(device);
-                              } else {
-                                _connectDevice(device);
-                              }
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: isConnected
-                                  ? Colors.red.shade400
-                                  : Colors.green.shade500,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              elevation: 4,
-                            ),
-                            child: Text(
-                              isConnected
-                                  ? 'Disconnect Device'
-                                  : 'Connect Device',
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
                         ),
                       ],
                     ),

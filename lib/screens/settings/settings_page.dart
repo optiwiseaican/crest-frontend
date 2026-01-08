@@ -135,7 +135,7 @@ class _SettingsPageState extends State<SettingsPage> {
         children: [
           const Positioned.fill(child: MeshGradientBackground()),
           SafeArea(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -188,40 +188,37 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  Expanded(
-                    child: GlassContainer(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.memory_rounded, color: kLiquidPrimary, size: 20),
-                                const SizedBox(width: 8),
-                                const Text('System Information', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: kTextDark)),
-                              ],
-                            ),
+                  GlassContainer(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(0),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.memory_rounded, color: kLiquidPrimary, size: 18),
+                              const SizedBox(width: 8),
+                              const Text('System Information', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: kTextDark)),
+                            ],
                           ),
-                          Divider(height: 1, color: kTextLight.withOpacity(0.2)),
-                          Expanded(
-                            child: ListView(
-                              padding: const EdgeInsets.all(20),
-                              children: [
-                                _buildInfoRow('Device ID', deviceData.device, Icons.fingerprint_rounded, Colors.blueGrey),
-                                _buildDivider(),
-                                _buildInfoRow('System Status', deviceData.status, Icons.hub_rounded, deviceData.calibrationActive ? Colors.orange : Colors.green),
-                                _buildDivider(),
-                                _buildInfoRow('Temperature', '${deviceData.temp}°C', Icons.thermostat_rounded, Colors.orangeAccent),
-                                _buildDivider(),
-                                _buildInfoRow('Firmware', 'v2.4.1 (Stable)', Icons.system_update_rounded, Colors.purple),
-                              ],
-                            ),
+                        ),
+                        Divider(height: 1, color: kTextLight.withOpacity(0.2)),
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            children: [
+                              _buildInfoRow('System Status', deviceData.status, Icons.hub_rounded, deviceData.calibrationActive ? Colors.orange : Colors.green),
+                              _buildDivider(),
+                              _buildInfoRow('Temperature', '${deviceData.temp}°C', Icons.thermostat_rounded, Colors.orangeAccent),
+                              _buildDivider(),
+                              _buildInfoRow('Firmware', 'v2.4.1 (Stable)', Icons.system_update_rounded, Colors.purple),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -235,27 +232,27 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Widget _buildInfoRow(String label, String value, IconData icon, Color color) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
           Container(
-            width: 36, height: 36,
+            width: 32, height: 32,
             decoration: BoxDecoration(
               color: color.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
             ),
-            child: Icon(icon, size: 18, color: color),
+            child: Icon(icon, size: 16, color: color),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(fontSize: 13, color: kTextLight, fontWeight: FontWeight.w700),
+              style: const TextStyle(fontSize: 12, color: kTextLight, fontWeight: FontWeight.w600),
             ),
           ),
           Text(
             value,
-            style: const TextStyle(fontSize: 14, color: kTextDark, fontWeight: FontWeight.w700),
+            style: const TextStyle(fontSize: 13, color: kTextDark, fontWeight: FontWeight.w700),
           ),
         ],
       ),
@@ -263,6 +260,6 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _buildDivider() {
-    return Divider(height: 24, color: kTextLight.withOpacity(0.1));
+    return Divider(height: 16, color: kTextLight.withOpacity(0.1));
   }
 }

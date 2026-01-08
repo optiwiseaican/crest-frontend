@@ -246,35 +246,32 @@ class CustomGlassAppBar extends StatelessWidget
           ],
         ),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 0),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 0),
           child: Row(
             children: [
               _buildLogoSection(),
-              const SizedBox(width: 32),
+              const SizedBox(width: 24),
               Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: _navItems.map((item) {
-                      return _buildNavItem(
-                        context,
-                        item.icon,
-                        item.label,
-                        item.route,
-                        isActive: item.route == currentPage,
-                      );
-                    }).toList(),
-                  ),
+                child: Row(
+                  children: _navItems.map((item) {
+                    return _buildNavItem(
+                      context,
+                      item.icon,
+                      item.label,
+                      item.route,
+                      isActive: item.route == currentPage,
+                    );
+                  }).toList(),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 8),
               // --- UPDATED: Timer Section with Labels ---
               _buildTimerSection(),
-              const SizedBox(width: 16),
-              _buildVerticalDivider(),
               const SizedBox(width: 12),
+              _buildVerticalDivider(),
+              const SizedBox(width: 10),
               _buildActionIcons(context),
-              const SizedBox(width: 16),
+              const SizedBox(width: 12),
               _buildCompactProfile(),
             ],
           ),
@@ -285,17 +282,17 @@ class CustomGlassAppBar extends StatelessWidget
 
   Widget _buildTimerSection() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
       decoration: BoxDecoration(
         color: kLiquidPrimary.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: kLiquidPrimary.withOpacity(0.1)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           const _SessionTimerText(),
-          Container(width: 1, height: 14, color: kTextLight.withOpacity(0.2), margin: const EdgeInsets.symmetric(horizontal: 12)),
+          Container(width: 1, height: 12, color: kTextLight.withOpacity(0.2), margin: const EdgeInsets.symmetric(horizontal: 8)),
           const _LoggedInTimerText(),
         ],
       ),
@@ -358,8 +355,8 @@ class CustomGlassAppBar extends StatelessWidget
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         padding:
-        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        margin: const EdgeInsets.symmetric(horizontal: 2),
+        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        margin: const EdgeInsets.symmetric(horizontal: 1),
         decoration: BoxDecoration(
           color:
           isActive ? kLiquidPrimary.withOpacity(0.08) : Colors.transparent,
@@ -368,14 +365,14 @@ class CustomGlassAppBar extends StatelessWidget
         child: Row(
           children: [
             Icon(icon,
-                size: 18,
+                size: 16,
                 color: isActive ? kLiquidPrimary : kTextLight),
-            const SizedBox(width: 8),
+            const SizedBox(width: 6),
             Text(label,
                 style: TextStyle(
                     color: isActive ? kLiquidPrimary : kTextLight,
                     fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
-                    fontSize: 13)),
+                    fontSize: 12)),
           ],
         ),
       ),
@@ -388,28 +385,28 @@ class CustomGlassAppBar extends StatelessWidget
         IconButton(
           onPressed: () => _restartApp(context),
           icon: const Icon(Icons.refresh_rounded,
-              color: kTextLight, size: 20),
+              color: kTextLight, size: 18),
           tooltip: 'Reload',
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 12),
         IconButton(
           onPressed: _toggleFullscreen,
           icon: const Icon(
             Icons.fullscreen_exit_rounded,
             color: kTextLight,
-            size: 20,
+            size: 18,
           ),
           tooltip: 'Toggle Fullscreen',
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 12),
         IconButton(
           onPressed: () => _logout(context),
           icon: Icon(Icons.logout_rounded,
-              color: Colors.red.shade300, size: 20),
+              color: Colors.red.shade300, size: 18),
           tooltip: 'Logout',
           padding: EdgeInsets.zero,
           constraints: const BoxConstraints(),
