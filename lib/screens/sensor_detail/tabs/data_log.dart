@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:html' as html; // For web file downloads
 import 'package:flutter/material.dart';
 import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:intl/intl.dart';
@@ -465,7 +466,85 @@ class _DataLogTabState extends State<DataLogTab> {
     );
   }
 
-  void _showFilterDialog() => /* Implementation */ null;
-  void _exportCSV() => /* Implementation */ null;
-  void _exportPDF() => /* Implementation */ null;
+  void _showFilterDialog() {
+    // TODO: Implement filter dialog
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Filter functionality coming soon')),
+    );
+  }
+
+  Future<void> _exportCSV() async {
+    try {
+      final token = await AuthService.getToken();
+      if (token == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Not authenticated'), backgroundColor: Colors.red),
+          );
+        }
+        return;
+      }
+
+      // Show loading indicator
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Generating CSV export...')),
+        );
+      }
+
+      final response = await http.get(
+        Uri.parse('${AppConstants.baseUrl}/api/logs/export?sensor_id=${widget.sensorId}'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final csvContent = data['csv'] as String;
+        final count = data['count'] as int;
+
+        // Create download for web platform
+        _downloadFile(csvContent, 'logs_${widget.sensorId}_${DateTime.now().millisecondsSinceEpoch}.csv', 'text/csv');
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Exported $count logs successfully'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Export failed'), backgroundColor: Colors.red),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
+  void _exportPDF() {
+    // PDF export not yet implemented
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('PDF export coming soon')),
+    );
+  }
+
+  // Helper function to download files on web platform
+  void _downloadFile(String content, String filename, String mimeType) {
+    // For web platform, use HTML anchor element to trigger download
+    final bytes = utf8.encode(content);
+    final blob = html.Blob([bytes], mimeType);
+    final url = html.Url.createObjectUrlFromBlob(blob);
+    final anchor = html.AnchorElement(href: url)
+      ..setAttribute('download', filename)
+      ..click();
+    html.Url.revokeObjectUrl(url);
+  }
 }

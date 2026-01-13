@@ -1,5 +1,7 @@
 // graph_nd_log_page.dart
 import 'dart:async';
+import 'dart:convert';
+import 'dart:html' as html;
 import 'package:flutter/material.dart';
 import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
@@ -7,8 +9,12 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:math'; // For min function
 
+import 'package:http/http.dart' as http;
+
+import '../../../config/constants.dart';
 import '../../../models/device_data.dart';
 import '../../../models/log_entry.dart';
+import '../../../services/auth_service.dart';
 import '../../../services/log_service.dart';
 import '../../../state/device_store.dart';
 
@@ -396,6 +402,58 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
     );
   }
 
+  Future<void> _exportData() async {
+    try {
+      final token = await AuthService.getToken();
+      if (token == null) {
+        _showError('Not authenticated');
+        return;
+      }
+
+      // Get first available sensor or default
+      final sensorIds = DeviceStore.I.getSensorIds();
+      final sensorId = sensorIds.isNotEmpty ? sensorIds.first : 'PH-001';
+
+      // Show loading
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Generating CSV export...')),
+      );
+
+      final response = await http.get(
+        Uri.parse('${AppConstants.baseUrl}/api/logs/export?sensor_id=$sensorId'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final csvContent = data['csv'] as String;
+        final count = data['count'] as int;
+
+        // Create download for web platform
+        final bytes = utf8.encode(csvContent);
+        final blob = html.Blob([bytes], 'text/csv');
+        final url = html.Url.createObjectUrlFromBlob(blob);
+        final anchor = html.AnchorElement(href: url)
+          ..setAttribute('download', 'logs_${sensorId}_${DateTime.now().millisecondsSinceEpoch}.csv')
+          ..click();
+        html.Url.revokeObjectUrl(url);
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('✅ Exported $count logs successfully'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
+      } else {
+        _showError('Export failed');
+      }
+    } catch (e) {
+      _showError('Error: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -504,7 +562,7 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
             }).toList(),
             const SizedBox(width: 16),
             ElevatedButton.icon(
-              onPressed: () {},
+              onPressed: _exportData,
               icon: const Icon(Icons.download, size: 16),
               label: const Text(
                 'Export Data',

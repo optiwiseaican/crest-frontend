@@ -382,15 +382,15 @@ class CustomGlassAppBar extends StatelessWidget
   Widget _buildActionIcons(BuildContext context) {
     return Row(
       children: [
-        IconButton(
-          onPressed: () => _restartApp(context),
-          icon: const Icon(Icons.refresh_rounded,
-              color: kTextLight, size: 18),
-          tooltip: 'Reload',
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(),
-        ),
-        const SizedBox(width: 12),
+        // IconButton(
+        //   onPressed: () => _restartApp(context),
+        //   icon: const Icon(Icons.refresh_rounded,
+        //       color: kTextLight, size: 18),
+        //   tooltip: 'Reload',
+        //   padding: EdgeInsets.zero,
+        //   constraints: const BoxConstraints(),
+        // ),
+        // const SizedBox(width: 12),
         IconButton(
           onPressed: _toggleFullscreen,
           icon: const Icon(
@@ -877,10 +877,9 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   Widget _buildSensorGrid(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
     // Calculate card width to fit 4 cards in one row with spacing
-    // Account for padding (48px total) and spacing between cards (60px for 3 gaps)
-    final availableWidth = sz.width - 48 - 60; // Subtract padding and spacing
-    final cardW = (availableWidth / 4).clamp(200.0, 250.0);
-    final cardH = 180.0; // Reduced height for more compact cards to prevent overflow
+    final availableWidth = sz.width - 48 - 60;
+    final cardW = (availableWidth / 4).clamp(220.0, 260.0);
+    final cardH = 280.0; // Increased height for gradient card design
 
     if (_sensorIds.isEmpty) {
       return Center(
@@ -923,24 +922,15 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
             return GestureDetector(
               onTap: () => _openSensorDetail(sensorId),
-              child: GlassContainer(
+              child: SensorCard(
                 width: cardW,
                 height: cardH,
-                padding: EdgeInsets.zero,
-                borderRadius: 24,
-                color: isConnected ? Colors.white : kOfflineBackground,
-                borderColor: isConnected ? null : kOfflineBorder,
-                borderWidth: isConnected ? 1.0 : 2.0,
-                child: SensorCard(
-                  width: cardW,
-                  height: cardH,
-                  sensorId: sensorId,
-                  sensorData: sensorData,
-                  value: phValue,
-                  active: true,
-                  connected: isConnected,
-                  temperature: tempValue,
-                ),
+                sensorId: sensorId,
+                sensorData: sensorData,
+                value: phValue,
+                active: true,
+                connected: isConnected,
+                temperature: tempValue,
               ),
             );
           }).toList(),
@@ -952,7 +942,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   Widget _buildSensorStack(DeviceData deviceData) {
     final sz = MediaQuery.of(context).size;
     final cardW = (sz.width * 0.40).clamp(280.0, 320.0);
-    final cardH = 260.0;
+    final cardH = 280.0; // Updated to match new gradient card design
 
     if (_sensorIds.isEmpty) {
       return Center(
@@ -1027,24 +1017,15 @@ class _FocusStackHomeState extends State<FocusStackHome> {
                               final phValue = double.tryParse(sensorData.pH) ?? 0.0;
                               final tempValue = double.tryParse(sensorData.temp) ?? 0.0;
 
-                              return GlassContainer(
+                              return SensorCard(
                                 width: cardW,
                                 height: cardH,
-                                padding: EdgeInsets.zero,
-                                borderRadius: 24,
-                                color: isConnected ? Colors.white : kOfflineBackground,
-                                borderColor: isConnected ? null : kOfflineBorder,
-                                borderWidth: isConnected ? 1.0 : 2.0,
-                                child: SensorCard(
-                                  width: cardW,
-                                  height: cardH,
-                                  sensorId: sensorId,
-                                  sensorData: sensorData,
-                                  value: phValue,
-                                  active: params[i].isFront,
-                                  connected: isConnected,
-                                  temperature: tempValue,
-                                ),
+                                sensorId: sensorId,
+                                sensorData: sensorData,
+                                value: phValue,
+                                active: params[i].isFront,
+                                connected: isConnected,
+                                temperature: tempValue,
                               );
                             },
                           ),
@@ -1113,20 +1094,54 @@ class _GlassStatCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GlassContainer(
-      width: 170, height: 90, padding: const EdgeInsets.all(16), borderRadius: 20,
-      surfaceOpacity: 0.6,
+    return Container(
+      width: 200,
+      height: 100,
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.9),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.0),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F172A).withOpacity(0.06),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(title, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: kTextDark), overflow: TextOverflow.ellipsis),  // Darker and bolder
-              Icon(icon, size: 14, color: color.withOpacity(0.8)),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF64748B),
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              Icon(icon, size: 18, color: color.withOpacity(0.7)),
             ],
           ),
-          Text(value, style: TextStyle(fontSize: isDate ? 13 : 24, fontWeight: FontWeight.w900, color: kTextDark, letterSpacing: -0.5), maxLines: 1, overflow: TextOverflow.ellipsis),  // Larger and bolder
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: isDate ? 16 : 28,
+              fontWeight: FontWeight.w700,
+              color: const Color(0xFF1E293B),
+              letterSpacing: -0.5,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ],
       ),
     );
