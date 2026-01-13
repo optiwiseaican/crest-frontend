@@ -1,8 +1,9 @@
 // graph_nd_log_page.dart
 import 'dart:async';
 import 'dart:convert';
-import 'dart:html' as html;
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:file_saver/file_saver.dart';
 import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 import 'package:intl/intl.dart';
@@ -429,14 +430,14 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
         final csvContent = data['csv'] as String;
         final count = data['count'] as int;
 
-        // Create download for web platform
-        final bytes = utf8.encode(csvContent);
-        final blob = html.Blob([bytes], 'text/csv');
-        final url = html.Url.createObjectUrlFromBlob(blob);
-        final anchor = html.AnchorElement(href: url)
-          ..setAttribute('download', 'logs_${sensorId}_${DateTime.now().millisecondsSinceEpoch}.csv')
-          ..click();
-        html.Url.revokeObjectUrl(url);
+        // Save file using cross-platform file_saver
+        final bytes = Uint8List.fromList(utf8.encode(csvContent));
+        await FileSaver.instance.saveFile(
+          name: 'logs_${sensorId}_${DateTime.now().millisecondsSinceEpoch}',
+          bytes: bytes,
+          ext: 'csv',
+          mimeType: MimeType.csv,
+        );
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

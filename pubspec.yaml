@@ -51,6 +51,7 @@ dependencies:
   syncfusion_flutter_charts: ^31.1.19
   window_manager: ^0.5.1
   flutter_onscreen_keyboard: ^0.4.1+1
+  file_saver: ^0.2.14
 
 dev_dependencies:
   flutter_test:

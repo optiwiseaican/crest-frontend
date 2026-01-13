@@ -1,9 +1,10 @@
 import 'dart:convert';
-import 'dart:html' as html; // For web file downloads
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
 import 'package:intl/intl.dart';
 import 'package:http/http.dart' as http;
+import 'package:file_saver/file_saver.dart';
 
 import '../../../config/constants.dart';
 import '../../../models/log_entry.dart';
@@ -536,15 +537,22 @@ class _DataLogTabState extends State<DataLogTab> {
     );
   }
 
-  // Helper function to download files on web platform
-  void _downloadFile(String content, String filename, String mimeType) {
-    // For web platform, use HTML anchor element to trigger download
-    final bytes = utf8.encode(content);
-    final blob = html.Blob([bytes], mimeType);
-    final url = html.Url.createObjectUrlFromBlob(blob);
-    final anchor = html.AnchorElement(href: url)
-      ..setAttribute('download', filename)
-      ..click();
-    html.Url.revokeObjectUrl(url);
+  // Helper function to download files (works on web, desktop, and mobile)
+  Future<void> _downloadFile(String content, String filename, String mimeType) async {
+    try {
+      final bytes = Uint8List.fromList(utf8.encode(content));
+      await FileSaver.instance.saveFile(
+        name: filename.replaceAll('.csv', ''), // Remove extension, FileSaver adds it
+        bytes: bytes,
+        ext: 'csv',
+        mimeType: MimeType.csv,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Download failed: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 }
