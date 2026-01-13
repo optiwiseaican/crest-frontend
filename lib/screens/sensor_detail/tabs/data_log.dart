@@ -214,12 +214,14 @@ class _DataLogTabState extends State<DataLogTab> {
           const SizedBox(width: 8),
           _buildActionButton(Icons.filter_alt, 'Filter', () => _showFilterDialog()),
           // Only show export buttons if user has export_data permission
-          if (AuthService.hasSpecificPermission(_userRole, 'export_data')) ..[
+          if (AuthService.hasSpecificPermission(_userRole, 'export_data'))
             const SizedBox(width: 8),
+          if (AuthService.hasSpecificPermission(_userRole, 'export_data'))
             _buildActionButton(Icons.download, 'Export CSV', () => _exportCSV()),
+          if (AuthService.hasSpecificPermission(_userRole, 'export_data'))
             const SizedBox(width: 8),
+          if (AuthService.hasSpecificPermission(_userRole, 'export_data'))
             _buildActionButton(Icons.picture_as_pdf, 'Export PDF', () => _exportPDF()),
-          ],
         ],
       ),
     );
