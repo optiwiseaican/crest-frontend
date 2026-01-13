@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import '../../services/auth_service.dart';
-import '../../config/theme.dart';
+
+// Theme constants
+const Color kPrimaryColor = Color(0xFF0F50D6);
+const Color kTextDark = Color(0xFF0F172A);
+const Color kTextLight = Color(0xFF334155);
 
 class PermissionsMatrixScreen extends StatelessWidget {
   const PermissionsMatrixScreen({Key? key}) : super(key: key);
