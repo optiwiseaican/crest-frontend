@@ -39,11 +39,22 @@ class _DataLogTabState extends State<DataLogTab> {
   double _averageValue = 0.0;
   double _minValue = 0.0;
   double _maxValue = 0.0;
+  String _userRole = '';
 
   @override
   void initState() {
     super.initState();
+    _loadUserRole();
     _loadLogs();
+  }
+
+  Future<void> _loadUserRole() async {
+    final user = await AuthService.getCurrentUser();
+    if (user != null && mounted) {
+      setState(() {
+        _userRole = user['role'] ?? '';
+      });
+    }
   }
 
   @override
@@ -202,10 +213,13 @@ class _DataLogTabState extends State<DataLogTab> {
           ),
           const SizedBox(width: 8),
           _buildActionButton(Icons.filter_alt, 'Filter', () => _showFilterDialog()),
-          const SizedBox(width: 8),
-          _buildActionButton(Icons.download, 'Export CSV', () => _exportCSV()),
-          const SizedBox(width: 8),
-          _buildActionButton(Icons.picture_as_pdf, 'Export PDF', () => _exportPDF()),
+          // Only show export buttons if user has export_data permission
+          if (AuthService.hasSpecificPermission(_userRole, 'export_data')) ..[
+            const SizedBox(width: 8),
+            _buildActionButton(Icons.download, 'Export CSV', () => _exportCSV()),
+            const SizedBox(width: 8),
+            _buildActionButton(Icons.picture_as_pdf, 'Export PDF', () => _exportPDF()),
+          ],
         ],
       ),
     );

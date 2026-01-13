@@ -425,10 +425,90 @@ class AuthService {
     }
   }
 
+  // Role-Based Access Control (RBAC) Permissions Matrix
+  static const Map<String, Map<String, bool>> _rolePermissions = {
+    'viewer': {
+      'view_live_data': true,
+      'view_historical_data': true,
+      'view_device_status': true,
+      'view_calibration_reports': true,
+      'view_audit_trail': true,
+      'perform_calibration': false,
+      'add_sample_metadata': false,
+      'export_data': false,
+      'reconnect_sensor': false,
+      'acknowledge_alerts': false,
+      'manage_users': false,
+      'assign_roles': false,
+      'configure_device': false,
+      'print_reports': false,
+      'firmware_update': false,
+    },
+    'operator': {  // Lab User role
+      'view_live_data': true,
+      'view_historical_data': true,
+      'view_device_status': true,
+      'view_calibration_reports': true,
+      'view_audit_trail': true,
+      'perform_calibration': true,
+      'add_sample_metadata': true,
+      'export_data': true,
+      'reconnect_sensor': true,
+      'acknowledge_alerts': true,
+      'print_reports': true,
+      'manage_users': false,
+      'assign_roles': false,
+      'configure_device': false,
+      'firmware_update': false,
+    },
+    'admin': {  // Full access
+      'view_live_data': true,
+      'view_historical_data': true,
+      'view_device_status': true,
+      'view_calibration_reports': true,
+      'view_audit_trail': true,
+      'perform_calibration': true,
+      'add_sample_metadata': true,
+      'export_data': true,
+      'reconnect_sensor': true,
+      'acknowledge_alerts': true,
+      'manage_users': true,
+      'assign_roles': true,
+      'configure_device': true,
+      'print_reports': true,
+      'firmware_update': true,
+    },
+    'super_admin': {  // Same as admin
+      'view_live_data': true,
+      'view_historical_data': true,
+      'view_device_status': true,
+      'view_calibration_reports': true,
+      'view_audit_trail': true,
+      'perform_calibration': true,
+      'add_sample_metadata': true,
+      'export_data': true,
+      'reconnect_sensor': true,
+      'acknowledge_alerts': true,
+      'manage_users': true,
+      'assign_roles': true,
+      'configure_device': true,
+      'print_reports': true,
+      'firmware_update': true,
+    },
+  };
+
+  /// Check if a user role has a specific granular permission
+  static bool hasSpecificPermission(String userRole, String permission) {
+    final rolePerms = _rolePermissions[userRole] ?? {};
+    return rolePerms[permission] ?? false;
+  }
+
+  /// Check if user has required role (legacy hierarchical check)
   static bool hasPermission(String userRole, String requiredRole) {
     const roleHierarchy = {
+      'super_admin': 4,
       'admin': 3,
-      'lab_tech': 2,
+      'operator': 2,
       'viewer': 1,
     };
 
