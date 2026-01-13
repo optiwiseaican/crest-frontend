@@ -530,11 +530,62 @@ class _DataLogTabState extends State<DataLogTab> {
     }
   }
 
-  void _exportPDF() {
-    // PDF export not yet implemented
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('PDF export coming soon')),
-    );
+  Future<void> _exportPDF() async {
+    try {
+      final token = await AuthService.getToken();
+      if (token == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Not authenticated'), backgroundColor: Colors.red),
+          );
+        }
+        return;
+      }
+
+      // Show loading indicator
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Generating PDF export...')),
+        );
+      }
+
+      final response = await http.get(
+        Uri.parse('${AppConstants.baseUrl}/api/logs/export-pdf?sensor_id=${widget.sensorId}'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+
+      if (response.statusCode == 200) {
+        // Save PDF file
+        final bytes = Uint8List.fromList(response.bodyBytes);
+        await FileSaver.instance.saveFile(
+          name: 'logs_${widget.sensorId}_${DateTime.now().millisecondsSinceEpoch}',
+          bytes: bytes,
+          ext: 'pdf',
+          mimeType: MimeType.pdf,
+        );
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('✅ PDF exported successfully'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('PDF export failed'), backgroundColor: Colors.red),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
   }
 
   // Helper function to download files (works on web, desktop, and mobile)
