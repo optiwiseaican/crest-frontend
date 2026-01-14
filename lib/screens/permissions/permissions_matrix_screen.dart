@@ -196,7 +196,7 @@ class PermissionsMatrixScreen extends StatelessWidget {
             ),
           ),
           ..._roles.map((role) {
-            final hasPermission = AuthService.hasSpecificPermission(role, permissionKey);
+            final hasPermission = AuthService.hasSpecificPermissionLegacy(role, permissionKey);
             return Expanded(
               flex: 1,
               child: Center(

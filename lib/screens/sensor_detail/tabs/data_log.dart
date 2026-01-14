@@ -228,7 +228,7 @@ class _DataLogTabState extends State<DataLogTab> {
           if (_canExportData)
             const SizedBox(width: 8),
           if (_canExportData)
-            _buildActionButton(Icons.download, 'CSV', () => _exportToCSV()),
+            _buildActionButton(Icons.download, 'Export CSV', () => _exportCSV()),
           if (_canExportData)
             const SizedBox(width: 8),
           if (_canExportData)

@@ -8,6 +8,7 @@ import 'dart:math';
 import '../../../models/device_data.dart';
 import '../../../models/log_entry.dart';
 import '../../../services/log_service.dart';
+import '../../../services/auth_service.dart';
 import '../../../state/device_store.dart';
 
 class MeasurementTab extends StatefulWidget {

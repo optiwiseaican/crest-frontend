@@ -415,11 +415,34 @@ class AuthService {
         return {
           'success': false,
           'error': _parseError(response.body, response.statusCode),
-        };
-      }
-    } catch (e) {
       return {
         'success': false,
+        'error': 'Connection error: $e',
+      };
+    }
+  }
+
+  // Cache for user permissions (loaded from API)
+  static List<String>? _cachedPermissions;
+  static int? _cachedUserId;
+
+  /// Load user permissions from API based on their role
+  static Future<List<String>> getUserPermissions() async {
+    try {
+      final user = await getCurrentUser();
+      if (user == null) return [];
+
+      final userId = user['id'];
+      
+      // Return cached permissions if available for this user
+      if (_cachedUserId == userId && _cachedPermissions != null) {
+        return _cachedPermissions!;
+      }
+
+      final token = await getToken();
+      if (token == null) return [];
+
+      final response = await http.get(
         Uri.parse('$baseUrl/api/users/$userId/permissions'),
         headers: {
           'Authorization': 'Bearer $token',
