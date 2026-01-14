@@ -24,6 +24,7 @@ import '../home/widgets/sensor_card.dart';
 import '../sensor_detail/new_sensor_details_page.dart';
 import '../user_management/users_management_screen.dart';
 import '../permissions/permissions_matrix_screen.dart';
+import '../roles/roles_management_screen.dart';
 import 'package:crest_ui/screens/alert/alert_screen.dart';
 
 import 'package:window_manager/window_manager.dart';
@@ -203,6 +204,8 @@ class CustomGlassAppBar extends StatelessWidget
       items.add(
           _NavItem(Icons.people_outline_rounded, 'Users', '/users'));
       items.add(
+          _NavItem(Icons.security_outlined, 'Roles', '/roles'));
+      items.add(
           _NavItem(Icons.admin_panel_settings_outlined, 'Permissions', '/permissions'));
     }
     items.add(_NavItem(Icons.settings_outlined, 'Settings', '/settings'));
@@ -336,7 +339,7 @@ class CustomGlassAppBar extends StatelessWidget
                     fontSize: 14,
                     color: kTextDark,
                     height: 1.1)),
-            Text('Crest',
+            Text('pH Lab',
                 style: TextStyle(
                     fontSize: 11,
                     color: kTextLight,
@@ -783,6 +786,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       case '/devices': content = const DevicesPage(); break;
       case '/audit': content = const AuditTrailPage(); break;
       case '/users': content = const UsersManagementScreen(); break;
+      case '/roles': content = const RolesManagementScreen(); break;
       case '/permissions': content = const PermissionsMatrixScreen(); break;
       case '/settings': content = const SettingsScreenWrapper(); break;
       default: content = _buildDashboard(deviceData);
