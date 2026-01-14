@@ -108,6 +108,9 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
   String _productName = '';
   String _plantCompany = '';
 
+  // Permissions
+  bool _canExportData = false;
+
   // Logs table
   List<LogEntry> _logs = [];
   bool _isLoadingLogs = false;
@@ -119,9 +122,19 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
   @override
   void initState() {
     super.initState();
+    _loadPermissions();
     _loadBatchInfo();
     _loadLogs();
     _startGraphUpdates();
+  }
+
+  Future<void> _loadPermissions() async {
+    final canExport = await AuthService.hasSpecificPermission('export_data');
+    if (mounted) {
+      setState(() {
+        _canExportData = canExport;
+      });
+    }
   }
 
   @override
@@ -563,11 +576,11 @@ class _GraphAndLogPageState extends State<GraphAndLogPage> {
             }).toList(),
             const SizedBox(width: 16),
             ElevatedButton.icon(
-              onPressed: _exportData,
-              icon: const Icon(Icons.download, size: 16),
-              label: const Text(
-                'Export Data',
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+              onPressed: _canExportData ? _exportData : null,
+              icon: Icon(_canExportData ? Icons.download : Icons.lock_outline, size: 16),
+              label: Text(
+                _canExportData ? 'Export Data' : 'Restricted',
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
               ),
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF2563EB),
