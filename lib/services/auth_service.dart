@@ -420,96 +420,76 @@ class AuthService {
     } catch (e) {
       return {
         'success': false,
-        'error': 'Connection error: $e',
-      };
+        Uri.parse('$baseUrl/api/users/$userId/permissions'),
+        headers: {
+          'Authorization': 'Bearer $token',
+          'Content-Type': 'application/json',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final permissions = List<String>.from(data['permissions'] ?? []);
+        
+        // Cache the permissions
+        _cachedUserId = userId;
+        _cachedPermissions = permissions;
+        
+        return permissions;
+      } else {
+        print('Failed to load permissions: ${response.statusCode}');
+        return [];
+      }
+    } catch (e) {
+      print('Error loading permissions: $e');
+      return [];
     }
   }
 
-  // Role-Based Access Control (RBAC) Permissions Matrix
-  static const Map<String, Map<String, bool>> _rolePermissions = {
-    'viewer': {
-      'view_live_data': true,
-      'view_historical_data': true,
-      'view_device_status': true,
-      'view_calibration_reports': true,
-      'view_audit_trail': true,
-      'perform_calibration': false,
-      'add_sample_metadata': false,
-      'export_data': false,
-      'reconnect_sensor': false,
-      'acknowledge_alerts': false,
-      'manage_users': false,
-      'assign_roles': false,
-      'configure_device': false,
-      'print_reports': false,
-      'firmware_update': false,
-    },
-    'operator': {  // Lab User role
-      'view_live_data': true,
-      'view_historical_data': true,
-      'view_device_status': true,
-      'view_calibration_reports': true,
-      'view_audit_trail': true,
-      'perform_calibration': true,
-      'add_sample_metadata': true,
-      'export_data': true,
-      'reconnect_sensor': true,
-      'acknowledge_alerts': true,
-      'print_reports': true,
-      'manage_users': false,
-      'assign_roles': false,
-      'configure_device': false,
-      'firmware_update': false,
-    },
-    'admin': {  // Full access
-      'view_live_data': true,
-      'view_historical_data': true,
-      'view_device_status': true,
-      'view_calibration_reports': true,
-      'view_audit_trail': true,
-      'perform_calibration': true,
-      'add_sample_metadata': true,
-      'export_data': true,
-      'reconnect_sensor': true,
-      'acknowledge_alerts': true,
-      'manage_users': true,
-      'assign_roles': true,
-      'configure_device': true,
-      'print_reports': true,
-      'firmware_update': true,
-    },
-    'super_admin': {  // Same as admin
-      'view_live_data': true,
-      'view_historical_data': true,
-      'view_device_status': true,
-      'view_calibration_reports': true,
-      'view_audit_trail': true,
-      'perform_calibration': true,
-      'add_sample_metadata': true,
-      'export_data': true,
-      'reconnect_sensor': true,
-      'acknowledge_alerts': true,
-      'manage_users': true,
-      'assign_roles': true,
-      'configure_device': true,
-      'print_reports': true,
-      'firmware_update': true,
-    },
-  };
-
-  /// Check if a user role has a specific granular permission
-  static bool hasSpecificPermission(String userRole, String permission) {
-    final rolePerms = _rolePermissions[userRole] ?? {};
-    return rolePerms[permission] ?? false;
+  /// Clear permission cache (call after login/logout/role change)
+  static void clearPermissionCache() {
+    _cachedPermissions = null;
+    _cachedUserId = null;
   }
 
-  /// Check if user has required role (legacy hierarchical check)
+  /// Check if current user has a specific permission (dynamic from API)
+  static Future<bool> hasSpecificPermission(String permission) async {
+    final permissions = await getUserPermissions();
+    return permissions.contains(permission);
+  }
+
+  /// Legacy hardcoded permission check (DEPRECATED - for backward compatibility only)
+  static bool hasSpecificPermissionLegacy(String role, String permission) {
+    const rolePermissions = {
+      'viewer': {
+        'view_live_data', 'view_historical_data', 'view_device_status',
+        'view_calibration_reports', 'view_audit_trail'
+      },
+      'operator': {
+        'view_live_data', 'view_historical_data', 'view_device_status',
+        'view_calibration_reports', 'view_audit_trail', 'perform_calibration',
+        'add_sample_metadata', 'export_data', 'reconnect_sensor',
+        'acknowledge_alerts', 'print_reports'
+      },
+      'admin': {
+        'view_live_data', 'view_historical_data', 'view_device_status',
+        'view_calibration_reports', 'view_audit_trail', 'perform_calibration',
+        'add_sample_metadata', 'export_data', 'reconnect_sensor',
+        'acknowledge_alerts', 'manage_users', 'assign_roles',
+        'configure_device', 'print_reports', 'firmware_update'
+      }
+    };
+    return rolePermissions[role]?.contains(permission) ?? false;
+  }
+
+  /// Check if user has required role level (hierarchical)
   static bool hasPermission(String userRole, String requiredRole) {
     const roleHierarchy = {
-      'super_admin': 4,
-      'admin': 3,
-      'operator': 2,
       'viewer': 1,
+      'operator': 2,
+      'lab_tech': 2,
+      'admin': 3,
+      'super_admin': 4,
     };
 
     final userLevel = roleHierarchy[userRole] ?? 0;
@@ -522,8 +502,6 @@ class AuthService {
     switch (role) {
       case 'admin':
         return 'Admin';
-      case 'lab_tech':
-        return 'Lab Tech';
       case 'viewer':
         return 'Viewer';
       default:
