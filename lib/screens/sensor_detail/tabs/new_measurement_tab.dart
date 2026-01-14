@@ -40,11 +40,24 @@ class _MeasurementTabState extends State<MeasurementTab> {
   int _currentPage = 0;
   final int _rowsPerPage = 6;
 
+  // Permissions
+  bool _canAddSampleMetadata = false;
+
   @override
   void initState() {
     super.initState();
+    _loadPermissions();
     _loadBatchInfo();
     _loadLogs();
+  }
+
+  Future<void> _loadPermissions() async {
+    final canAdd = await AuthService.hasSpecificPermission('add_sample_metadata');
+    if (mounted) {
+      setState(() {
+        _canAddSampleMetadata = canAdd;
+      });
+    }
   }
 
   @override
@@ -848,6 +861,41 @@ class _MeasurementTabState extends State<MeasurementTab> {
   }
 
   Widget _buildLoggingControlsCard() {
+    // Only show logging controls if user has permission
+    if (!_canAddSampleMetadata) {
+      return Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: Colors.grey.shade100,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.grey.shade300),
+        ),
+        child: Column(
+          children: [
+            Icon(Icons.lock_outline, size: 48, color: Colors.grey.shade400),
+            const SizedBox(height: 12),
+            Text(
+              'Logging Controls',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'You don\'t have permission to create logs',
+              style: TextStyle(
+                fontSize: 13,
+                color: Colors.grey.shade500,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      );
+    }
+
     const Color primaryColor = Color(0xFF2563EB);
 
     return Container(

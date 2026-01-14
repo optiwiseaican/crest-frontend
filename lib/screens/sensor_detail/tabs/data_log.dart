@@ -40,11 +40,13 @@ class _DataLogTabState extends State<DataLogTab> {
   double _minValue = 0.0;
   double _maxValue = 0.0;
   String _userRole = '';
+  bool _canExportData = false; // Permission flag
 
   @override
   void initState() {
     super.initState();
     _loadUserRole();
+    _loadPermissions();
     _loadLogs();
   }
 
@@ -53,6 +55,15 @@ class _DataLogTabState extends State<DataLogTab> {
     if (user != null && mounted) {
       setState(() {
         _userRole = user['role'] ?? '';
+      });
+    }
+  }
+
+  Future<void> _loadPermissions() async {
+    final canExport = await AuthService.hasSpecificPermission('export_data');
+    if (mounted) {
+      setState(() {
+        _canExportData = canExport;
       });
     }
   }
@@ -214,13 +225,13 @@ class _DataLogTabState extends State<DataLogTab> {
           const SizedBox(width: 8),
           _buildActionButton(Icons.filter_alt, 'Filter', () => _showFilterDialog()),
           // Only show export buttons if user has export_data permission
-          if (AuthService.hasSpecificPermission(_userRole, 'export_data'))
+          if (_canExportData)
             const SizedBox(width: 8),
-          if (AuthService.hasSpecificPermission(_userRole, 'export_data'))
-            _buildActionButton(Icons.download, 'Export CSV', () => _exportCSV()),
-          if (AuthService.hasSpecificPermission(_userRole, 'export_data'))
+          if (_canExportData)
+            _buildActionButton(Icons.download, 'CSV', () => _exportToCSV()),
+          if (_canExportData)
             const SizedBox(width: 8),
-          if (AuthService.hasSpecificPermission(_userRole, 'export_data'))
+          if (_canExportData)
             _buildActionButton(Icons.picture_as_pdf, 'Export PDF', () => _exportPDF()),
         ],
       ),
