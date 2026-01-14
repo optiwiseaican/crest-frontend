@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async'; // Required for TimeoutException
 
 import '../../../services/api_service.dart';
+import '../../../services/auth_service.dart';
 
 class SettingsTab extends StatefulWidget {
   final String sensorId; // NEW: Multi-sensor support
@@ -31,11 +32,24 @@ class _SettingsTabState extends State<SettingsTab> {
   bool _isLoadingDeviceId = true;
   bool _isSaving = false; // Prevents multiple rapid save clicks
 
+  // Permissions
+  bool _canConfigureDevice = false;
+
   @override
   void initState() {
     super.initState();
+    _loadPermissions();
     _loadSettings();
     _loadDeviceId();
+  }
+
+  Future<void> _loadPermissions() async {
+    final canConfigure = await AuthService.hasSpecificPermission('configure_device');
+    if (mounted) {
+      setState(() {
+        _canConfigureDevice = canConfigure;
+      });
+    }
   }
 
   @override
@@ -275,6 +289,7 @@ class _SettingsTabState extends State<SettingsTab> {
             controller: _deviceIdController,
             hintText: 'Enter device ID',
             prefixIcon: Icons.fingerprint_rounded,
+            enabled: _canConfigureDevice,
           ),
           const SizedBox(height: 16),
           _buildToggleTile(),
@@ -286,6 +301,7 @@ class _SettingsTabState extends State<SettingsTab> {
             controller: _batchIdController,
             hintText: 'Enter batch number',
             prefixIcon: Icons.inventory_2_rounded,
+            enabled: _canConfigureDevice,
           ),
           const SizedBox(height: 24),
           _buildActionButtons(),
@@ -316,7 +332,7 @@ class _SettingsTabState extends State<SettingsTab> {
           ),
           Switch(
             value: _autoTempCompensation,
-            onChanged: (v) => setState(() => _autoTempCompensation = v),
+            onChanged: _canConfigureDevice ? (v) => setState(() => _autoTempCompensation = v) : null,
           ),
         ],
       ),
@@ -346,7 +362,7 @@ class _SettingsTabState extends State<SettingsTab> {
             ),
           ),
           InkWell(
-            onTap: _showEditTimerDialog,
+            onTap: _canConfigureDevice ? _showEditTimerDialog : null,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
@@ -368,9 +384,15 @@ class _SettingsTabState extends State<SettingsTab> {
     return Row(
       children: [
         ElevatedButton.icon(
-          onPressed: _isSaving ? null : _saveSettings,
-          icon: const Icon(Icons.save),
-          label: Text(_isSaving ? 'Saving...' : 'Save Settings'),
+          onPressed: (_isSaving || !_canConfigureDevice) ? null : _saveSettings,
+          icon: Icon(_canConfigureDevice ? Icons.save : Icons.lock_outline),
+          label: Text(
+            _isSaving
+                ? 'Saving...'
+                : _canConfigureDevice
+                    ? 'Save Settings'
+                    : 'Restricted',
+          ),
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.blue,
             foregroundColor: Colors.white,
@@ -378,8 +400,8 @@ class _SettingsTabState extends State<SettingsTab> {
         ),
         const SizedBox(width: 12),
         OutlinedButton(
-          onPressed: _isSaving ? null : _resetToDefault,
-          child: const Text('Reset to Default'),
+          onPressed: (_isSaving || !_canConfigureDevice) ? null : _resetToDefault,
+          child: Text(_canConfigureDevice ? 'Reset to Default' : 'Restricted'),
         ),
       ],
     );
@@ -390,6 +412,7 @@ class _SettingsTabState extends State<SettingsTab> {
     required TextEditingController controller,
     required String hintText,
     IconData? prefixIcon,
+    bool enabled = true,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -398,11 +421,13 @@ class _SettingsTabState extends State<SettingsTab> {
         const SizedBox(height: 8),
         OnscreenKeyboardTextFormField(
           controller: controller,
+          enabled: enabled,
           decoration: InputDecoration(
             hintText: hintText,
             prefixIcon: Icon(prefixIcon),
+            suffixIcon: enabled ? null : const Icon(Icons.lock_outline, size: 18),
             filled: true,
-            fillColor: Colors.grey.shade50,
+            fillColor: enabled ? Colors.grey.shade50 : Colors.grey.shade100,
             border: const OutlineInputBorder(),
           ),
         ),

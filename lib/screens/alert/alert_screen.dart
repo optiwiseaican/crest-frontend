@@ -140,11 +140,24 @@ class _AlertScreenState extends State<AlertScreen> {
   bool _isLoadingSettings = false;
   bool _showActiveOnly = true;
 
+  // Permissions
+  bool _canConfigureDevice = false;
+
   @override
   void initState() {
     super.initState();
+    _loadPermissions();
     _loadAlerts();
     _loadThresholdSettings();
+  }
+
+  Future<void> _loadPermissions() async {
+    final canConfigure = await AuthService.hasSpecificPermission('configure_device');
+    if (mounted) {
+      setState(() {
+        _canConfigureDevice = canConfigure;
+      });
+    }
   }
 
   // --- API Methods (Unchanged Logic) ---
@@ -403,12 +416,12 @@ class _AlertScreenState extends State<AlertScreen> {
           label: 'Alert Mode',
           value: setting.mode,
           items: ['Min Only', 'Max Only', 'Both', 'Event Specific'],
-          onChanged: (val) {
+          onChanged: _canConfigureDevice ? (val) {
             if (val != null)
               setState(
                     () => _thresholdSettings['ph'] = setting.copyWith(mode: val),
               );
-          },
+          } : null,
         ),
         const SizedBox(height: 12),
         if (setting.mode != 'Event Specific')
@@ -419,11 +432,11 @@ class _AlertScreenState extends State<AlertScreen> {
                   child: _buildCompactNumberInput(
                     label: 'Min',
                     value: setting.minValue.toString(),
-                    onChanged: (val) => setState(
+                    onChanged: _canConfigureDevice ? (val) => setState(
                           () => _thresholdSettings['ph'] = setting.copyWith(
                         minValue: double.tryParse(val) ?? 0,
                       ),
-                    ),
+                    ) : (val) {},
                   ),
                 ),
               if (setting.mode == 'Both') const SizedBox(width: 12),
@@ -432,11 +445,11 @@ class _AlertScreenState extends State<AlertScreen> {
                   child: _buildCompactNumberInput(
                     label: 'Max',
                     value: setting.maxValue.toString(),
-                    onChanged: (val) => setState(
+                    onChanged: _canConfigureDevice ? (val) => setState(
                           () => _thresholdSettings['ph'] = setting.copyWith(
                         maxValue: double.tryParse(val) ?? 14,
                       ),
-                    ),
+                    ) : (val) {},
                   ),
                 ),
             ],
@@ -449,14 +462,14 @@ class _AlertScreenState extends State<AlertScreen> {
                 label: 'Severity',
                 value: setting.severity,
                 items: ['Info', 'Warning', 'Critical'],
-                onChanged: (val) {
+                onChanged: _canConfigureDevice ? (val) {
                   if (val != null)
                     setState(
                           () => _thresholdSettings['ph'] = setting.copyWith(
                         severity: val,
                       ),
                     );
-                },
+                } : null,
               ),
             ),
             const SizedBox(width: 12),
@@ -496,11 +509,11 @@ class _AlertScreenState extends State<AlertScreen> {
                           scale: 0.7,
                           child: Switch(
                             value: setting.enabled,
-                            onChanged: (val) => setState(
+                            onChanged: _canConfigureDevice ? (val) => setState(
                                   () => _thresholdSettings['ph'] = setting.copyWith(
                                 enabled: val,
                               ),
-                            ),
+                            ) : null,
                             activeColor: kLiquidPrimary,
                             materialTapTargetSize:
                             MaterialTapTargetSize.shrinkWrap,
@@ -545,7 +558,7 @@ class _AlertScreenState extends State<AlertScreen> {
           width: double.infinity,
           height: 36,
           child: ElevatedButton(
-            onPressed: _saveThresholdSettings,
+            onPressed: _canConfigureDevice ? _saveThresholdSettings : null,
             style: ElevatedButton.styleFrom(
               backgroundColor: kLiquidPrimary,
               shape: RoundedRectangleBorder(
@@ -554,9 +567,18 @@ class _AlertScreenState extends State<AlertScreen> {
               elevation: 2,
               shadowColor: kLiquidPrimary.withOpacity(0.3),
             ),
-            child: const Text(
-              'Save Changes',
-              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: Colors.white),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (!_canConfigureDevice)
+                  const Icon(Icons.lock_outline, size: 14, color: Colors.white),
+                if (!_canConfigureDevice)
+                  const SizedBox(width: 6),
+                Text(
+                  _canConfigureDevice ? 'Save Changes' : 'Restricted',
+                  style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12, color: Colors.white),
+                ),
+              ],
             ),
           ),
         ),
