@@ -10,21 +10,36 @@ class PermissionsMatrixScreen extends StatelessWidget {
   const PermissionsMatrixScreen({Key? key}) : super(key: key);
 
   static const Map<String, String> _permissionLabels = {
+    // Data Access
     'view_live_data': 'View live pH readings',
     'view_historical_data': 'View historical data & charts',
     'view_device_status': 'View device status & alerts',
+    'view_calibration_reports': 'View calibration reports',
+    'view_audit_trail': 'View audit trail',
+    'view_sensor_details': 'View sensor details',
+    'view_alert_history': 'View alert history',
+    
+    // Operations
     'perform_calibration': 'Perform calibration',
     'add_sample_metadata': 'Add sample metadata (ID, batch no)',
     'export_data': 'Export data (CSV / PDF)',
     'reconnect_sensor': 'Reconnect sensor',
     'acknowledge_alerts': 'Acknowledge alerts',
-    'view_calibration_reports': 'View calibration reports',
-    'view_audit_trail': 'View audit trail',
+    'print_reports': 'Print calibration report',
+    'create_manual_logs': 'Create manual logs',
+    'delete_logs': 'Delete logs',
+    'edit_sensor_settings': 'Edit sensor settings',
+    'configure_alerts': 'Configure alerts',
+    
+    // Administration
     'manage_users': 'Add / edit / disable users',
     'assign_roles': 'Assign roles & permissions',
     'configure_device': 'Configure device settings',
-    'print_reports': 'Print calibration report',
     'firmware_update': 'Firmware / software update',
+    'manage_roles': 'Manage roles',
+    'view_system_logs': 'View system logs',
+    'backup_restore_data': 'Backup / restore data',
+    'configure_network': 'Configure network settings',
   };
 
   static const List<String> _roles = ['viewer', 'operator', 'admin'];

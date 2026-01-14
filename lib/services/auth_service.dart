@@ -64,6 +64,9 @@ class AuthService {
         await _storage.write(key: _sessionTimeoutKey, value: data['session_timeout'].toString());
         await _storage.write(key: _expiresAtKey, value: data['expires_at']);
 
+        // Clear permission cache to force reload with new user
+        clearPermissionCache();
+
         return {
           'success': true,
           'user': data['user'],
@@ -106,6 +109,9 @@ class AuthService {
       await _storage.delete(key: _userKey);
       await _storage.delete(key: _sessionTimeoutKey);
       await _storage.delete(key: _expiresAtKey);
+      
+      // Clear permission cache
+      clearPermissionCache();
     }
   }
 
@@ -446,7 +452,7 @@ class AuthService {
       if (token == null) return [];
 
       final response = await http.get(
-        Uri.parse('$baseUrl/api/users/$userId/permissions'),
+        Uri.parse('$baseUrl/api/auth/users/$userId/permissions'),
         headers: {
           'Authorization': 'Bearer $token',
           'Content-Type': 'application/json',
@@ -457,17 +463,19 @@ class AuthService {
         final data = jsonDecode(response.body);
         final permissions = List<String>.from(data['permissions'] ?? []);
         
+        print('✅ Loaded ${permissions.length} permissions for user $userId: $permissions');
+        
         // Cache the permissions
         _cachedUserId = userId;
         _cachedPermissions = permissions;
         
         return permissions;
       } else {
-        print('Failed to load permissions: ${response.statusCode}');
+        print('❌ Failed to load permissions: ${response.statusCode} - ${response.body}');
         return [];
       }
     } catch (e) {
-      print('Error loading permissions: $e');
+      print('❌ Error loading permissions: $e');
       return [];
     }
   }
