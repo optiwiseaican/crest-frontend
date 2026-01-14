@@ -224,28 +224,32 @@ class _DataLogTabState extends State<DataLogTab> {
           ),
           const SizedBox(width: 8),
           _buildActionButton(Icons.filter_alt, 'Filter', () => _showFilterDialog()),
-          // Only show export buttons if user has export_data permission
-          if (_canExportData)
-            const SizedBox(width: 8),
-          if (_canExportData)
-            _buildActionButton(Icons.download, 'Export CSV', () => _exportCSV()),
-          if (_canExportData)
-            const SizedBox(width: 8),
-          if (_canExportData)
-            _buildActionButton(Icons.picture_as_pdf, 'Export PDF', () => _exportPDF()),
+          const SizedBox(width: 8),
+          _buildActionButton(
+            Icons.download,
+            _canExportData ? 'Export CSV' : 'Restricted',
+            _canExportData ? () => _exportCSV() : null,
+          ),
+          const SizedBox(width: 8),
+          _buildActionButton(
+            Icons.picture_as_pdf,
+            _canExportData ? 'Export PDF' : 'Restricted',
+            _canExportData ? () => _exportPDF() : null,
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildActionButton(IconData icon, String label, VoidCallback onPressed) {
+  Widget _buildActionButton(IconData icon, String label, VoidCallback? onPressed) {
+    final isDisabled = onPressed == null;
     return OutlinedButton.icon(
       onPressed: onPressed,
       icon: Icon(icon, size: 16),
       label: Text(label, style: const TextStyle(fontSize: 13)),
       style: OutlinedButton.styleFrom(
-        foregroundColor: Colors.black87,
-        side: BorderSide(color: Colors.grey.shade300),
+        foregroundColor: isDisabled ? Colors.grey.shade500 : Colors.black87,
+        side: BorderSide(color: isDisabled ? Colors.grey.shade200 : Colors.grey.shade300),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         minimumSize: const Size(0, 32),
       ),

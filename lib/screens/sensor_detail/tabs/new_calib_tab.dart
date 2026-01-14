@@ -869,36 +869,6 @@ class _CalibrationTabState extends State<CalibrationTab> {
 
   @override
   Widget build(BuildContext context) {
-    // Check permission first
-    if (!_canPerformCalibration) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.lock_outline, size: 64, color: Colors.grey.shade400),
-            const SizedBox(height: 16),
-            Text(
-              'Calibration Restricted',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Colors.grey.shade600,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'You don\'t have permission to perform calibration',
-              style: TextStyle(
-                fontSize: 14,
-                color: Colors.grey.shade500,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ],
-        ),
-      );
-    }
-
     if (_isCompleted) {
       return _buildCompletionScreen();
     }
@@ -1212,7 +1182,7 @@ class _CalibrationTabState extends State<CalibrationTab> {
           SizedBox(
             width: double.infinity,
             child: ElevatedButton(
-              onPressed: _isLoading ? null : _startCalibration,
+              onPressed: (_isLoading || !_canPerformCalibration) ? null : _startCalibration,
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF2563EB),
                 disabledBackgroundColor: Colors.grey.shade300,
@@ -1232,15 +1202,19 @@ class _CalibrationTabState extends State<CalibrationTab> {
                     )
                   : Row(
                       mainAxisAlignment: MainAxisAlignment.center,
-                      children: const [
-                        Icon(Icons.play_arrow, size: 16, color: Colors.white),
-                        SizedBox(width: 5),
+                      children: [
+                        Icon(
+                          _canPerformCalibration ? Icons.play_arrow : Icons.lock_outline,
+                          size: 16,
+                          color: _canPerformCalibration ? Colors.white : Colors.grey.shade600,
+                        ),
+                        const SizedBox(width: 5),
                         Text(
-                          'Start Calibration',
+                          _canPerformCalibration ? 'Start Calibration' : 'Restricted - No Permission',
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                            color: _canPerformCalibration ? Colors.white : Colors.grey.shade600,
                           ),
                         ),
                       ],
