@@ -438,55 +438,55 @@ class CustomGlassAppBar extends StatelessWidget
       displayRole = 'Viewer';
     }
     
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: kLiquidPrimary.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kLiquidPrimary.withOpacity(0.1)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircleAvatar(
-            radius: 14,
-            backgroundColor: kLiquidPrimary.withOpacity(0.15),
-            child: Text(
-              initial,
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              username,
               style: const TextStyle(
-                color: kLiquidPrimary,
-                fontWeight: FontWeight.bold,
+                color: kTextDark,
+                fontWeight: FontWeight.w700,
                 fontSize: 12,
+                height: 1.2,
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                username,
-                style: const TextStyle(
-                  color: kTextDark,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 11,
-                  height: 1.1,
-                ),
+            const SizedBox(height: 2),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: kLiquidPrimary.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
               ),
-              Text(
+              child: Text(
                 displayRole,
                 style: TextStyle(
-                  color: kTextLight,
-                  fontWeight: FontWeight.w600,
+                  color: kLiquidPrimary,
+                  fontWeight: FontWeight.w700,
                   fontSize: 9,
-                  height: 1.1,
+                  height: 1.0,
                 ),
               ),
-            ],
+            ),
+          ],
+        ),
+        const SizedBox(width: 10),
+        CircleAvatar(
+          radius: 16,
+          backgroundColor: kLiquidPrimary.withOpacity(0.15),
+          child: Text(
+            initial,
+            style: const TextStyle(
+              color: kLiquidPrimary,
+              fontWeight: FontWeight.bold,
+              fontSize: 13,
+            ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
