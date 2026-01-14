@@ -415,6 +415,9 @@ class AuthService {
         return {
           'success': false,
           'error': _parseError(response.body, response.statusCode),
+        };
+      }
+    } catch (e) {
       return {
         'success': false,
         'error': 'Connection error: $e',
