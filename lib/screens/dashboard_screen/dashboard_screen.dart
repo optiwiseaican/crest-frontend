@@ -422,18 +422,71 @@ class CustomGlassAppBar extends StatelessWidget
   }
 
   Widget _buildCompactProfile() {
-    final username =
-        user?['username'] ?? user?['full_name'] ?? 'U';
-    final initial =
-    username.isNotEmpty ? username[0].toUpperCase() : 'U';
-    return CircleAvatar(
-      radius: 16,
-      backgroundColor: Colors.blueGrey.shade100,
-      child: Text(initial,
-          style: const TextStyle(
-              color: kTextDark,
-              fontWeight: FontWeight.bold,
-              fontSize: 14)),
+    final username = user?['username'] ?? user?['full_name'] ?? 'User';
+    final role = user?['role'] ?? 'viewer';
+    final initial = username.isNotEmpty ? username[0].toUpperCase() : 'U';
+    
+    // Format role for display
+    String displayRole = role;
+    if (role == 'system_administrator') {
+      displayRole = 'System Admin';
+    } else if (role == 'lab_manager') {
+      displayRole = 'Lab Manager';
+    } else if (role == 'operator') {
+      displayRole = 'Operator';
+    } else if (role == 'viewer') {
+      displayRole = 'Viewer';
+    }
+    
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: kLiquidPrimary.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kLiquidPrimary.withOpacity(0.1)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          CircleAvatar(
+            radius: 14,
+            backgroundColor: kLiquidPrimary.withOpacity(0.15),
+            child: Text(
+              initial,
+              style: const TextStyle(
+                color: kLiquidPrimary,
+                fontWeight: FontWeight.bold,
+                fontSize: 12,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                username,
+                style: const TextStyle(
+                  color: kTextDark,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  height: 1.1,
+                ),
+              ),
+              Text(
+                displayRole,
+                style: TextStyle(
+                  color: kTextLight,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 9,
+                  height: 1.1,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
