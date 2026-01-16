@@ -512,25 +512,25 @@ class _MeasurementTabState extends State<MeasurementTab> {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 30),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
                 phString,
                 style: TextStyle(
-                  fontSize: 72,
+                  fontSize: 250,
                   fontWeight: FontWeight.bold,
                   color: Colors.blue.shade600,
                   height: 1.0,
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.only(bottom: 16, left: 4),
+                padding: const EdgeInsets.only(bottom: 50, left: 10),
                 child: Text(
                   'pH',
                   style: TextStyle(
-                    fontSize: 24,
+                    fontSize: 50,
                     fontWeight: FontWeight.w800,
                     color: Colors.grey.shade700,
                   ),
@@ -538,7 +538,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 30),
           Row(
             children: [
               Icon(Icons.check_circle, size: 16, color: Colors.green.shade600),
@@ -590,7 +590,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
                   children: [
                     Icon(
                       Icons.thermostat,
-                      size: 18,
+                      size: 30,
                       color: Colors.blue.shade600,
                     ),
                     const SizedBox(width: 8),
@@ -617,11 +617,11 @@ class _MeasurementTabState extends State<MeasurementTab> {
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 6, left: 2),
+                      padding: const EdgeInsets.only(bottom: 8, left: 4),
                       child: Text(
                         '°C',
                         style: TextStyle(
-                          fontSize: 16,
+                          fontSize: 20,
                           fontWeight: FontWeight.w800,
                           color: Color(0xFF475569),
                         ),
@@ -647,7 +647,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.speed, size: 18, color: Colors.grey.shade700),
+                    Icon(Icons.speed, size: 30, color: Colors.grey.shade700),
                     const SizedBox(width: 8),
                     const Expanded(
                       child: Text(
@@ -668,18 +668,18 @@ class _MeasurementTabState extends State<MeasurementTab> {
                     Text(
                       mvValue,
                       style: const TextStyle(
-                        fontSize: 32,
+                        fontSize: 40,
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
                         height: 1.0,
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.only(bottom: 6, left: 2),
+                      padding: const EdgeInsets.only(bottom: 10, left: 4),
                       child: Text(
                         'mv',
                         style: TextStyle(
-                          fontSize: 16,
+                          fontSize: 22,
                           fontWeight: FontWeight.w800,
                           color: Color(0xFF475569),
                         ),
@@ -701,19 +701,21 @@ class _MeasurementTabState extends State<MeasurementTab> {
     final lastCalibText = _getLastCalibrationText();
     final isOnline = widget.deviceData.sensorsConnected.ph;
 
-    return Row(
-      children: [
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.grey.shade300),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.grey.shade300),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                 Row(
                   children: [
                     Icon(Icons.settings, size: 18, color: Colors.blue.shade600),
@@ -857,7 +859,8 @@ class _MeasurementTabState extends State<MeasurementTab> {
             ),
           ),
         ),
-      ],
+        ],
+      ),
     );
   }
 

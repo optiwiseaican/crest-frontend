@@ -21,19 +21,34 @@ class _DraggableSessionTimerState extends State<DraggableSessionTimer> {
   bool _isDragging = false;
   Offset _dragOffset = Offset.zero;
   bool _isInitialized = false;
+  final GlobalKey _widgetKey = GlobalKey();
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (!_isInitialized) {
-      // Set initial position to bottom right corner
-      final screenSize = MediaQuery.of(context).size;
-      _position = Offset(
-        screenSize.width - 180,
-        screenSize.height - 120,
-      );
-      _isInitialized = true;
+      // Set initial position to top right corner after first frame
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final screenSize = MediaQuery.of(context).size;
+        final widgetSize = _getWidgetSize();
+        setState(() {
+          _position = Offset(
+            screenSize.width - widgetSize.width - 20,
+            20, // Top position with small margin
+          );
+          _isInitialized = true;
+        });
+      });
     }
+  }
+
+  Size _getWidgetSize() {
+    final RenderBox? renderBox = _widgetKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox != null) {
+      return renderBox.size;
+    }
+    // Fallback to approximate size if widget not yet rendered
+    return Size(_isExpanded ? 200.0 : 160.0, _isExpanded ? 160.0 : 110.0);
   }
 
   @override
@@ -56,13 +71,12 @@ class _DraggableSessionTimerState extends State<DraggableSessionTimer> {
             double newX = details.globalPosition.dx - _dragOffset.dx;
             double newY = details.globalPosition.dy - _dragOffset.dy;
             
-            // Approximate widget size based on expanded state
-            final widgetWidth = _isExpanded ? 200.0 : 140.0;
-            final widgetHeight = _isExpanded ? 160.0 : 100.0;
+            // Get actual widget size dynamically
+            final widgetSize = _getWidgetSize();
             
-            // Clamp to screen bounds - allow widget to reach edges
-            newX = newX.clamp(0.0, screenSize.width - widgetWidth);
-            newY = newY.clamp(0.0, screenSize.height - widgetHeight);
+            // Clamp to screen bounds - allow widget to reach edges precisely
+            newX = newX.clamp(0.0, screenSize.width - widgetSize.width);
+            newY = newY.clamp(0.0, screenSize.height - widgetSize.height);
             
             _position = Offset(newX, newY);
           });
@@ -74,7 +88,20 @@ class _DraggableSessionTimerState extends State<DraggableSessionTimer> {
         },
         onTap: () {
           if (!_isDragging) {
-            setState(() => _isExpanded = !_isExpanded);
+            setState(() {
+              _isExpanded = !_isExpanded;
+              // Adjust position after expansion to keep within bounds
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                final screenSize = MediaQuery.of(context).size;
+                final widgetSize = _getWidgetSize();
+                setState(() {
+                  _position = Offset(
+                    _position.dx.clamp(0.0, screenSize.width - widgetSize.width),
+                    _position.dy.clamp(0.0, screenSize.height - widgetSize.height),
+                  );
+                });
+              });
+            });
           }
         },
         child: _buildTimerWidget(),
@@ -84,6 +111,7 @@ class _DraggableSessionTimerState extends State<DraggableSessionTimer> {
 
   Widget _buildTimerWidget() {
     return Material(
+      key: _widgetKey,
       elevation: _isDragging ? 12 : 8,
       borderRadius: BorderRadius.circular(16),
       shadowColor: kPrimaryColor.withOpacity(0.3),
