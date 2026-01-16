@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import 'package:window_manager/window_manager.dart';
-import 'dart:async';
-import '../utils/session_manager.dart';
 
 // Theme constants
 const Color kPrimaryColor = Color(0xFF0F50D6);
@@ -92,9 +90,6 @@ class _AppSidebarState extends State<AppSidebar> {
               children: _navItems.map((item) => _buildNavItem(item)).toList(),
             ),
           ),
-          
-          // Session Timer Section
-          if (_isExpanded) _buildSessionTimerSection(),
           
           // User Profile Section
           _buildUserSection(),
@@ -305,31 +300,6 @@ class _AppSidebarState extends State<AppSidebar> {
     } catch (_) {}
   }
 
-  Widget _buildSessionTimerSection() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(
-        color: kPrimaryColor.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: kPrimaryColor.withOpacity(0.1)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          Expanded(child: _SessionTimerText()),
-          Container(
-            width: 1,
-            height: 24,
-            color: kTextLight.withOpacity(0.2),
-            margin: const EdgeInsets.symmetric(horizontal: 8),
-          ),
-          Expanded(child: _LoggedInTimerText()),
-        ],
-      ),
-    );
-  }
-
   Widget _buildUserSection() {
     final username = widget.user?['username'] ?? 'User';
     final role = widget.user?['role'] ?? 'user';
@@ -374,12 +344,14 @@ class _AppSidebarState extends State<AppSidebar> {
                         role,
                         style: const TextStyle(
                           fontSize: 11,
-                          color: kTextLight,
+                          color: kTextMedium,
                         ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(width: 8),
                 IconButton(
                   icon: const Icon(Icons.logout, size: 18, color: kTextMedium),
                   onPressed: _logout,
@@ -392,7 +364,7 @@ class _AppSidebarState extends State<AppSidebar> {
           : Column(
               children: [
                 CircleAvatar(
-                  radius: 18,
+                  radius: 16,
                   backgroundColor: kPrimaryColor.withOpacity(0.1),
                   child: Text(
                     username[0].toUpperCase(),
@@ -423,98 +395,4 @@ class _NavItem {
   final String route;
 
   _NavItem(this.icon, this.label, this.route);
-}
-
-class _SessionTimerText extends StatefulWidget {
-  const _SessionTimerText({Key? key}) : super(key: key);
-  @override
-  State<_SessionTimerText> createState() => _SessionTimerTextState();
-}
-
-class _SessionTimerTextState extends State<_SessionTimerText> {
-  final _sessionManager = SessionManager();
-  late StreamSubscription<int> _timeSubscription;
-  String _remainingTime = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _remainingTime = _sessionManager.getFormattedRemainingTime();
-    _timeSubscription = _sessionManager.onRemainingTimeChanged.listen((seconds) {
-      if (mounted) setState(() => _remainingTime = _sessionManager.getFormattedRemainingTime());
-    });
-  }
-
-  @override
-  void dispose() { _timeSubscription.cancel(); super.dispose(); }
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.timer_outlined, size: 14, color: kTextMedium),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Session', style: TextStyle(fontSize: 9, color: kTextMedium, fontWeight: FontWeight.w600)),
-              Text(_remainingTime, style: const TextStyle(fontSize: 12, color: kTextDark, fontWeight: FontWeight.w700, height: 1.1)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _LoggedInTimerText extends StatefulWidget {
-  const _LoggedInTimerText({Key? key}) : super(key: key);
-  @override
-  State<_LoggedInTimerText> createState() => _LoggedInTimerTextState();
-}
-
-class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
-  Timer? _timer;
-  int _secondsElapsed = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (mounted) setState(() => _secondsElapsed++);
-    });
-  }
-
-  @override
-  void dispose() { _timer?.cancel(); super.dispose(); }
-
-  String _formatElapsedTime() {
-    final minutes = (_secondsElapsed / 60).floor().toString().padLeft(2, '0');
-    final seconds = (_secondsElapsed % 60).toString().padLeft(2, '0');
-    return '$minutes:$seconds';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.access_time, size: 14, color: kTextMedium),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('Login', style: TextStyle(fontSize: 9, color: kTextMedium, fontWeight: FontWeight.w600)),
-              Text(_formatElapsedTime(), style: const TextStyle(fontSize: 12, color: kTextDark, fontWeight: FontWeight.w700, height: 1.1)),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
 }

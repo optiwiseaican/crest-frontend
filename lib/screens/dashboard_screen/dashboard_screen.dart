@@ -27,6 +27,8 @@ import '../permissions/permissions_matrix_screen.dart';
 import '../roles/roles_management_screen.dart';
 import 'package:crest_ui/screens/alert/alert_screen.dart';
 import '../../widgets/app_sidebar.dart';
+import '../../widgets/draggable_session_timer.dart';
+import '../../widgets/floating_session_timer.dart';
 
 import 'package:window_manager/window_manager.dart';
 
@@ -789,7 +791,9 @@ class _FocusStackHomeState extends State<FocusStackHome> {
             ? sensorsMap[_selectedSensorId]!
             : (sensorsMap.isNotEmpty ? sensorsMap.values.first : DeviceStore.I.device.value);
 
-        return Scaffold(
+        return Stack(
+          children: [
+            Scaffold(
           backgroundColor: const Color(0xFFF1F5F9),  // Match background color
           body: Row(
             children: [
@@ -820,6 +824,10 @@ class _FocusStackHomeState extends State<FocusStackHome> {
               ),
             ],
           ),
+        ),
+            // Draggable Session Timer - Highest z-index
+            const DraggableSessionTimer(),
+          ],
         );
       },
     );
