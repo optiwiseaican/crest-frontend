@@ -431,7 +431,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
   Widget build(BuildContext context) {
     return Container(
       color: Colors.grey.shade50,
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(10),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -440,20 +440,20 @@ class _MeasurementTabState extends State<MeasurementTab> {
             child: Column(
               children: [
                 _buildPHCard(),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 _buildTempAndVoltageRow(),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 _buildCalibrationAndSensorRow(),
               ],
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 12),
           Expanded(
             flex: 3,
             child: Column(
               children: [
                 _buildLoggingControlsCard(),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 Expanded(child: _buildRecentLogsCard()),
               ],
             ),
@@ -466,7 +466,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
   Widget _buildPHCard() {
     final phString = widget.deviceData.pH;
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(12),
@@ -512,25 +512,25 @@ class _MeasurementTabState extends State<MeasurementTab> {
               ),
             ],
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 16),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
                 phString,
                 style: TextStyle(
-                  fontSize: 150,
+                  fontSize: 100,
                   fontWeight: FontWeight.bold,
                   color: Colors.blue.shade600,
                   height: 1.0,
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.only(bottom: 50, left: 10),
+                padding: const EdgeInsets.only(bottom: 30, left: 8),
                 child: Text(
                   'pH',
                   style: TextStyle(
-                    fontSize: 50,
+                    fontSize: 36,
                     fontWeight: FontWeight.w800,
                     color: Colors.grey.shade700,
                   ),
@@ -538,7 +538,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
               ),
             ],
           ),
-          const SizedBox(height: 30),
+          const SizedBox(height: 16),
           Row(
             children: [
               Icon(Icons.check_circle, size: 16, color: Colors.green.shade600),
@@ -577,7 +577,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
       children: [
         Expanded(
           child: Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
@@ -636,7 +636,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
         const SizedBox(width: 16),
         Expanded(
           child: Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
@@ -707,7 +707,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
         children: [
           Expanded(
             child: Container(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(12),
@@ -769,7 +769,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
         const SizedBox(width: 16),
         Expanded(
           child: Container(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(12),
