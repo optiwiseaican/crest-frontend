@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
+import 'package:window_manager/window_manager.dart';
 
 // Theme constants
 const Color kPrimaryColor = Color(0xFF0F50D6);
@@ -74,6 +75,11 @@ class _AppSidebarState extends State<AppSidebar> {
         children: [
           // Logo Section
           _buildLogoSection(),
+          
+          const SizedBox(height: 12),
+          
+          // Fullscreen Toggle
+          _buildFullscreenToggle(),
           
           const SizedBox(height: 20),
           
@@ -237,6 +243,61 @@ class _AppSidebarState extends State<AppSidebar> {
         ),
       ),
     );
+  }
+
+  Widget _buildFullscreenToggle() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Tooltip(
+        message: _isExpanded ? '' : 'Toggle Fullscreen',
+        child: InkWell(
+          onTap: _toggleFullscreen,
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: EdgeInsets.symmetric(
+              horizontal: _isExpanded ? 16 : 12,
+              vertical: 10,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: kTextLight.withOpacity(0.3), width: 1),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.fullscreen,
+                  size: 18,
+                  color: kTextMedium,
+                ),
+                if (_isExpanded) ...[
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Fullscreen',
+                      style: TextStyle(
+                        color: kTextDark,
+                        fontWeight: FontWeight.w500,
+                        fontSize: 13,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _toggleFullscreen() async {
+    try {
+      final isFull = await windowManager.isFullScreen();
+      await windowManager.setFullScreen(!isFull);
+    } catch (_) {}
   }
 
   Widget _buildUserSection() {
