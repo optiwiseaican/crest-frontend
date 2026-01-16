@@ -519,7 +519,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
               Text(
                 phString,
                 style: TextStyle(
-                  fontSize: 180,
+                  fontSize: 150,
                   fontWeight: FontWeight.bold,
                   color: Colors.blue.shade600,
                   height: 1.0,
