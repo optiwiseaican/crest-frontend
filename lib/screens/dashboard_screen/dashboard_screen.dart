@@ -26,6 +26,7 @@ import '../user_management/users_management_screen.dart';
 import '../permissions/permissions_matrix_screen.dart';
 import '../roles/roles_management_screen.dart';
 import 'package:crest_ui/screens/alert/alert_screen.dart';
+import '../../widgets/app_sidebar.dart';
 
 import 'package:window_manager/window_manager.dart';
 
@@ -790,26 +791,34 @@ class _FocusStackHomeState extends State<FocusStackHome> {
 
         return Scaffold(
           backgroundColor: const Color(0xFFF1F5F9),  // Match background color
-          extendBodyBehindAppBar: true,
-          appBar: CustomGlassAppBar(
-            currentPage: _currentPage,
-            onNavigate: (route) {
-              if (route == _currentPage) return;
-              setState(() {
-                _currentPage = route;
-                _showSensorDetail = false;
-                _selectedSensorId = null;
-              });
-            },
-            user: _user,
-          ),
-          body: SizedBox.expand(  // Force Stack to fill entire screen
-            child: Stack(
-              children: [
-                const Positioned.fill(child: MeshGradientBackground()),
-                SafeArea(child: _buildPageContent(deviceData, sensorsMap)),
-              ],
-            ),
+          body: Row(
+            children: [
+              // Sidebar
+              AppSidebar(
+                currentPage: _currentPage,
+                onNavigate: (route) {
+                  if (route == _currentPage) return;
+                  setState(() {
+                    _currentPage = route;
+                    _showSensorDetail = false;
+                    _selectedSensorId = null;
+                  });
+                },
+                user: _user,
+              ),
+              
+              // Main Content
+              Expanded(
+                child: SizedBox.expand(
+                  child: Stack(
+                    children: [
+                      const Positioned.fill(child: MeshGradientBackground()),
+                      SafeArea(child: _buildPageContent(deviceData, sensorsMap)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
           ),
         );
       },
