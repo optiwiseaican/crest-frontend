@@ -288,17 +288,17 @@ class CustomGlassAppBar extends StatelessWidget
 
   Widget _buildTimerSection() {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
       decoration: BoxDecoration(
         color: kLiquidPrimary.withOpacity(0.05),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: kLiquidPrimary.withOpacity(0.1)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           const _SessionTimerText(),
-          Container(width: 1, height: 12, color: kTextLight.withOpacity(0.2), margin: const EdgeInsets.symmetric(horizontal: 8)),
+          Container(width: 1, height: 10, color: kTextLight.withOpacity(0.2), margin: const EdgeInsets.symmetric(horizontal: 6)),
           const _LoggedInTimerText(),
         ],
       ),
@@ -1237,14 +1237,14 @@ class _SessionTimerTextState extends State<_SessionTimerText> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.timer_outlined, size: 12, color: kTextLight),
-        const SizedBox(width: 6),
+        const Icon(Icons.timer_outlined, size: 10, color: kTextLight),
+        const SizedBox(width: 4),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Session Timeout', style: TextStyle(fontSize: 9, color: kTextMedium, fontWeight: FontWeight.w700)),  // Darker
-            Text(_remainingTime, style: const TextStyle(fontSize: 11, color: kTextDark, fontWeight: FontWeight.w800, height: 1.1)),  // Bolder
+            const Text('Session', style: TextStyle(fontSize: 8, color: kTextMedium, fontWeight: FontWeight.w600)),
+            Text(_remainingTime, style: const TextStyle(fontSize: 10, color: kTextDark, fontWeight: FontWeight.w700, height: 1.1)),
           ],
         ),
       ],
@@ -1284,14 +1284,14 @@ class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const Icon(Icons.access_time, size: 12, color: kTextLight),
-        const SizedBox(width: 6),
+        const Icon(Icons.access_time, size: 10, color: kTextLight),
+        const SizedBox(width: 4),
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Login Time', style: TextStyle(fontSize: 9, color: kTextMedium, fontWeight: FontWeight.w700)),  // Darker
-            Text(_formatElapsedTime(), style: const TextStyle(fontSize: 11, color: kTextDark, fontWeight: FontWeight.w800, height: 1.1)),  // Bolder
+            const Text('Login', style: TextStyle(fontSize: 8, color: kTextMedium, fontWeight: FontWeight.w600)),
+            Text(_formatElapsedTime(), style: const TextStyle(fontSize: 10, color: kTextDark, fontWeight: FontWeight.w700, height: 1.1)),
           ],
         ),
       ],

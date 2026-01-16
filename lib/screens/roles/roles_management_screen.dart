@@ -23,7 +23,7 @@ class _RolesManagementScreenState extends State<RolesManagementScreen> {
   // Debug info
   Map<String, dynamic>? _currentUser;
   List<String> _userPermissions = [];
-  bool _showDebug = true; // Always show debug panel initially
+  bool _showDebug = false; // Hidden by default, can be enabled for troubleshooting
 
   @override
   void initState() {
