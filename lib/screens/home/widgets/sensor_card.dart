@@ -98,7 +98,7 @@ class SensorCard extends StatelessWidget {
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -108,16 +108,16 @@ class SensorCard extends StatelessWidget {
               children: [
                 // White icon container
                 Container(
-                  width: 48,
-                  height: 48,
+                  width: 40,
+                  height: 40,
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
                   ),
                   child: Icon(
                     Icons.water_drop_rounded,
                     color: const Color(0xFF60A5FA),
-                    size: 28,
+                    size: 24,
                   ),
                 ),
                 // Offline badge
@@ -125,13 +125,13 @@ class SensorCard extends StatelessWidget {
               ],
             ),
             
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
             
             // Sensor ID - BLACK for high contrast
             Text(
               displayName,
               style: const TextStyle(
-                fontSize: 20,
+                fontSize: 18,
                 fontWeight: FontWeight.w700,
                 color: Color(0xFF0F172A), // Dark black
                 letterSpacing: -0.5,
@@ -159,7 +159,7 @@ class SensorCard extends StatelessWidget {
                 Text(
                   connected ? value.toStringAsFixed(2) : '0.00',
                   style: const TextStyle(
-                    fontSize: 36,
+                    fontSize: 30,
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF0F172A), // Dark black
                     height: 1.0,
@@ -180,7 +180,7 @@ class SensorCard extends StatelessWidget {
               ],
             ),
             
-            const SizedBox(height: 8),
+            const SizedBox(height: 6),
             
             // Temperature - DARK GRAY
             Text(
@@ -194,12 +194,12 @@ class SensorCard extends StatelessWidget {
               ),
             ),
             
-            const SizedBox(height: 16),
+            const SizedBox(height: 10),
             
             // View Details Button - PURE WHITE
             Container(
               width: double.infinity,
-              height: 36,
+              height: 32,
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(8),
