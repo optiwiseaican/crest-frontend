@@ -961,7 +961,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     // Calculate card width to fit 4 cards in one row with spacing
     final availableWidth = sz.width - 48 - 60;
     final cardW = (availableWidth / 4).clamp(220.0, 260.0);
-    final cardH = 280.0; // Increased height for gradient card design
+    final cardH = 240.0; // Reduced height for Raspberry Pi display
 
     if (_sensorIds.isEmpty) {
       return Center(
@@ -988,34 +988,39 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     return ValueListenableBuilder<Map<String, DeviceData>>(
       valueListenable: DeviceStore.I.sensors,
       builder: (_, sensorsMap, __) {
-        return Wrap(
-          alignment: WrapAlignment.start,
-          spacing: 20,
-          runSpacing: 20,
-          children: _sensorIds.map((sensorId) {
-            final sensorData = sensorsMap[sensorId];
-            if (sensorData == null) return const SizedBox.shrink();
+        return SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 20),
+            child: Wrap(
+              alignment: WrapAlignment.start,
+              spacing: 20,
+              runSpacing: 20,
+              children: _sensorIds.map((sensorId) {
+                final sensorData = sensorsMap[sensorId];
+                if (sensorData == null) return const SizedBox.shrink();
 
-            final isConnected = sensorData.connectionStatus == 'online' ||
-                sensorData.connectionStatus == 'connected' ||
-                sensorData.status == 'RUN';
-            final phValue = double.tryParse(sensorData.pH) ?? 0.0;
-            final tempValue = double.tryParse(sensorData.temp) ?? 0.0;
+                final isConnected = sensorData.connectionStatus == 'online' ||
+                    sensorData.connectionStatus == 'connected' ||
+                    sensorData.status == 'RUN';
+                final phValue = double.tryParse(sensorData.pH) ?? 0.0;
+                final tempValue = double.tryParse(sensorData.temp) ?? 0.0;
 
-            return GestureDetector(
-              onTap: () => _openSensorDetail(sensorId),
-              child: SensorCard(
-                width: cardW,
-                height: cardH,
-                sensorId: sensorId,
-                sensorData: sensorData,
-                value: phValue,
-                active: true,
-                connected: isConnected,
-                temperature: tempValue,
-              ),
-            );
-          }).toList(),
+                return GestureDetector(
+                  onTap: () => _openSensorDetail(sensorId),
+                  child: SensorCard(
+                    width: cardW,
+                    height: cardH,
+                    sensorId: sensorId,
+                    sensorData: sensorData,
+                    value: phValue,
+                    active: true,
+                    connected: isConnected,
+                    temperature: tempValue,
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
         );
       },
     );
