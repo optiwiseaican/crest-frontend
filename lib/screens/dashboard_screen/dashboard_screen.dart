@@ -369,14 +369,15 @@ class CustomGlassAppBar extends StatelessWidget
           borderRadius: BorderRadius.circular(30),
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(icon,
                 size: 16,
-                color: isActive ? kLiquidPrimary : kTextLight),
+                color: isActive ? kLiquidPrimary : kTextDark.withOpacity(0.7)),
             const SizedBox(width: 6),
             Text(label,
                 style: TextStyle(
-                    color: isActive ? kLiquidPrimary : kTextLight,
+                    color: isActive ? kLiquidPrimary : kTextDark.withOpacity(0.7),
                     fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
                     fontSize: 12)),
           ],
