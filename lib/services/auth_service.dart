@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../utils/session_manager.dart';
 
 class AuthService {
   static const String baseUrl = 'http://localhost:8000';
@@ -66,6 +67,13 @@ class AuthService {
 
         // Clear permission cache to force reload with new user
         clearPermissionCache();
+
+        // Start session monitoring
+        print('🚀 Starting session monitoring after login...');
+        SessionManager().startSession(
+          sessionTimeout: data['session_timeout'],
+          expiresAt: data['expires_at'],
+        );
 
         return {
           'success': true,
@@ -193,6 +201,52 @@ class AuthService {
     }
     return null;
   }
+
+  static Future<Map<String, dynamic>> refreshSession() async {
+    try {
+      final token = await getToken();
+      if (token == null) {
+        return {'success': false, 'error': 'Not authenticated'};
+      }
+
+      final response = await http.post(
+        Uri.parse('$baseUrl/api/auth/session/refresh'),
+        headers: {
+          'Authorization': 'Bearer $token',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+
+        // Update cached values
+        _cachedToken = data['access_token'];
+
+        // Store new authentication data
+        await _storage.write(key: _tokenKey, value: data['access_token']);
+        await _storage.write(key: _sessionTimeoutKey, value: data['session_timeout'].toString());
+        await _storage.write(key: _expiresAtKey, value: data['expires_at']);
+
+        return {
+          'success': true,
+          'token': data['access_token'],
+          'session_timeout': data['session_timeout'],
+          'expires_at': data['expires_at'],
+        };
+      } else {
+        return {
+          'success': false,
+          'error': _parseError(response.body, response.statusCode),
+        };
+      }
+    } catch (e) {
+      return {
+        'success': false,
+        'error': 'Connection error: $e',
+      };
+    }
+  }
+
 
   static Future<Map<String, dynamic>?> getUser() async {
     try {

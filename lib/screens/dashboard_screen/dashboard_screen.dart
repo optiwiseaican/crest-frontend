@@ -23,6 +23,7 @@ import '../devices/devices_page.dart';
 import '../home/widgets/sensor_card.dart';
 import '../sensor_detail/new_sensor_details_page.dart';
 import '../user_management/users_management_screen.dart';
+import '../../widgets/session_warning_dialog.dart';
 
 import '../roles/roles_management_screen.dart';
 import 'package:crest_ui/screens/alert/alert_screen.dart';
@@ -527,11 +528,73 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   bool _showSensorDetail = false;
   bool _isGridView = false;
 
+  // Session management
+  final _sessionManager = SessionManager();
+  StreamSubscription<int>? _sessionWarningSubscription;
+
   @override
   void initState() {
     super.initState();
     _checkAuthAndInit();
     _loadViewPreference();
+  }
+
+  void _setupSessionWarningListener() {
+    try {
+      _sessionWarningSubscription?.cancel(); // Cancel any existing subscription
+      _sessionWarningSubscription = _sessionManager.onSessionWarning.listen(
+        (remainingSeconds) {
+          if (mounted) {
+            _showSessionWarningDialog(remainingSeconds);
+          }
+        },
+        onError: (error) {
+          print('Session warning listener error: $error');
+        },
+      );
+    } catch (e) {
+      print('Failed to setup session warning listener: $e');
+    }
+  }
+
+  void _showSessionWarningDialog(int remainingSeconds) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => SessionWarningDialog(
+        remainingSeconds: remainingSeconds,
+        onContinueSession: () async {
+          final success = await _sessionManager.refreshSession();
+          if (success) {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Session extended successfully'),
+                  backgroundColor: Colors.green,
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            }
+          } else {
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Failed to extend session'),
+                  backgroundColor: Colors.red,
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            }
+          }
+        },
+        onLogout: () async {
+          await AuthService.logout();
+          if (mounted) {
+            Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
+          }
+        },
+      ),
+    );
   }
 
   Future<void> _checkAuthAndInit() async {
@@ -557,6 +620,9 @@ class _FocusStackHomeState extends State<FocusStackHome> {
     _ws = WSService(AppConstants.wsUrl)..connect();
     _attachToWebSocket();
     _seedFromStatus();
+
+    // Setup session warning listener after authentication
+    _setupSessionWarningListener();
 
     if (mounted) setState(() => _isInitialized = true);
   }
@@ -652,6 +718,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
   void dispose() {
     _sub?.cancel();
     _ws?.dispose();
+    _sessionWarningSubscription?.cancel();
     super.dispose();
   }
 

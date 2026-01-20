@@ -15,12 +15,16 @@ class SessionManager {
 
   final _sessionExpiredController = StreamController<bool>.broadcast();
   final _remainingTimeController = StreamController<int>.broadcast();
+  final _sessionWarningController = StreamController<int>.broadcast();
 
   Stream<bool> get onSessionExpired => _sessionExpiredController.stream;
   Stream<int> get onRemainingTimeChanged => _remainingTimeController.stream;
+  Stream<int> get onSessionWarning => _sessionWarningController.stream;
 
   int get remainingSeconds => _remainingSeconds;
   bool get isActive => _isActive;
+
+  bool _warningShown = false;
 
   /// Initialize session timer after successful login
   void startSession({
@@ -35,6 +39,7 @@ class SessionManager {
 
     _isActive = true;
     _remainingSeconds = sessionTimeout;
+    _warningShown = false;
 
     // --- FIX: Removed .replaceAll('Z', '') as it's no longer needed ---
     _expiresAt = DateTime.parse(expiresAt);
@@ -45,14 +50,11 @@ class SessionManager {
         _remainingSeconds--;
         _remainingTimeController.add(_remainingSeconds);
 
-        // Show warning at 1 minute remaining
-        if (_remainingSeconds == 60) {
-          print('⚠️ Session expiring in 1 minute!');
-        }
-
-        // Show warning at 30 seconds remaining
-        if (_remainingSeconds == 30) {
-          print('⚠️ Session expiring in 30 seconds!');
+        // Show warning at 30 seconds remaining (only once)
+        if (_remainingSeconds == 30 && !_warningShown) {
+          print('⚠️ Session expiring in 30 seconds! Showing warning dialog...');
+          _warningShown = true;
+          _sessionWarningController.add(_remainingSeconds);
         }
       } else {
         // Session expired
@@ -61,12 +63,39 @@ class SessionManager {
       }
     });
 
-    // Start periodic session check (every 10 seconds)
+    // Start periodic session check (every 90 seconds)
     _checkTimer = Timer.periodic(const Duration(seconds: 90), (timer) async {
       await _checkSessionValidity();
     });
 
     print('✅ Session timer started successfully');
+  }
+
+  /// Refresh/extend current session
+  Future<bool> refreshSession() async {
+    try {
+      print('🔄 Refreshing session...');
+      
+      final result = await AuthService.refreshSession();
+      
+      if (result['success'] == true) {
+        print('✅ Session refreshed successfully');
+        
+        // Restart session with new timeout
+        startSession(
+          sessionTimeout: result['session_timeout'],
+          expiresAt: result['expires_at'],
+        );
+        
+        return true;
+      } else {
+        print('❌ Session refresh failed: ${result['error']}');
+        return false;
+      }
+    } catch (e) {
+      print('❌ Session refresh error: $e');
+      return false;
+    }
   }
 
   /// Check session validity with backend
@@ -135,6 +164,7 @@ class SessionManager {
     _isActive = false;
     _remainingSeconds = 0;
     _expiresAt = null;
+    _warningShown = false;
   }
 
   /// Format remaining time as MM:SS
@@ -154,6 +184,7 @@ class SessionManager {
     stopSession();
     _sessionExpiredController.close();
     _remainingTimeController.close();
+    _sessionWarningController.close();
   }
 }
 
@@ -287,50 +318,6 @@ class SessionExpiredDialog extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           ),
           child: const Text('Login Again'),
-        ),
-      ],
-    );
-  }
-}
-
-/// Session Warning Dialog (shown at 1 minute remaining)
-class SessionWarningDialog extends StatelessWidget {
-  final int remainingSeconds;
-
-  const SessionWarningDialog({
-    Key? key,
-    required this.remainingSeconds,
-  }) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    final minutes = (remainingSeconds / 60).floor();
-    final seconds = remainingSeconds % 60;
-
-    return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      title: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.orange.shade50,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(Icons.warning, color: Colors.orange.shade700, size: 28),
-          ),
-          const SizedBox(width: 12),
-          const Text('Session Expiring Soon'),
-        ],
-      ),
-      content: Text(
-        'Your session will expire in ${minutes}:${seconds.toString().padLeft(2, '0')}. Any unsaved work will be lost.',
-        style: const TextStyle(fontSize: 15),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('OK'),
         ),
       ],
     );
