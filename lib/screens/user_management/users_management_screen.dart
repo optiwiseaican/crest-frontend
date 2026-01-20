@@ -831,11 +831,11 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
   }
 
   Future<bool?> _showEditUserDialog(Map<String, dynamic> user) async {
-    final emailC = TextEditingController(text: user['email']);
     final nameC = TextEditingController(text: user['full_name']);
     String role = user['role'] ?? 'viewer';
     int timeout = user['session_timeout'] ?? 3600;
     bool bio = _toBool(user['biometric_enrolled']);
+    bool isActive = _toBool(user['is_active']);
     final formKey = GlobalKey<FormState>();
 
     return showDialog<bool>(
@@ -857,17 +857,38 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Read-only Username field
+                    TextFormField(
+                      initialValue: user['username'],
+                      enabled: false,
+                      decoration: _buildInputDecoration('Username', Icons.badge_outlined).copyWith(
+                        filled: true,
+                        fillColor: Colors.grey.shade100,
+                      ),
+                      style: TextStyle(
+                        color: kTextLight.withOpacity(0.7),
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     OnscreenKeyboardTextFormField(
                       controller: nameC,
                       decoration: _buildInputDecoration('Full Name', Icons.person_outline),
                       validator: (v) => v!.isEmpty ? 'Required' : null,
                     ),
                     const SizedBox(height: 12),
-                    OnscreenKeyboardTextFormField(
-                      controller: emailC,
-                      keyboardType: TextInputType.emailAddress,
-                      decoration: _buildInputDecoration('Email', Icons.email_outlined),
-                      validator: (v) => v!.isEmpty ? 'Required' : null,
+                    // Read-only Email field
+                    TextFormField(
+                      initialValue: user['email'],
+                      enabled: false,
+                      decoration: _buildInputDecoration('Email', Icons.email_outlined).copyWith(
+                        filled: true,
+                        fillColor: Colors.grey.shade100,
+                      ),
+                      style: TextStyle(
+                        color: kTextLight.withOpacity(0.7),
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
@@ -917,6 +938,41 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                       ),
                     ),
                     const SizedBox(height: 12),
+                    // User Status Toggle
+                    SwitchListTile(
+                      title: Row(
+                        children: [
+                          const Text('User Status'),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: isActive 
+                                  ? Colors.green.withOpacity(0.1) 
+                                  : Colors.red.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: isActive 
+                                    ? Colors.green.withOpacity(0.3) 
+                                    : Colors.red.withOpacity(0.3),
+                              ),
+                            ),
+                            child: Text(
+                              isActive ? 'Active' : 'Inactive',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: isActive ? Colors.green : Colors.red,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      value: isActive,
+                      onChanged: (v) => setState(() => isActive = v),
+                      contentPadding: EdgeInsets.zero,
+                    ),
+                    const SizedBox(height: 4),
                     SwitchListTile(
                       title: const Text('Enable Biometric'),
                       value: bio,
@@ -938,11 +994,11 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                 if (formKey.currentState!.validate()) {
                   final res = await AuthService.updateUser(
                     userId: user['id'],
-                    email: emailC.text,
                     role: role,
                     fullName: nameC.text,
                     sessionTimeout: timeout,
                     biometricEnrolled: bio,
+                    isActive: isActive,
                   );
                   if (res['success'] == true) Navigator.pop(ctx, true);
                 }

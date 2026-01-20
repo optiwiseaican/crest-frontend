@@ -23,7 +23,7 @@ import '../devices/devices_page.dart';
 import '../home/widgets/sensor_card.dart';
 import '../sensor_detail/new_sensor_details_page.dart';
 import '../user_management/users_management_screen.dart';
-import '../permissions/permissions_matrix_screen.dart';
+
 import '../roles/roles_management_screen.dart';
 import 'package:crest_ui/screens/alert/alert_screen.dart';
 import '../../widgets/app_sidebar.dart';
@@ -207,8 +207,7 @@ class CustomGlassAppBar extends StatelessWidget
           _NavItem(Icons.people_outline_rounded, 'Users', '/users'));
       items.add(
           _NavItem(Icons.security_outlined, 'Roles', '/roles'));
-      items.add(
-          _NavItem(Icons.admin_panel_settings_outlined, 'Permissions', '/permissions'));
+
     }
     items.add(_NavItem(Icons.settings_outlined, 'Settings', '/settings'));
     return items;
@@ -861,7 +860,7 @@ class _FocusStackHomeState extends State<FocusStackHome> {
       case '/audit': content = const AuditTrailPage(); break;
       case '/users': content = const UsersManagementScreen(); break;
       case '/roles': content = const RolesManagementScreen(); break;
-      case '/permissions': content = const PermissionsMatrixScreen(); break;
+
       case '/settings': content = const SettingsScreenWrapper(); break;
       default: content = _buildDashboard(deviceData);
     }

@@ -39,7 +39,6 @@ class _AppSidebarState extends State<AppSidebar> {
     if (widget.user != null && AuthService.hasPermission(widget.user!['role'], 'admin')) {
       items.add(_NavItem(Icons.people_outline_rounded, 'Users', '/users'));
       items.add(_NavItem(Icons.security_outlined, 'Roles', '/roles'));
-      items.add(_NavItem(Icons.admin_panel_settings_outlined, 'Permissions', '/permissions'));
     }
     
     items.add(_NavItem(Icons.settings_outlined, 'Settings', '/settings'));

@@ -332,6 +332,7 @@ class AuthService {
     String? role,
     int? sessionTimeout,
     bool? biometricEnrolled,
+    bool? isActive,
   }) async {
     try {
       final token = await getToken();
@@ -345,6 +346,7 @@ class AuthService {
       if (role != null) body['role'] = role;
       if (sessionTimeout != null) body['session_timeout'] = sessionTimeout;
       if (biometricEnrolled != null) body['biometric_enrolled'] = biometricEnrolled;
+      if (isActive != null) body['is_active'] = isActive;
 
       final response = await http.put(
         Uri.parse('$baseUrl/api/auth/users/$userId'),
