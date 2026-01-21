@@ -1,4 +1,4 @@
-// alert_screen.dart (OPTIMIZED FOR RASPBERRY PI - NO BACKDROP FILTER)
+// alert_screen.dart (ENHANCED WITH FILTERS, STATISTICS, AND REAL-TIME UPDATES)
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 
 import '../../config/constants.dart';
 import '../../services/auth_service.dart';
+import '../../services/alert_service.dart' as alert_svc;
 
 // --- VISUAL CONSTANTS (MATCHING HOME) ---
 const Color kLiquidPrimary = Color(0xFF2563EB);
@@ -139,6 +140,18 @@ class _AlertScreenState extends State<AlertScreen> {
   Map<String, AlertThresholdSetting> _thresholdSettings = {};
   bool _isLoadingSettings = false;
   bool _showActiveOnly = true;
+  
+  // NEW: Multi-sensor support
+  String _selectedPhSensor = 'PH-1'; // Selected pH sensor for configuration
+  final List<String> _phSensors = ['PH-1', 'PH-2', 'PH-3', 'PH-4'];
+  
+  // NEW: Filters
+  String _selectedSensor = 'All Sensors';
+  String _selectedSeverity = 'All';
+  
+  // NEW: Statistics
+  Map<String, dynamic> _alertSummary = {};
+  bool _isLoadingStats = false;
 
   // Permissions
   bool _canConfigureDevice = false;
@@ -149,6 +162,7 @@ class _AlertScreenState extends State<AlertScreen> {
     _loadPermissions();
     _loadAlerts();
     _loadThresholdSettings();
+    _loadAlertSummary();
   }
 
   Future<void> _loadPermissions() async {
@@ -165,87 +179,137 @@ class _AlertScreenState extends State<AlertScreen> {
     setState(() => _isLoadingAlerts = true);
     try {
       final token = await AuthService.getToken();
-      if (token == null) return;
+      if (token == null) {
+        if (mounted) setState(() => _isLoadingAlerts = false);
+        return;
+      }
       final response = await http.get(
         Uri.parse('${AppConstants.baseUrl}/api/alerts'),
         headers: {'Authorization': 'Bearer $token'},
       );
       if (response.statusCode == 200) {
         final data = jsonDecode(response.body);
-        if (mounted)
+        if (mounted) {
           setState(() {
-            _alerts = (data['alerts'] as List)
-                .map((alert) => AlertItem.fromJson(alert))
-                .toList();
+            // Add null-safety checks to prevent undefined access errors
+            if (data != null && data['alerts'] != null && data['alerts'] is List) {
+              _alerts = (data['alerts'] as List)
+                  .map((alert) => AlertItem.fromJson(alert))
+                  .toList();
+            } else {
+              _alerts = [];
+            }
             _isLoadingAlerts = false;
           });
+        }
+      } else {
+        if (mounted) setState(() => _isLoadingAlerts = false);
       }
-    } catch (_) {
-      if (mounted) setState(() => _isLoadingAlerts = false);
+    } catch (e) {
+      print('Error loading alerts: $e');
+      if (mounted) {
+        setState(() {
+          _alerts = [];
+          _isLoadingAlerts = false;
+        });
+      }
     }
   }
 
   Future<void> _loadThresholdSettings() async {
     setState(() => _isLoadingSettings = true);
     try {
-      final token = await AuthService.getToken();
-      if (token == null) return;
-      final response = await http.get(
-        Uri.parse('${AppConstants.baseUrl}/api/alerts-settings'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (mounted)
+      // Load settings for the selected pH sensor
+      final result = await alert_svc.AlertService.getSensorAlertSettings('ph', _selectedPhSensor);
+      if (result['success'] == true && mounted) {
+        final settings = result['settings'] as Map<String, dynamic>?;
+        if (settings != null) {
           setState(() {
             _thresholdSettings = {
-              'ph': AlertThresholdSetting.fromJson(
-                data['settings']['ph'] ?? {},
-              ),
+              'ph': AlertThresholdSetting.fromJson(settings),
             };
             _isLoadingSettings = false;
           });
+        } else {
+          if (mounted) setState(() => _isLoadingSettings = false);
+        }
+      } else {
+        if (mounted) setState(() => _isLoadingSettings = false);
       }
-    } catch (_) {
+    } catch (e) {
+      print('Error loading threshold settings: $e');
       if (mounted) setState(() => _isLoadingSettings = false);
+    }
+  }
+
+  Future<void> _loadAlertSummary() async {
+    setState(() => _isLoadingStats = true);
+    try {
+      final result = await alert_svc.AlertService.getAlertSummary();
+      if (result['success'] == true && mounted) {
+        setState(() {
+          // Add null-safety check
+          _alertSummary = (result['summary'] as Map<String, dynamic>?) ?? {};
+          _isLoadingStats = false;
+        });
+      } else {
+        if (mounted) {
+          setState(() {
+            _alertSummary = {};
+            _isLoadingStats = false;
+          });
+        }
+      }
+    } catch (e) {
+      print('Error loading alert summary: $e');
+      if (mounted) {
+        setState(() {
+          _alertSummary = {};
+          _isLoadingStats = false;
+        });
+      }
     }
   }
 
   Future<void> _saveThresholdSettings() async {
     try {
-      final token = await AuthService.getToken();
-      if (token == null) return;
-      final response = await http.post(
-        Uri.parse('${AppConstants.baseUrl}/api/alerts-settings'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-          'settings': {'ph': _thresholdSettings['ph']?.toJson()},
-        }),
+      // Save settings for the selected pH sensor
+      final result = await alert_svc.AlertService.updateSensorAlertSettings(
+        'ph',
+        _selectedPhSensor,
+        _thresholdSettings['ph']?.toJson() ?? {},
       );
-      if (response.statusCode == 200 && mounted) {
+      
+      if (result['success'] == true && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✓ Settings saved'),
+          SnackBar(
+            content: Text('✓ Settings saved for $_selectedPhSensor'),
             backgroundColor: Colors.green,
           ),
         );
         _loadAlerts();
+        _loadAlertSummary();
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _acknowledgeAlert(String alertId) async {
+    try {
+      final result = await alert_svc.AlertService.acknowledgeAlert(alertId);
+      if (result['success'] == true) {
+        _loadAlerts();
+        _loadAlertSummary();
       }
     } catch (_) {}
   }
 
   Future<void> _dismissAlert(String alertId) async {
     try {
-      final token = await AuthService.getToken();
-      if (token == null) return;
-      await http.post(
-        Uri.parse('${AppConstants.baseUrl}/api/alerts/$alertId/dismiss'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-      _loadAlerts();
+      final result = await alert_svc.AlertService.dismissAlert(alertId);
+      if (result['success'] == true) {
+        _loadAlerts();
+        _loadAlertSummary();
+      }
     } catch (_) {}
   }
 
@@ -265,27 +329,19 @@ class _AlertScreenState extends State<AlertScreen> {
                   _buildHeader(),
                   const SizedBox(height: 20),
                   Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        if (constraints.maxWidth > 850) {
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              SizedBox(width: 380, child: _buildConfigPanel()),
-                              const SizedBox(width: 24),
-                              Expanded(child: _buildAlertsPanel()),
-                            ],
-                          );
-                        } else {
-                          return Column(
-                            children: [
-                              Expanded(flex: 5, child: _buildConfigPanel()),
-                              const SizedBox(height: 16),
-                              Expanded(flex: 6, child: _buildAlertsPanel()),
-                            ],
-                          );
-                        }
-                      },
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          flex: 4,
+                          child: _buildConfigPanel(),
+                        ),
+                        const SizedBox(width: 24),
+                        Expanded(
+                          flex: 6,
+                          child: _buildAlertsPanel(),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -410,6 +466,21 @@ class _AlertScreenState extends State<AlertScreen> {
             fontWeight: FontWeight.bold,
             color: kTextLight.withOpacity(0.8),
           ),
+        ),
+        const SizedBox(height: 12),
+        // NEW: Sensor Selector
+        _buildCompactDropdown(
+          label: 'Select pH Sensor',
+          value: _selectedPhSensor,
+          items: _phSensors,
+          onChanged: _canConfigureDevice ? (val) {
+            if (val != null) {
+              setState(() {
+                _selectedPhSensor = val;
+              });
+              _loadThresholdSettings(); // Reload settings for selected sensor
+            }
+          } : null,
         ),
         const SizedBox(height: 12),
         _buildCompactDropdown(
