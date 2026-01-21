@@ -415,7 +415,7 @@ class _AlertScreenState extends State<AlertScreen> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             child: Row(
               children: [
                 Icon(Icons.tune_rounded, color: kLiquidPrimary, size: 18),
@@ -436,7 +436,7 @@ class _AlertScreenState extends State<AlertScreen> {
             child: _isLoadingSettings
                 ? const Center(child: CircularProgressIndicator())
                 : SingleChildScrollView(
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(12),
               child: _buildPhSettingsForm(),
             ),
           ),
@@ -467,7 +467,7 @@ class _AlertScreenState extends State<AlertScreen> {
             color: kTextLight.withOpacity(0.8),
           ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         // NEW: Sensor Selector
         _buildCompactDropdown(
           label: 'Select pH Sensor',
@@ -482,7 +482,7 @@ class _AlertScreenState extends State<AlertScreen> {
             }
           } : null,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         _buildCompactDropdown(
           label: 'Alert Mode',
           value: setting.mode,
@@ -494,7 +494,7 @@ class _AlertScreenState extends State<AlertScreen> {
               );
           } : null,
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         if (setting.mode != 'Event Specific')
           Row(
             children: [
@@ -525,7 +525,7 @@ class _AlertScreenState extends State<AlertScreen> {
                 ),
             ],
           ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         Row(
           children: [
             Expanded(
@@ -558,7 +558,7 @@ class _AlertScreenState extends State<AlertScreen> {
                   ),
                   const SizedBox(height: 4),
                   Container(
-                    height: 36,
+                    height: 32,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.5),
@@ -598,7 +598,7 @@ class _AlertScreenState extends State<AlertScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 8),
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -624,7 +624,7 @@ class _AlertScreenState extends State<AlertScreen> {
             ],
           ),
         ),
-        const SizedBox(height: 20),
+        const SizedBox(height: 12),
         SizedBox(
           width: double.infinity,
           height: 36,
@@ -842,7 +842,7 @@ class _AlertScreenState extends State<AlertScreen> {
         ),
         const SizedBox(height: 4),
         Container(
-          height: 36,
+          height: 32,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
             color: Colors.white.withOpacity(0.5),
@@ -890,7 +890,7 @@ class _AlertScreenState extends State<AlertScreen> {
         ),
         const SizedBox(height: 4),
         SizedBox(
-          height: 36,
+          height: 32,
           child: OnscreenKeyboardTextFormField(
             initialValue: value,
             onChanged: onChanged,
