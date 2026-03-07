@@ -34,6 +34,7 @@ class _SettingsTabState extends State<SettingsTab> {
 
   // Permissions
   bool _canConfigureDevice = false;
+  bool _canAddSampleMetadata = false;
 
   @override
   void initState() {
@@ -45,9 +46,11 @@ class _SettingsTabState extends State<SettingsTab> {
 
   Future<void> _loadPermissions() async {
     final canConfigure = await AuthService.hasSpecificPermission('configure_device');
+    final canAddMeta = await AuthService.hasSpecificPermission('add_sample_metadata');
     if (mounted) {
       setState(() {
         _canConfigureDevice = canConfigure;
+        _canAddSampleMetadata = canAddMeta;
       });
     }
   }
@@ -126,26 +129,33 @@ class _SettingsTabState extends State<SettingsTab> {
     try {
       final prefs = await SharedPreferences.getInstance();
 
-      // Save local preferences (global settings)
-      await prefs.setBool('auto_temp_compensation', _autoTempCompensation);
-      await prefs.setString('electrode_serial', _serialNumberController.text);
+      // 1. Hardware/Device Settings (Only if canConfigureDevice)
+      if (_canConfigureDevice) {
+        // Save local preferences (global settings)
+        await prefs.setBool('auto_temp_compensation', _autoTempCompensation);
+        await prefs.setString('electrode_serial', _serialNumberController.text);
 
-      // Save per-sensor settings to backend
-      await ApiService.updateSensorSettings(
-        sensorId: widget.sensorId,
-        batchNumber: _batchIdController.text.trim(),
-        captureTimer: _captureDelaySeconds,
-      );
-
-      // Save Device ID to backend for this specific sensor
-      final newDeviceId = _deviceIdController.text.trim();
-      if (newDeviceId.isNotEmpty) {
-        // Update device_id for this specific sensor (not global)
-        await ApiService.updateSensorDeviceId(widget.sensorId, newDeviceId);
-
-        if (widget.onDeviceIdUpdated != null) {
-          widget.onDeviceIdUpdated!(newDeviceId);
+        // Save Device ID to backend for this specific sensor
+        final newDeviceId = _deviceIdController.text.trim();
+        if (newDeviceId.isNotEmpty) {
+          await ApiService.updateSensorDeviceId(widget.sensorId, newDeviceId);
+          if (widget.onDeviceIdUpdated != null) {
+            
+            widget.onDeviceIdUpdated!(newDeviceId);
+          }
         }
+      }
+
+      // 2. Batch/Metadata Settings (Only if canAddSampleMetadata OR canConfigureDevice)
+      // Note: We use OR because admins can obviously do both, but we want to allow Lab Users to do this part
+      if (_canAddSampleMetadata || _canConfigureDevice) {
+        // Save per-sensor settings to backend
+        // We pass captureTimer as well, which might not be editable by Lab User, but we pass the current value
+        await ApiService.updateSensorSettings(
+          sensorId: widget.sensorId,
+          batchNumber: _batchIdController.text.trim(),
+          captureTimer: _captureDelaySeconds, 
+        );
       }
 
       if (mounted) {
@@ -208,13 +218,13 @@ class _SettingsTabState extends State<SettingsTab> {
               if (value != null && value > 0 && value <= 300) {
                 setState(() => _captureDelaySeconds = value);
 
-                // FIX: Close dialog first to free up the RPi UI thread
                 Navigator.pop(context);
 
-                // FIX: Delay the heavy save operation until after the UI has updated
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  _saveSettings();
-                });
+               if (_canConfigureDevice) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    _saveSettings();
+                  });
+               }
               }
             },
             child: const Text('Set'),
@@ -301,7 +311,7 @@ class _SettingsTabState extends State<SettingsTab> {
             controller: _batchIdController,
             hintText: 'Enter batch number',
             prefixIcon: Icons.inventory_2_rounded,
-            enabled: _canConfigureDevice,
+            enabled: _canAddSampleMetadata || _canConfigureDevice, // Updated Logic
           ),
           const SizedBox(height: 24),
           _buildActionButtons(),
@@ -381,15 +391,16 @@ class _SettingsTabState extends State<SettingsTab> {
   }
 
   Widget _buildActionButtons() {
+    final canSave = _canConfigureDevice || _canAddSampleMetadata;
     return Row(
       children: [
         ElevatedButton.icon(
-          onPressed: (_isSaving || !_canConfigureDevice) ? null : _saveSettings,
-          icon: Icon(_canConfigureDevice ? Icons.save : Icons.lock_outline),
+          onPressed: (_isSaving || !canSave) ? null : _saveSettings,
+          icon: Icon(canSave ? Icons.save : Icons.lock_outline),
           label: Text(
             _isSaving
                 ? 'Saving...'
-                : _canConfigureDevice
+                : canSave
                     ? 'Save Settings'
                     : 'Restricted',
           ),

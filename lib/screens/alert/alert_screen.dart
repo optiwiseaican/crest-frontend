@@ -1006,7 +1006,7 @@ class AlertThresholdSetting {
         mode: json['mode'] ?? 'Both',
         minValue: (json['min_value'] ?? 0).toDouble(),
         maxValue: (json['max_value'] ?? 14).toDouble(),
-        enabled: json['enabled'] ?? false,
+        enabled: json['enabled'] == 1 || json['enabled'] == true,  // Handle both int (0/1) and bool
         severity: json['severity'] ?? 'Warning',
       );
 

@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../utils/session_manager.dart';
 
 class AuthService {
   static const String baseUrl = 'http://localhost:8000';
-  static const _storage = FlutterSecureStorage();
+  static Future<SharedPreferences> get _storage async => await SharedPreferences.getInstance();
 
   static const String _tokenKey = 'auth_token';
   static const String _userKey = 'user_data';
@@ -60,10 +60,11 @@ class AuthService {
 
 
         // Store authentication data
-        await _storage.write(key: _tokenKey, value: data['access_token']);
-        await _storage.write(key: _userKey, value: jsonEncode(data['user']));
-        await _storage.write(key: _sessionTimeoutKey, value: data['session_timeout'].toString());
-        await _storage.write(key: _expiresAtKey, value: data['expires_at']);
+        final prefs = await _storage;
+        await prefs.setString(_tokenKey, data['access_token']);
+        await prefs.setString(_userKey, jsonEncode(data['user']));
+        await prefs.setString(_sessionTimeoutKey, data['session_timeout'].toString());
+        await prefs.setString(_expiresAtKey, data['expires_at']);
 
         // Clear permission cache to force reload with new user
         clearPermissionCache();
@@ -113,10 +114,11 @@ class AuthService {
       print('Logout error: $e');
     } finally {
       // Clear all stored data
-      await _storage.delete(key: _tokenKey);
-      await _storage.delete(key: _userKey);
-      await _storage.delete(key: _sessionTimeoutKey);
-      await _storage.delete(key: _expiresAtKey);
+      final prefs = await _storage;
+      await prefs.remove(_tokenKey);
+      await prefs.remove(_userKey);
+      await prefs.remove(_sessionTimeoutKey);
+      await prefs.remove(_expiresAtKey);
       
       // Clear permission cache
       clearPermissionCache();
@@ -124,22 +126,26 @@ class AuthService {
   }
 
   static Future<String?> getToken2() async {
-    return await _storage.read(key: _tokenKey);
+    final prefs = await _storage;
+    return prefs.getString(_tokenKey);
   }
 
   static Future<String?> getToken() async {
     if (_cachedToken != null) return _cachedToken;
-    _cachedToken = await _storage.read(key: _tokenKey);
+    final prefs = await _storage;
+    _cachedToken = prefs.getString(_tokenKey);
     return _cachedToken;
   }
 
   static Future<int?> getSessionTimeout() async {
-    final timeout = await _storage.read(key: _sessionTimeoutKey);
+    final prefs = await _storage;
+    final timeout = prefs.getString(_sessionTimeoutKey);
     return timeout != null ? int.tryParse(timeout) : null;
   }
 
   static Future<String?> getExpiresAt() async {
-    return await _storage.read(key: _expiresAtKey);
+    final prefs = await _storage;
+    return prefs.getString(_expiresAtKey);
   }
 
   static Future<bool> isLoggedIn() async {
@@ -149,7 +155,8 @@ class AuthService {
 
   static Future<Map<String, dynamic>?> getCurrentUser2() async {
     try {
-      final userJson = await _storage.read(key: _userKey);
+      final prefs = await _storage;
+      final userJson = prefs.getString(_userKey);
       if (userJson != null) {
         return Map<String, dynamic>.from(jsonDecode(userJson));
       }
@@ -163,7 +170,8 @@ class AuthService {
     if (_cachedUser != null) return _cachedUser;
 
     try {
-      final userJson = await _storage.read(key: _userKey);
+      final prefs = await _storage;
+      final userJson = prefs.getString(_userKey);
       if (userJson != null) {
         _cachedUser = Map<String, dynamic>.from(jsonDecode(userJson));
         return _cachedUser;
@@ -223,9 +231,10 @@ class AuthService {
         _cachedToken = data['access_token'];
 
         // Store new authentication data
-        await _storage.write(key: _tokenKey, value: data['access_token']);
-        await _storage.write(key: _sessionTimeoutKey, value: data['session_timeout'].toString());
-        await _storage.write(key: _expiresAtKey, value: data['expires_at']);
+        final prefs = await _storage;
+        await prefs.setString(_tokenKey, data['access_token']);
+        await prefs.setString(_sessionTimeoutKey, data['session_timeout'].toString());
+        await prefs.setString(_expiresAtKey, data['expires_at']);
 
         return {
           'success': true,
@@ -262,7 +271,8 @@ class AuthService {
 
       if (response.statusCode == 200) {
         final user = jsonDecode(response.body);
-        await _storage.write(key: _userKey, value: jsonEncode(user));
+        final prefs = await _storage;
+        await prefs.setString(_userKey, jsonEncode(user));
         return user;
       } else if (response.statusCode == 401) {
         // Session expired, clear storage

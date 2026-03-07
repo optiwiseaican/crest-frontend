@@ -43,6 +43,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
 
   // Permissions
   bool _canAddSampleMetadata = false;
+  bool _canCreateLogs = false;
 
   @override
   void initState() {
@@ -54,9 +55,11 @@ class _MeasurementTabState extends State<MeasurementTab> {
 
   Future<void> _loadPermissions() async {
     final canAdd = await AuthService.hasSpecificPermission('add_sample_metadata');
+    final canLog = await AuthService.hasSpecificPermission('create_manual_logs');
     if (mounted) {
       setState(() {
         _canAddSampleMetadata = canAdd;
+        _canCreateLogs = canLog;
       });
     }
   }
@@ -865,8 +868,8 @@ class _MeasurementTabState extends State<MeasurementTab> {
   }
 
   Widget _buildLoggingControlsCard() {
-    // Only show logging controls if user has permission
-    if (!_canAddSampleMetadata) {
+    // Show card if user has EITHER permission
+    if (!_canAddSampleMetadata && !_canCreateLogs) {
       return Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
@@ -931,7 +934,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
               ),
               // ADDED: Setup Project Button
               ElevatedButton.icon(
-                onPressed: _showSetupDialog,
+                onPressed: _canAddSampleMetadata ? _showSetupDialog : null,
                 icon: const Icon(Icons.settings, size: 14),
                 label: const Text(
                   'Setup project',
@@ -1062,7 +1065,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
           children: [
             Expanded(
               child: ElevatedButton(
-                onPressed: _isIntervalLogging
+                onPressed: (_isIntervalLogging || !_canCreateLogs)
                     ? null
                     : () => _createManualLog(shouldPrint: false),
                 style: ElevatedButton.styleFrom(
@@ -1083,7 +1086,7 @@ class _MeasurementTabState extends State<MeasurementTab> {
             const SizedBox(width: 12),
             Expanded(
               child: ElevatedButton(
-                onPressed: _isIntervalLogging
+                onPressed: (_isIntervalLogging || !_canCreateLogs)
                     ? null
                     : () => _createManualLog(shouldPrint: true),
                 style: ElevatedButton.styleFrom(
@@ -1194,9 +1197,9 @@ class _MeasurementTabState extends State<MeasurementTab> {
         SizedBox(
           width: double.infinity,
           child: ElevatedButton(
-            onPressed: _isIntervalLogging
+            onPressed: (_isIntervalLogging)
                 ? _stopIntervalLogging
-                : _startIntervalLogging,
+                : (_canCreateLogs ? _startIntervalLogging : null),
             style: ElevatedButton.styleFrom(
               backgroundColor: _isIntervalLogging
                   ? Colors.red.shade600
