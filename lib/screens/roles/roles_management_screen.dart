@@ -1,51 +1,38 @@
 import 'package:flutter/material.dart';
-import '../../services/role_service.dart';
+
+import '../../config/app_theme.dart';
+import '../../services/api_client.dart';
 import '../../services/auth_service.dart';
+import '../../services/role_service.dart';
+import '../../widgets/app_feedback.dart';
+import '../../widgets/change_reason.dart';
+import '../../widgets/glass.dart';
 import 'create_edit_role_screen.dart';
 
-// Theme constants
-const Color kPrimaryColor = Color(0xFF0F50D6);
-const Color kTextDark = Color(0xFF0F172A);
-const Color kTextLight = Color(0xFF334155);
-
+/// List of roles. Shown inside the dashboard shell (no Scaffold of its own).
+/// Editing needs `manage_roles`; the backend enforces it.
 class RolesManagementScreen extends StatefulWidget {
-  const RolesManagementScreen({Key? key}) : super(key: key);
+  const RolesManagementScreen({super.key});
 
   @override
   State<RolesManagementScreen> createState() => _RolesManagementScreenState();
 }
 
 class _RolesManagementScreenState extends State<RolesManagementScreen> {
-  List<Role> _roles = [];
+  List<Role> _roles = const [];
   bool _isLoading = true;
   String? _error;
-  
-  // Debug info
-  Map<String, dynamic>? _currentUser;
-  List<String> _userPermissions = [];
-  bool _showDebug = false; // Hidden by default, can be enabled for troubleshooting
+
+  bool get _canManage => AuthService.can('manage_roles');
 
   @override
   void initState() {
     super.initState();
-    _loadDebugInfo();
     _loadRoles();
-  }
-  
-  Future<void> _loadDebugInfo() async {
-    try {
-      final user = await AuthService.getCurrentUser();
-      final permissions = await AuthService.getUserPermissions();
-      setState(() {
-        _currentUser = user;
-        _userPermissions = permissions;
-      });
-    } catch (e) {
-      print('Error loading debug info: $e');
-    }
   }
 
   Future<void> _loadRoles() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -53,414 +40,234 @@ class _RolesManagementScreenState extends State<RolesManagementScreen> {
 
     try {
       final roles = await RoleService.getAllRoles();
+      if (!mounted) return;
       setState(() {
         _roles = roles;
         _isLoading = false;
       });
-    } catch (e) {
+    } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = e.userMessage;
         _isLoading = false;
       });
     }
   }
 
+  Future<void> _openEditor([Role? role]) async {
+    final saved = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => CreateEditRoleScreen(role: role)),
+    );
+    if (saved == true && mounted) await _loadRoles();
+  }
+
   Future<void> _deleteRole(Role role) async {
-    // Confirm deletion
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Role'),
-        content: Text(
-          'Are you sure you want to delete the role "${role.displayName}"?\n\n'
-          'This action cannot be undone.',
-        ),
+        title: const Text('Delete role'),
+        content: Text('Delete the role "${role.displayName}"? This cannot be undone.'),
         actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
             onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-            ),
-            child: const Text('Delete'),
+            child: const Text('Delete', style: TextStyle(color: AppColors.error)),
           ),
         ],
       ),
     );
+    if (confirmed != true || !mounted) return;
 
-    if (confirmed == true) {
-      try {
-        await RoleService.deleteRole(role.id);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Role "${role.displayName}" deleted successfully')),
-        );
-        _loadRoles();
-      } catch (e) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: ${e.toString().replaceAll('Exception: ', '')}'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+    try {
+      await ChangeReason.run(
+        context,
+        (reason) => RoleService.deleteRole(role.id, reason: reason),
+        title: 'Reason for Deleting',
+        message: 'Explain why the role "${role.displayName}" is being deleted.',
+      );
+      if (!mounted) return;
+      AppSnack.success(context, 'Role "${role.displayName}" deleted');
+      await _loadRoles();
+    } on ApiException catch (e) {
+      if (mounted && e is! ChangeReasonCancelled) AppSnack.error(context, e.userMessage);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Roles Management', style: TextStyle(fontSize: 16)),
-        backgroundColor: kPrimaryColor,
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            tooltip: 'Create New Role',
-            onPressed: () async {
-              final result = await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const CreateEditRoleScreen(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'What each role may see and do',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 13, color: AppColors.textMedium),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Refresh',
+              onPressed: _isLoading ? null : _loadRoles,
+              icon: const Icon(Icons.refresh_rounded, size: 20, color: AppColors.textMedium),
+            ),
+            if (_canManage) ...[
+              const SizedBox(width: 4),
+              ElevatedButton.icon(
+                onPressed: _isLoading || _error != null ? null : _openEditor,
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('New Role',
+                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accent,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  elevation: 0,
                 ),
-              );
-              if (result == true) {
-                _loadRoles();
-              }
-            },
-          ),
-        ],
-      ),
-      body: Column(
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 12),
+        Expanded(child: _buildBody()),
+      ],
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) return ErrorRetry(message: _error!, onRetry: _loadRoles);
+
+    return RefreshIndicator(
+      onRefresh: _loadRoles,
+      child: _roles.isEmpty
+          // A scrollable child, so pull-to-refresh also works when empty.
+          ? LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                child: SizedBox(
+                  height: constraints.maxHeight,
+                  child: const EmptyState(
+                    icon: Icons.admin_panel_settings_outlined,
+                    message: 'No roles found',
+                  ),
+                ),
+              ),
+            )
+          : GridView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.only(bottom: 8),
+              gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                maxCrossAxisExtent: 340,
+                mainAxisExtent: 176,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+              ),
+              itemCount: _roles.length,
+              itemBuilder: (context, index) => _buildRoleCard(_roles[index]),
+            ),
+    );
+  }
+
+  Widget _buildRoleCard(Role role) {
+    final description = role.description?.trim() ?? '';
+    return GlassContainer(
+      borderRadius: 14,
+      padding: const EdgeInsets.all(14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Debug Panel
-          if (_showDebug) _buildDebugPanel(),
-          
-          // Main Content
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  role.displayName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textDark,
+                  ),
+                ),
+              ),
+              if (role.isPredefined) _badge('Built-in', AppColors.primary),
+              if (!role.isActive) ...[
+                const SizedBox(width: 4),
+                _badge('Inactive', AppColors.error),
+              ],
+            ],
+          ),
+          const SizedBox(height: 6),
           Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _error != null
-                    ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.error_outline, size: 48, color: Colors.red.shade300),
-                            const SizedBox(height: 16),
-                            Text(
-                              'Error loading roles',
-                              style: TextStyle(fontSize: 16, color: Colors.red.shade700),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              _error!.replaceAll('Exception: ', ''),
-                              style: const TextStyle(fontSize: 12, color: kTextLight),
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 16),
-                            ElevatedButton.icon(
-                              onPressed: _loadRoles,
-                              icon: const Icon(Icons.refresh),
-                              label: const Text('Retry'),
-                            ),
-                          ],
-                        ),
-                      )
-                    : RefreshIndicator(
-                        onRefresh: _loadRoles,
-                        child: _roles.isEmpty
-                            ? const Center(
-                                child: Text('No roles found'),
-                              )
-                            : GridView.builder(
-                                padding: const EdgeInsets.all(16),
-                                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                                  maxCrossAxisExtent: 350,
-                                  childAspectRatio: 1.2,
-                                  crossAxisSpacing: 16,
-                                  mainAxisSpacing: 16,
-                                ),
-                                itemCount: _roles.length,
-                                itemBuilder: (context, index) {
-                                  return _buildRoleCard(_roles[index]);
-                                },
-                              ),
-                      ),
+            child: Text(
+              description.isEmpty ? 'No description' : description,
+              style: const TextStyle(fontSize: 12, color: AppColors.textMedium),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          Row(
+            children: [
+              const Icon(Icons.check_circle_outline, size: 14, color: AppColors.success),
+              const SizedBox(width: 4),
+              Text(
+                '${role.permissions.length} permissions',
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: AppColors.success,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () => _openEditor(role),
+                  icon: Icon(_canManage ? Icons.edit : Icons.visibility_outlined, size: 14),
+                  label: Text(_canManage ? 'Edit' : 'View', style: const TextStyle(fontSize: 12)),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size(0, 38)),
+                ),
+              ),
+              if (_canManage && !role.isPredefined) ...[
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _deleteRole(role),
+                    icon: const Icon(Icons.delete_outline, size: 14),
+                    label: const Text('Delete', style: TextStyle(fontSize: 12)),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.error,
+                      side: BorderSide(color: AppColors.error.withValues(alpha: 0.4)),
+                      minimumSize: const Size(0, 38),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),
     );
   }
 
-  Widget _buildRoleCard(Role role) {
-    return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.grey.shade200),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Header with name and badge
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    role.displayName,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: kTextDark,
-                    ),
-                  ),
-                ),
-                if (role.isPredefined)
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: kPrimaryColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: kPrimaryColor.withOpacity(0.3)),
-                    ),
-                    child: const Text(
-                      'Predefined',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: kPrimaryColor,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            
-            // Description
-            Expanded(
-              child: Text(
-                role.description ?? 'No description',
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: kTextLight,
-                ),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            
-            const SizedBox(height: 12),
-            
-            // Permissions count
-            Row(
-              children: [
-                Icon(Icons.check_circle_outline, size: 14, color: Colors.green.shade600),
-                const SizedBox(width: 4),
-                Text(
-                  '${role.permissions.length} permissions',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.green.shade700,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-            
-            const SizedBox(height: 12),
-            const Divider(height: 1),
-            const SizedBox(height: 8),
-            
-            // Action buttons
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () async {
-                      final result = await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => CreateEditRoleScreen(role: role),
-                        ),
-                      );
-                      if (result == true) {
-                        _loadRoles();
-                      }
-                    },
-                    icon: const Icon(Icons.edit, size: 14),
-                    label: const Text('Edit', style: TextStyle(fontSize: 11)),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                      minimumSize: const Size(0, 32),
-                    ),
-                  ),
-                ),
-                if (!role.isPredefined) ...[
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: OutlinedButton.icon(
-                      onPressed: () => _deleteRole(role),
-                      icon: const Icon(Icons.delete_outline, size: 14),
-                      label: const Text('Delete', style: TextStyle(fontSize: 11)),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.red,
-                        side: BorderSide(color: Colors.red.shade300),
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-                        minimumSize: const Size(0, 32),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-  
-  Widget _buildDebugPanel() {
+  Widget _badge(String text, Color color) {
     return Container(
-      margin: const EdgeInsets.all(8),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: Colors.orange.shade50,
-        border: Border.all(color: Colors.orange.shade300, width: 2),
-        borderRadius: BorderRadius.circular(8),
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.bug_report, color: Colors.orange.shade700, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                'DEBUG INFO (Raspberry Pi Troubleshooting)',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.orange.shade900,
-                ),
-              ),
-              const Spacer(),
-              IconButton(
-                icon: const Icon(Icons.close, size: 18),
-                onPressed: () => setState(() => _showDebug = false),
-                tooltip: 'Hide debug panel',
-              ),
-            ],
-          ),
-          const Divider(),
-          const SizedBox(height: 8),
-          
-          // Current User Info
-          _buildDebugRow('User ID', _currentUser?['id']?.toString() ?? 'Loading...'),
-          _buildDebugRow('Username', _currentUser?['username'] ?? 'Loading...'),
-          _buildDebugRow('Role', _currentUser?['role'] ?? 'Loading...'),
-          _buildDebugRow('Role ID', _currentUser?['role_id']?.toString() ?? 'NULL ❌'),
-          
-          const SizedBox(height: 8),
-          const Divider(),
-          const SizedBox(height: 8),
-          
-          // Permissions Info
-          _buildDebugRow('Permissions Loaded', '${_userPermissions.length} permissions'),
-          _buildDebugRow('Has assign_roles?', 
-            _userPermissions.contains('assign_roles') ? 'YES ✅' : 'NO ❌'),
-          
-          const SizedBox(height: 8),
-          
-          // Show first 10 permissions
-          if (_userPermissions.isNotEmpty) ...[
-            Text(
-              'Loaded Permissions (first 10):',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Colors.orange.shade900,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 4,
-              runSpacing: 4,
-              children: _userPermissions.take(10).map((perm) => Chip(
-                label: Text(perm, style: const TextStyle(fontSize: 10)),
-                backgroundColor: Colors.green.shade100,
-                padding: EdgeInsets.zero,
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              )).toList(),
-            ),
-          ],
-          
-          const SizedBox(height: 8),
-          const Divider(),
-          const SizedBox(height: 8),
-          
-          // Error Info
-          if (_error != null) ...[
-            Text(
-              'Error Message:',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: Colors.red.shade900,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              _error!,
-              style: TextStyle(fontSize: 11, color: Colors.red.shade700),
-            ),
-          ],
-          
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              ElevatedButton.icon(
-                onPressed: () {
-                  _loadDebugInfo();
-                  _loadRoles();
-                },
-                icon: const Icon(Icons.refresh, size: 16),
-                label: const Text('Refresh Debug Info', style: TextStyle(fontSize: 12)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.orange.shade700,
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-  
-  Widget _buildDebugRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              '$label:',
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-            ),
-          ),
-          Expanded(
-            child: Text(
-              value,
-              style: const TextStyle(fontSize: 12, fontFamily: 'monospace'),
-            ),
-          ),
-        ],
+      child: Text(
+        text,
+        style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: color),
       ),
     );
   }

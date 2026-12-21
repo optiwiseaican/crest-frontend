@@ -14,7 +14,7 @@ extension SensorTypeExtension on SensorType {
   };
 
   Color get accentColor => switch (this) {
-    SensorType.ph => const Color(0xFF1E88E5), // Blue
+    SensorType.ph => const Color(0xFF5D5FEF), // Indigo
     SensorType.ec => const Color(0xFF43A047), // Green
     SensorType.dox => const Color(0xFF8E24AA), // Purple <-- ADDED
   };

@@ -1,46 +1,163 @@
-// settings_page.dart (OPTIMIZED FOR RASPBERRY PI - NO BACKDROP FILTER)
-
 import 'package:flutter/material.dart';
 
+import '../../config/app_theme.dart';
+import '../../config/constants.dart';
 import '../../models/device_data.dart';
+import '../../services/auth_service.dart';
+import '../../services/websocket_service.dart';
 import '../../state/device_store.dart';
+import '../../utils/json_parse.dart';
+import '../../widgets/glass.dart';
+import 'backup_screen.dart';
+import 'calibration_acceptance_screen.dart';
+import 'password_policy_screen.dart';
+import 'system_health_screen.dart';
 
-// --- VISUAL CONSTANTS ---
-const Color kLiquidPrimary = Color(0xFF2563EB);
-const Color kTextDark = Color(0xFF0F172A);
-const Color kTextLight = Color(0xFF334155);
+/// Device information: live sensor status and details of this installation.
+/// Shown inside the dashboard shell (no Scaffold of its own). Everything on
+/// it comes from the live data store or from named constants. Users with
+/// `manage_users` can open the password policy from here, users with
+/// `configure_device` the calibration acceptance limits, users with
+/// `backup_restore_data` backup and restore, and users with
+/// `view_system_logs` the system health report.
+class SettingsScreenWrapper extends StatefulWidget {
+  const SettingsScreenWrapper({super.key});
 
-// --- OPTIMIZED GLASS COMPONENTS (NO BACKDROP FILTER) ---
+  @override
+  State<SettingsScreenWrapper> createState() => _SettingsScreenWrapperState();
+}
 
-class MeshGradientBackground extends StatelessWidget {
-  const MeshGradientBackground({super.key});
+class _SettingsScreenWrapperState extends State<SettingsScreenWrapper> {
+  bool _showPasswordPolicy = false;
+  bool _showAcceptance = false;
+  bool _showBackup = false;
+  bool _showHealth = false;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFFF8FAFC),
-      ),
-      child: Stack(
+    final canManagePolicy = AuthService.can('manage_users');
+    final canConfigure = AuthService.can('configure_device');
+    if (_showPasswordPolicy && canManagePolicy) {
+      return PasswordPolicyScreen(onBack: () => setState(() => _showPasswordPolicy = false));
+    }
+    if (_showAcceptance && canConfigure) {
+      return CalibrationAcceptanceScreen(onBack: () => setState(() => _showAcceptance = false));
+    }
+    final canBackup = AuthService.can('backup_restore_data');
+    final canViewHealth = AuthService.can('view_system_logs');
+    if (_showBackup && canBackup) {
+      return BackupRestoreScreen(onBack: () => setState(() => _showBackup = false));
+    }
+    if (_showHealth && canViewHealth) {
+      return SystemHealthScreen(onBack: () => setState(() => _showHealth = false));
+    }
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _buildOrb(top: -100, left: -100, color: Colors.blue.shade200, size: 600, opacity: 0.12),
-          _buildOrb(bottom: -100, right: -100, color: Colors.purple.shade200, size: 700, opacity: 0.12),
-          _buildOrb(top: MediaQuery.of(context).size.height * 0.4, left: MediaQuery.of(context).size.width * 0.3, color: Colors.cyan.shade100, size: 400, opacity: 0.15),
+          const Text(
+            'Device Information',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.textDark),
+          ),
+          const SizedBox(height: 10),
+          ValueListenableBuilder<Map<String, DeviceData>>(
+            valueListenable: DeviceStore.I.sensors,
+            builder: (context, sensors, _) => _SensorsCard(sensors: sensors),
+          ),
+          const SizedBox(height: 12),
+          const _SystemCard(),
+          if (canConfigure) ...[
+            const SizedBox(height: 12),
+            _LinkCard(
+              icon: Icons.rule_rounded,
+              title: 'Calibration acceptance',
+              subtitle: 'Slope, offset and deviation limits, calibration frequency',
+              onTap: () => setState(() => _showAcceptance = true),
+            ),
+          ],
+          if (canManagePolicy) ...[
+            const SizedBox(height: 12),
+            _LinkCard(
+              icon: Icons.password_rounded,
+              title: 'Password policy',
+              subtitle: 'Password rules, expiry and account lockout',
+              onTap: () => setState(() => _showPasswordPolicy = true),
+            ),
+          ],
+          if (canBackup) ...[
+            const SizedBox(height: 12),
+            _LinkCard(
+              icon: Icons.backup_outlined,
+              title: 'Backup & restore',
+              subtitle: 'Make, check, download and restore backups; backup schedule',
+              onTap: () => setState(() => _showBackup = true),
+            ),
+          ],
+          if (canViewHealth) ...[
+            const SizedBox(height: 12),
+            _LinkCard(
+              icon: Icons.monitor_heart_outlined,
+              title: 'System health',
+              subtitle: 'Database, storage, audit trail, backups, sensors and clock',
+              onTap: () => setState(() => _showHealth = true),
+            ),
+          ],
         ],
       ),
     );
   }
+}
 
-  Widget _buildOrb({double? top, double? bottom, double? left, double? right, required Color color, required double size, required double opacity}) {
-    return Positioned(
-      top: top, bottom: bottom, left: left, right: right,
-      child: Container(
-        width: size, height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [color.withOpacity(opacity), Colors.transparent],
-            radius: 0.6,
+/// Entry to a settings sub-screen.
+class _LinkCard extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _LinkCard({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassContainer(
+      padding: EdgeInsets.zero,
+      borderRadius: 14,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Icon(icon, color: AppColors.primary, size: 22),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(fontSize: 12, color: AppColors.textMedium),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.chevron_right_rounded, color: AppColors.textMedium),
+            ],
           ),
         ),
       ),
@@ -48,218 +165,186 @@ class MeshGradientBackground extends StatelessWidget {
   }
 }
 
-class GlassContainer extends StatelessWidget {
-  final Widget child;
-  final double? width;
-  final double? height;
-  final EdgeInsetsGeometry padding;
-  final EdgeInsetsGeometry margin;
-  final double borderRadius;
-  final double surfaceOpacity;
+class _SensorsCard extends StatelessWidget {
+  final Map<String, DeviceData> sensors;
 
-  const GlassContainer({
-    super.key,
-    required this.child,
-    this.width,
-    this.height,
-    this.padding = const EdgeInsets.all(24),
-    this.margin = EdgeInsets.zero,
-    this.borderRadius = 24,
-    this.surfaceOpacity = 0.65,
-  });
+  const _SensorsCard({required this.sensors});
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      margin: margin,
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.85),
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.0),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withOpacity(0.08),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+    final ids = sensors.keys.toList()..sort();
+    final online = sensors.values.where((s) => s.isOnline).length;
+    final allOffline = online == 0;
+    final statusColor = allOffline ? AppColors.error : AppColors.success;
+
+    return GlassContainer(
+      padding: EdgeInsets.zero,
+      borderRadius: 14,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                Icon(
+                  allOffline ? Icons.sensors_off_rounded : Icons.sensors_rounded,
+                  color: statusColor,
+                  size: 22,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        ids.isEmpty
+                            ? 'No sensor data received'
+                            : '$online of ${ids.length} sensors online',
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                      Text(
+                        allOffline
+                            ? 'Check the probe and cable connections'
+                            : 'Receiving live readings',
+                        style: const TextStyle(fontSize: 12, color: AppColors.textMedium),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          for (final id in ids) ...[
+            const Divider(height: 1, color: AppColors.border),
+            _sensorRow(id, sensors[id]!),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _sensorRow(String id, DeviceData sensor) {
+    final online = sensor.isOnline;
+    final color = online ? AppColors.success : AppColors.textLight;
+    final ph = sensor.phValue;
+    final temp = sensor.tempValue;
+    final name = sensor.friendlyName;
+
+    final reading = !online
+        ? 'Offline'
+        : [
+            ph == null ? 'pH ${sensor.pH}' : 'pH ${ph.toStringAsFixed(2)}',
+            if (temp != null)
+              '${temp.toStringAsFixed(1)} °C${sensor.tempIsFallback ? ' (default)' : ''}',
+          ].join('  •  ');
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      child: Row(
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              name == null || name.isEmpty || name == id ? id : '$name ($id)',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textDark,
+              ),
+            ),
+          ),
+          Text(
+            reading,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: online ? AppColors.textDark : AppColors.textMedium,
+            ),
           ),
         ],
       ),
-      child: Padding(
-        padding: padding,
-        child: child,
+    );
+  }
+}
+
+class _SystemCard extends StatelessWidget {
+  const _SystemCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final user = AuthService.currentUser;
+    final username = parseStringOrNull(user?['username']) ?? '-';
+    final role = parseStringOrNull(user?['role_display_name']) ??
+        AuthService.getRoleDisplayName(parseStringOrNull(user?['role']));
+
+    return GlassContainer(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      borderRadius: 14,
+      child: Column(
+        children: [
+          _row('App version', AppConstants.appVersion, Icons.system_update_rounded),
+          const Divider(height: 1, color: AppColors.border),
+          _row('Instrument service', AppConstants.baseUrl, Icons.dns_rounded),
+          const Divider(height: 1, color: AppColors.border),
+          ValueListenableBuilder<bool>(
+            valueListenable: WSService.I.connected,
+            builder: (context, connected, _) => _row(
+              'Live data link',
+              connected ? 'Connected' : 'Not connected',
+              Icons.sync_alt_rounded,
+              valueColor: connected ? AppColors.success : AppColors.error,
+            ),
+          ),
+          const Divider(height: 1, color: AppColors.border),
+          _row('Signed in as', '$username ($role)', Icons.person_outline_rounded),
+        ],
       ),
     );
   }
-}
 
-class SettingsScreenWrapper extends StatelessWidget {
-  const SettingsScreenWrapper({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<DeviceData>(
-      valueListenable: DeviceStore.I.device,
-      builder: (_, deviceData, __) {
-        return SettingsPage(deviceData: deviceData);
-      },
-    );
-  }
-}
-
-class SettingsPage extends StatefulWidget {
-  final DeviceData deviceData;
-  const SettingsPage({super.key, required this.deviceData});
-
-  @override
-  State<SettingsPage> createState() => _SettingsPageState();
-}
-
-class _SettingsPageState extends State<SettingsPage> {
-  @override
-  Widget build(BuildContext context) {
-    final deviceData = widget.deviceData;
-
-    final bool isOnline = deviceData.sensorsConnected.ph;
-    final String statusText = isOnline ? 'Sensor Online' : 'Sensor Offline';
-    final String statusSubtext = isOnline ? 'Receiving data from ADS1115' : 'Check hardware connection';
-    final Color statusColor = isOnline ? Colors.green : Colors.red;
-    final IconData statusIcon = isOnline ? Icons.sensors_rounded : Icons.sensors_off_rounded;
-
-    final double batVal = double.tryParse(deviceData.bat) ?? 0.0;
-    final Color batColor = batVal > 3.5 ? Colors.green : (batVal > 3.2 ? Colors.orange : Colors.red);
-
-    return Scaffold(
-      body: Stack(
+  Widget _row(String label, String value, IconData icon, {Color? valueColor}) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 9),
+      child: Row(
         children: [
-          const Positioned.fill(child: MeshGradientBackground()),
-          SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('Device Information', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: kTextDark, letterSpacing: -0.5)),
-                  const SizedBox(height: 4),
-                  const Text('Hardware status and information', style: TextStyle(fontSize: 14, color: kTextLight, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 24),
-                  GlassContainer(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(20),
-                    child: Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: statusColor.withOpacity(0.1),
-                            shape: BoxShape.circle,
-                            border: Border.all(color: statusColor.withOpacity(0.2)),
-                          ),
-                          child: Icon(statusIcon, color: statusColor, size: 24),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(statusText, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: kTextDark)),
-                              const SizedBox(height: 2),
-                              Text(statusSubtext, style: const TextStyle(fontSize: 12, color: kTextLight)),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: statusColor.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: statusColor.withOpacity(0.2)),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(width: 6, height: 6, decoration: BoxDecoration(color: statusColor, shape: BoxShape.circle)),
-                              const SizedBox(width: 6),
-                              Text(isOnline ? 'ACTIVE' : 'ERROR', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: statusColor)),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  GlassContainer(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.memory_rounded, color: kLiquidPrimary, size: 18),
-                              const SizedBox(width: 8),
-                              const Text('System Information', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: kTextDark)),
-                            ],
-                          ),
-                        ),
-                        Divider(height: 1, color: kTextLight.withOpacity(0.2)),
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            children: [
-                              _buildInfoRow('System Status', deviceData.status, Icons.hub_rounded, deviceData.calibrationActive ? Colors.orange : Colors.green),
-                              _buildDivider(),
-                              _buildInfoRow('Temperature', '${deviceData.temp}°C', Icons.thermostat_rounded, Colors.orangeAccent),
-                              _buildDivider(),
-                              _buildInfoRow('Firmware', 'v2.4.1 (Stable)', Icons.system_update_rounded, Colors.purple),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+          Icon(icon, size: 18, color: AppColors.primary),
+          const SizedBox(width: 12),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 12,
+              color: AppColors.textMedium,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 13,
+                color: valueColor ?? AppColors.textDark,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
         ],
       ),
     );
-  }
-
-  Widget _buildInfoRow(String label, String value, IconData icon, Color color) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          Container(
-            width: 32, height: 32,
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, size: 16, color: color),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(fontSize: 12, color: kTextLight, fontWeight: FontWeight.w600),
-            ),
-          ),
-          Text(
-            value,
-            style: const TextStyle(fontSize: 13, color: kTextDark, fontWeight: FontWeight.w700),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDivider() {
-    return Divider(height: 16, color: kTextLight.withOpacity(0.1));
   }
 }

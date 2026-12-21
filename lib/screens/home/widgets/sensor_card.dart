@@ -1,217 +1,202 @@
 import 'package:flutter/material.dart';
 
+import '../../../config/app_theme.dart';
 import '../../../models/device_data.dart';
-import '../../../utils/sensor_type.dart';
+import '../../../widgets/calibration_status_chip.dart';
+import '../../sensor_detail/widgets/ui_kit.dart';
 
+/// Dashboard tile of one sensor.
+///
+/// Everything shown comes from [sensorData]: the name, the connection state
+/// and the readings. Values that do not exist (offline, calibrating, not
+/// calibrated) are shown as `--` or as the state, never as 0.
 class SensorCard extends StatelessWidget {
   const SensorCard({
     super.key,
     required this.width,
     required this.height,
-    this.type,
-    required this.value,
-    required this.active,
-    required this.connected,
-    this.temperature,
-    this.sensorModel,
-    this.sensorId,
-    this.sensorData,
+    required this.sensorId,
+    required this.sensorData,
   });
 
-  final double width, height;
-  final SensorType? type;
-  final double value;
-  final bool active;
-  final bool connected;
-  final double? temperature;
-  final String? sensorModel;
+  final double width;
+  final double height;
   final String? sensorId;
-  final dynamic sensorData;
+  final DeviceData? sensorData;
 
-  static const double _cornerRadius = 20.0;
+  String get _displayName {
+    final friendly = sensorData?.friendlyName?.trim();
+    if (friendly != null && friendly.isNotEmpty) return friendly;
+    return sensorId ?? sensorData?.sensorId ?? 'pH Sensor';
+  }
 
-  // Get gradient colors - VERY LIGHT PASTEL matching mockup exactly
-  List<Color> _getGradientColors() {
-    if (sensorId == null) {
-      return [
-        const Color(0xFFB3D9FF), // Very light blue
-        const Color(0xFFE5D4FF), // Very light purple
-      ];
-    }
-    
-    // Different gradients for each sensor - EXACT MOCKUP COLORS
-    switch (sensorId) {
-      case 'PH-001':
-        return [
-          const Color(0xFFB3D9FF), // Very light blue
-          const Color(0xFFE5D4FF), // Very light purple
-        ];
-      case 'PH-002':
-        return [
-          const Color(0xFFDAD1FF), // Very light indigo
-          const Color(0xFFFFD9E8), // Very light pink
-        ];
-      case 'PH-003':
-        return [
-          const Color(0xFFE5D4FF), // Very light purple
-          const Color(0xFFFFD9E8), // Very light pink
-        ];
-      case 'PH-004':
-        return [
-          const Color(0xFFB3D9FF), // Very light blue
-          const Color(0xFFE5D4FF), // Very light purple
-        ];
+  /// Number, or the state that explains why there is none.
+  String get _phText {
+    final data = sensorData;
+    if (data == null) return '--';
+    final ph = data.phValue;
+    if (ph != null) return ph.toStringAsFixed(2);
+    if (data.isOffline) return '--';
+    switch (data.pH) {
+      case 'CAL':
+        return 'CAL';
+      case 'NOT_CAL':
+        return 'NOT CAL';
+      case 'ERR':
+        return 'ERR';
       default:
-        return [
-          const Color(0xFFB3D9FF),
-          const Color(0xFFE5D4FF),
-        ];
+        return '--';
     }
+  }
+
+  String get _temperatureText {
+    final data = sensorData;
+    final temp = data?.tempValue;
+    if (data == null || data.isOffline || temp == null) return 'Temperature: --';
+    final suffix = data.tempIsFallback ? ' (not measured)' : '';
+    return 'Temperature: ${temp.toStringAsFixed(1)} °C$suffix';
   }
 
   @override
   Widget build(BuildContext context) {
-    final gradientColors = _getGradientColors();
-    final displayName = _getDisplayName();
-    
+    final online = sensorData?.isOnline ?? false;
+    final showUnit = sensorData?.phValue != null;
+    final calibrationStatus = sensorData?.calibrationStatus;
+    final friendly = sensorData?.friendlyName?.trim();
+    final hasFriendly = friendly != null && friendly.isNotEmpty && sensorId != null;
+
     return Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: gradientColors,
-        ),
-        borderRadius: BorderRadius.circular(_cornerRadius),
-        border: Border.all(
-          color: const Color(0xFFE8EDF5), // Light grayish-white border
-          width: 2.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: gradientColors[0].withOpacity(0.12),
-            blurRadius: 24,
-            offset: const Offset(0, 10),
-            spreadRadius: -2,
-          ),
-        ],
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(AppColors.cardRadius),
+        border: Border.all(color: AppColors.border),
       ),
       child: Padding(
         padding: const EdgeInsets.all(14),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header: Icon and Status Badge
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // White icon container
                 Container(
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(10),
+                    color: AppColors.selected,
+                    borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Icon(
-                    Icons.water_drop_rounded,
-                    color: const Color(0xFF60A5FA),
-                    size: 24,
-                  ),
+                  child: const Icon(Icons.water_drop_rounded, color: AppColors.primary, size: 22),
                 ),
-                // Offline badge
-                _buildOfflineBadge(),
+                const SizedBox(width: 8),
+                // Calibration due status and/or "Offline"; scaled down rather
+                // than overflowing on a narrow card.
+                if (calibrationStatus != null || !online)
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (calibrationStatus != null)
+                            CalibrationStatusChip(
+                              status: calibrationStatus,
+                              label: sensorData?.calibrationStatusLabel,
+                              short: true,
+                            ),
+                          if (calibrationStatus != null && !online) const SizedBox(width: 6),
+                          if (!online) const _OfflineBadge(),
+                        ],
+                      ),
+                    ),
+                  ),
               ],
             ),
-            
             const SizedBox(height: 10),
-            
-            // Sensor ID - BLACK for high contrast
             Text(
-              displayName,
+              _displayName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: Color(0xFF0F172A), // Dark black
+                color: AppColors.textDark,
                 letterSpacing: -0.5,
               ),
             ),
-            
             const SizedBox(height: 2),
-            
-            // Sensor type - DARK GRAY for high contrast
             Text(
-              'pH Sensor',
-              style: TextStyle(
+              hasFriendly ? 'pH Sensor - $sensorId' : 'pH Sensor',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
-                color: const Color(0xFF475569), // Dark gray
+                color: AppColors.textMedium,
               ),
             ),
-            
             const Spacer(),
-            
-            // pH Value - BLACK
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text(
-                  connected ? value.toStringAsFixed(2) : '0.00',
-                  style: const TextStyle(
-                    fontSize: 30,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A), // Dark black
-                    height: 1.0,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    'pH',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF475569), // Dark gray
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    _phText,
+                    style: const TextStyle(
+                      fontSize: 30,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.heading,
+                      height: 1.0,
                     ),
                   ),
-                ),
-              ],
+                  if (showUnit) ...[
+                    const SizedBox(width: 6),
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        'pH',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textMedium,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
-            
             const SizedBox(height: 6),
-            
-            // Temperature - DARK GRAY
             Text(
-              (connected && temperature != null && temperature! > 0)
-                  ? 'Temperature: ${temperature!.toStringAsFixed(1)} °C'
-                  : 'Temperature: 0.0 °C',
+              _temperatureText,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF475569), // Dark gray
+                color: AppColors.textMedium,
               ),
             ),
-            
             const SizedBox(height: 10),
-            
-            // View Details Button - PURE WHITE
             Container(
               width: double.infinity,
               height: 32,
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
+                color: AppColors.primarySoft,
+                borderRadius: BorderRadius.circular(9),
               ),
-              child: Center(
-                child: Text(
-                  'View Details',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: const Color(0xFF0F172A), // Dark black
-                  ),
+              alignment: Alignment.center,
+              child: const Text(
+                'View Details',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.primarySoftText,
                 ),
               ),
             ),
@@ -220,50 +205,12 @@ class SensorCard extends StatelessWidget {
       ),
     );
   }
+}
 
-  Widget _buildOfflineBadge() {
-    if (connected) return const SizedBox.shrink();
-    
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFFEF4444),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 5),
-          const Text(
-            'Offline',
-            style: TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: Colors.white,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+class _OfflineBadge extends StatelessWidget {
+  const _OfflineBadge();
 
-  String _getDisplayName() {
-    if (sensorId != null) {
-      if (sensorData != null) {
-        if (sensorData is Map && sensorData['friendly_name'] != null) {
-          return sensorData['friendly_name'] as String;
-        }
-      }
-      return sensorId!;
-    }
-    return type?.label ?? 'pH Sensor';
-  }
+  @override
+  Widget build(BuildContext context) =>
+      const StatusChip(label: 'Offline', color: AppColors.error);
 }

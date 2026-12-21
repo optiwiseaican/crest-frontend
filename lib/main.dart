@@ -1,48 +1,38 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:io';
 
-import 'package:crest_ui/screens/dashboard_screen/dashboard_screen.dart';
-import 'package:crest_ui/screens/splash_screen/splash_screen.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'config/app_theme.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
-import 'package:http/http.dart' as http;
-
-import 'config/constants.dart';
-import 'models/connected_device.dart';
-import 'models/device_data.dart';
-import 'screens/home/widgets/sensor_card.dart';
-import 'screens/sensor_detail/sensor_detail_page.dart';
-import 'screens/settings/settings_page.dart';
-import 'services/websocket_service.dart';
-import 'state/device_store.dart';
-import 'utils/sensor_type.dart';
-import 'widgets/common/data_source_pill.dart';
-import 'utils/session_manager.dart'; // Ensure this import is present
-
-import 'services/auth_service.dart';
-import 'screens/login_screen/login_screen.dart';
-import 'screens/user_management/users_management_screen.dart';
-import 'screens/activity_screens/my_activity_screen.dart';
-import 'screens/admin_activity/admin_activity_screen.dart';
-import 'screens/calibration/calibration_history_screen.dart';
-import 'widgets/user_profile_widget.dart';
 import 'package:window_manager/window_manager.dart';
 
-// 1. Create a Global Key to access the Navigator from anywhere
-final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
+import 'screens/dashboard_screen/dashboard_screen.dart';
+import 'screens/login_screen/login_screen.dart';
+import 'screens/splash_screen/splash_screen.dart';
+import 'services/auth_service.dart';
+import 'utils/app_navigator.dart';
+import 'utils/session_manager.dart';
 
-/// Entry point
+export 'utils/app_navigator.dart' show navigatorKey, scaffoldMessengerKey;
+
+/// True on the desktop platforms the kiosk runs on (never on web).
+bool get _isDesktop =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.linux ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.macOS);
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  if (!kIsWeb && (Platform.isLinux || Platform.isWindows || Platform.isMacOS)) {
+  // Remove credentials an older build may have left on disk.
+  await AuthService.init();
+
+  if (_isDesktop) {
     await windowManager.ensureInitialized();
 
-    const windowOptions = WindowOptions(
-      fullScreen: true,
-    );
+    const windowOptions = WindowOptions(fullScreen: true);
 
     windowManager.waitUntilReadyToShow(windowOptions, () async {
       await windowManager.show();
@@ -53,7 +43,6 @@ Future<void> main() async {
   runApp(const CrestApp());
 }
 
-// 2. Convert to StatefulWidget to manage the Session Listener
 class CrestApp extends StatefulWidget {
   const CrestApp({super.key});
 
@@ -63,108 +52,99 @@ class CrestApp extends StatefulWidget {
 
 class _CrestAppState extends State<CrestApp> {
   StreamSubscription<bool>? _sessionSubscription;
+  late final TransitionBuilder _keyboardBuilder;
 
   @override
   void initState() {
     super.initState();
-    // 3. Listen for session expiration globally
+    _keyboardBuilder = _buildKeyboardBuilder();
+
+    // The session ended (expiry, 401 or the server closed it): back to login,
+    // with the reason shown.
     _sessionSubscription = SessionManager().onSessionExpired.listen((expired) {
-      if (expired) {
-        debugPrint('⚠️ Global Listener: Session Expired. Redirecting to login...');
-        // Use the global key to push to login, removing all previous routes
-        navigatorKey.currentState?.pushNamedAndRemoveUntil('/login', (route) => false);
-      }
+      if (!expired) return;
+      final message = SessionManager.lastEndMessage;
+      SessionManager.lastEndMessage = null;
+      goToLogin(
+        message: message ?? 'Your session has ended. Please log in again.',
+      );
     });
+
+    // Physical keyboard input counts as activity too.
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  bool _onKey(KeyEvent event) {
+    SessionManager().registerActivity();
+    return false; // never consume the event
   }
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _sessionSubscription?.cancel();
     super.dispose();
+  }
+
+  /// Any route except splash and login needs a logged-in user.
+  Route<dynamic> _onGenerateRoute(RouteSettings settings) {
+    final name = settings.name ?? kSplashRoute;
+    final Widget page;
+    if (name == kSplashRoute) {
+      page = const SplashScreen();
+    } else if (name == kLoginRoute || !AuthService.isAuthenticated) {
+      page = const LoginScreen();
+    } else if (name == kHomeRoute) {
+      page = const FocusStackHome();
+    } else {
+      // Unknown route for a logged-in user: the dashboard hosts every page.
+      page = const FocusStackHome();
+    }
+    final effectiveName =
+        (name != kSplashRoute &&
+            name != kLoginRoute &&
+            !AuthService.isAuthenticated)
+        ? kLoginRoute
+        : name;
+    return MaterialPageRoute<void>(
+      builder: (_) => page,
+      settings: RouteSettings(
+        name: effectiveName,
+        arguments: settings.arguments,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      // 4. Assign the navigator key here
       navigatorKey: navigatorKey,
+      scaffoldMessengerKey: scaffoldMessengerKey,
       title: 'CREST Multi-Sensor System',
       debugShowCheckedModeBanner: false,
-      builder: OnscreenKeyboard.builder(
-        layout: const MobileKeyboardLayout(),
-        width: (context) {
-          final w = MediaQuery.of(context).size.width * 0.9;
-          return w.clamp(0.0, 800.0);
-        },
-        aspectRatio: 6 / 2,
-        showControlBar: false,
-        theme: OnscreenKeyboardThemeData(
-          color: const Color(0xFFE8EDF4),
-          margin: const EdgeInsets.all(8),
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: const Color(0xFFD1D9E6),
-            width: 1.5,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.15),
-              blurRadius: 20,
-              offset: const Offset(0, 8),
-              spreadRadius: 2,
-            ),
-          ],
-          textKeyThemeData: TextKeyThemeData(
-            textStyle: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF0F172A),
-            ),
-            backgroundColor: Colors.white,
-            foregroundColor: const Color(0xFF0F172A),
-            margin: const EdgeInsets.all(3),
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: const Color(0xFFD1D9E6),
-              width: 1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.06),
-                blurRadius: 3,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          actionKeyThemeData: ActionKeyThemeData(
-            backgroundColor: const Color(0xFF334155),
-            foregroundColor: Colors.white,
-            margin: const EdgeInsets.all(3),
-            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: const Color(0xFF475569),
-              width: 1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.08),
-                blurRadius: 3,
-                offset: const Offset(0, 2),
-              ),
-            ],
-            iconSize: 20,
-          ),
-        ),
+      // Every touch anywhere in the app counts as activity and keeps the
+      // session alive; without input it runs out.
+      builder: (context, child) => Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) => SessionManager().registerActivity(),
+        child: _keyboardBuilder(context, child),
       ),
       theme: ThemeData(
         useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF3A5A7F),
-        brightness: Brightness.light,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: AppColors.primary,
+          brightness: Brightness.light,
+        ).copyWith(
+          primary: AppColors.primary,
+          onPrimary: Colors.white,
+          secondary: AppColors.accent,
+          surface: AppColors.surface,
+          onSurface: AppColors.textDark,
+          error: AppColors.error,
+          outline: AppColors.border,
+        ),
         visualDensity: VisualDensity.compact,
-        scaffoldBackgroundColor: const Color(0xFFF6F8FB),
+        scaffoldBackgroundColor: AppColors.background,
         appBarTheme: const AppBarTheme(
           elevation: 0,
           centerTitle: false,
@@ -174,58 +154,165 @@ class _CrestAppState extends State<CrestApp> {
             fontSize: 18,
             fontWeight: FontWeight.w800,
             letterSpacing: .2,
-            color: Color(0xFF0E1A24),
+            color: AppColors.heading,
           ),
         ),
         cardTheme: CardThemeData(
           elevation: 0,
           surfaceTintColor: Colors.transparent,
+          color: AppColors.surface,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: BorderSide(color: Colors.black12),
+            borderRadius: BorderRadius.circular(AppColors.cardRadius),
+            side: const BorderSide(color: AppColors.border),
           ),
         ),
         chipTheme: ChipThemeData(
           labelStyle: const TextStyle(fontWeight: FontWeight.w700),
-          side: BorderSide(color: Colors.black.withOpacity(.08)),
-          selectedColor: const Color(0xFFEFF6FF),
-          backgroundColor: const Color(0xFFF7F9FC),
+          side: const BorderSide(color: AppColors.inputBorder),
+          selectedColor: AppColors.selected,
+          backgroundColor: AppColors.surface,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(10),
           ),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         ),
-        dividerTheme: DividerThemeData(
-          color: Colors.black.withOpacity(.06),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppColors.controlRadius)),
+            textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppColors.primary,
+            foregroundColor: Colors.white,
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppColors.controlRadius)),
+            textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppColors.primary,
+            side: const BorderSide(color: AppColors.selectedBorder),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppColors.controlRadius)),
+            textStyle: const TextStyle(fontWeight: FontWeight.w700),
+          ),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          filled: true,
+          fillColor: Colors.white,
+          hintStyle: const TextStyle(color: Color(0xFF7A8498)),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: AppColors.inputBorder),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: AppColors.inputBorder),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+          ),
+        ),
+        dialogTheme: DialogThemeData(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        ),
+        progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.primary),
+        switchTheme: SwitchThemeData(
+          trackColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? AppColors.primary : null,
+          ),
+        ),
+        checkboxTheme: CheckboxThemeData(
+          fillColor: WidgetStateProperty.resolveWith(
+            (s) => s.contains(WidgetState.selected) ? AppColors.primary : null,
+          ),
+        ),
+        tabBarTheme: const TabBarThemeData(
+          labelColor: AppColors.primary,
+          indicatorColor: AppColors.primary,
+          unselectedLabelColor: AppColors.textMedium,
+        ),
+        dividerTheme: const DividerThemeData(
+          color: AppColors.border,
           thickness: 1,
           space: 1,
         ),
       ),
-      initialRoute: '/',
-      routes: {
-        '/': (context) => const SplashScreen(),
-        '/login': (context) => const LoginScreen(),
-        '/home': (context) => const FocusStackHome(),
-        '/users': (context) => const UsersManagementScreen(),
-        '/activity': (context) => const MyActivityScreen(),
-        '/admin_activity': (context) => const AdminActivityScreen(),
-        '/history': (context) => const CalibrationHistoryScreen(),
-        '/settings': (context) => const SettingsScreenWrapper(),
-      },
+      initialRoute: kSplashRoute,
+      onGenerateRoute: _onGenerateRoute,
     );
   }
-}
 
-class SettingsScreenWrapper extends StatelessWidget {
-  const SettingsScreenWrapper({Key? key}) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<DeviceData>(
-      valueListenable: DeviceStore.I.device,
-      builder: (_, deviceData, __) {
-        return SettingsPage(deviceData: deviceData);
+  TransitionBuilder _buildKeyboardBuilder() {
+    return OnscreenKeyboard.builder(
+      layout: const MobileKeyboardLayout(),
+      width: (context) {
+        final w = MediaQuery.of(context).size.width * 0.9;
+        return w.clamp(0.0, 800.0);
       },
+      aspectRatio: 6 / 2,
+      showControlBar: false,
+      theme: OnscreenKeyboardThemeData(
+        color: const Color(0xFFE8EDF4),
+        margin: const EdgeInsets.all(8),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFD1D9E6), width: 1.5),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.15),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+            spreadRadius: 2,
+          ),
+        ],
+        textKeyThemeData: TextKeyThemeData(
+          textStyle: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: Color(0xFF0F172A),
+          ),
+          backgroundColor: Colors.white,
+          foregroundColor: const Color(0xFF0F172A),
+          margin: const EdgeInsets.all(3),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFFD1D9E6), width: 1),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.06),
+              blurRadius: 3,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        actionKeyThemeData: ActionKeyThemeData(
+          backgroundColor: const Color(0xFF334155),
+          foregroundColor: Colors.white,
+          margin: const EdgeInsets.all(3),
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: const Color(0xFF475569), width: 1),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.08),
+              blurRadius: 3,
+              offset: const Offset(0, 2),
+            ),
+          ],
+          iconSize: 20,
+        ),
+      ),
     );
   }
 }

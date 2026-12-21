@@ -1,104 +1,63 @@
-// audit_trail_page.dart (OPTIMIZED FOR RASPBERRY PI - SCROLL/PAGE TOGGLE)
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
-import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
 
+import 'package:file_saver/file_saver.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
+import 'package:intl/intl.dart';
+
+import '../../config/app_theme.dart';
+import '../../services/api_client.dart';
 import '../../services/api_service.dart';
 import '../../services/auth_service.dart';
+import '../../utils/app_log.dart';
+import '../../utils/file_export.dart';
+import '../../utils/json_parse.dart';
+import '../../utils/validators.dart';
+import '../../widgets/app_feedback.dart';
+import '../../widgets/glass.dart';
+import 'audit_detail_dialog.dart';
+import 'audit_models.dart';
 
-// --- VISUAL CONSTANTS ---
-const Color kLiquidPrimary = Color(0xFF2563EB);
-const Color kTextDark = Color(0xFF0F172A);
-const Color kTextLight = Color(0xFF334155);
+/// Rows fetched per page; the backend does the paging and filtering.
+const int kAuditPageSize = 25;
 
-// --- OPTIMIZED GLASS COMPONENTS (NO BACKDROP FILTER) ---
+/// Pause after the last keystroke before the search is sent.
+const Duration kAuditSearchDebounce = Duration(milliseconds: 300);
 
-class MeshGradientBackground extends StatelessWidget {
-  const MeshGradientBackground({super.key});
+/// Periods offered for "My Activity": days back, or null for everything.
+const Map<int?, String> kAuditPeriods = {
+  1: 'Last 24 hours',
+  7: 'Last 7 days',
+  30: 'Last 30 days',
+  90: 'Last 90 days',
+  365: 'Last year',
+  null: 'All time',
+};
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(color: Color(0xFFF8FAFC)),
-      child: Stack(
-        children: [
-          _buildOrb(top: -100, left: -100, color: Colors.purple.shade200, size: 600, opacity: 0.12),
-          _buildOrb(bottom: -100, right: -100, color: Colors.blue.shade200, size: 700, opacity: 0.12),
-          _buildOrb(top: MediaQuery.of(context).size.height * 0.4, left: MediaQuery.of(context).size.width * 0.3, color: Colors.cyan.shade100, size: 400, opacity: 0.15),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOrb({double? top, double? bottom, double? left, double? right, required Color color, required double size, required double opacity}) {
-    return Positioned(
-      top: top, bottom: bottom, left: left, right: right,
-      child: Container(
-        width: size, height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [color.withOpacity(opacity), Colors.transparent],
-            radius: 0.6,
-          ),
-        ),
-      ),
-    );
-  }
+/// "login_failed" -> "Login failed".
+String auditActionLabel(String action) {
+  final words = action.trim().replaceAll('_', ' ');
+  if (words.isEmpty) return 'Unknown';
+  return words[0].toUpperCase() + words.substring(1);
 }
 
-class GlassContainer extends StatelessWidget {
-  final Widget child;
-  final double? width;
-  final double? height;
-  final EdgeInsetsGeometry padding;
-  final EdgeInsetsGeometry margin;
-  final double borderRadius;
-  final double surfaceOpacity;
-
-  const GlassContainer({
-    super.key,
-    required this.child,
-    this.width,
-    this.height,
-    this.padding = const EdgeInsets.all(16),
-    this.margin = EdgeInsets.zero,
-    this.borderRadius = 16,
-    this.surfaceOpacity = 0.65,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: margin,
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.85),
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: Colors.white.withOpacity(0.6), width: 1.0),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withOpacity(0.08),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: padding,
-        child: child,
-      ),
-    );
+/// Who an audit row is about. Failed logins have no user id; the name that
+/// was typed is kept as the entity id.
+String auditUserLabel(Map<String, dynamic> row) {
+  final username = parseStringOrNull(row['username']);
+  if (username != null) return username;
+  final entityId = parseStringOrNull(row['entity_id']);
+  if (parseStringOrNull(row['entity_type']) == 'user' &&
+      entityId != null &&
+      int.tryParse(entityId) == null) {
+    return '$entityId (not signed in)';
   }
+  final userId = parseIntOrNull(row['user_id']);
+  return userId == null ? 'Unknown user' : 'Deleted user #$userId';
 }
 
-// -------------------------------------------------------------------
-// MAIN AUDIT TRAIL PAGE
-// -------------------------------------------------------------------
-
+/// The audit trail: the user's own activity, and everyone's for users with
+/// `manage_users`. Shown inside the dashboard shell (no Scaffold of its own).
 class AuditTrailPage extends StatefulWidget {
   const AuditTrailPage({super.key});
 
@@ -107,346 +66,419 @@ class AuditTrailPage extends StatefulWidget {
 }
 
 class _AuditTrailPageState extends State<AuditTrailPage> {
-  Map<String, dynamic>? _user;
-  bool _isLoading = true;
-  int _selectedTab = 0;
-  bool _isPaginationMode = false; // Default is Scroll (false)
+  bool _showAll = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _loadInitData();
+  /// `csv` or `pdf` while that export is running.
+  String? _exporting;
+  bool _verifying = false;
+  AuditVerifyResult? _verified;
+  String? _verifyError;
+
+  /// Filters of the "All Users" list as last sent; exports reuse them.
+  Map<String, dynamic> _activeQuery = const {};
+
+  bool get _canViewAll => AuthService.can('manage_users');
+  bool get _canExport => AuthService.can('export_data') && _canViewAll;
+
+  Future<void> _export(String format) async {
+    if (_exporting != null) return;
+    setState(() => _exporting = format);
+    try {
+      final response = await ApiService.exportAudit(format: format, filters: _activeQuery);
+      final pdf = format == 'pdf';
+      final path = await FileExport.save(
+        name: FileExport.stampedName('audit_trail'),
+        bytes: response.bodyBytes,
+        ext: pdf ? 'pdf' : 'csv',
+        mimeType: pdf ? MimeType.pdf : MimeType.csv,
+      );
+      if (mounted) AppSnack.success(context, 'Audit trail saved to $path');
+    } on ApiException catch (e) {
+      if (mounted) AppSnack.error(context, e.userMessage);
+    } on FileExportException catch (e) {
+      if (mounted) AppSnack.error(context, e.message);
+    } finally {
+      if (mounted) setState(() => _exporting = null);
+    }
   }
 
-  Future<void> _loadInitData() async {
-    final user = await AuthService.getUser();
-    final prefs = await SharedPreferences.getInstance();
-    if (mounted) {
+  Future<void> _verify() async {
+    if (_verifying) return;
+    setState(() {
+      _verifying = true;
+      _verified = null;
+      _verifyError = null;
+    });
+    try {
+      final result = AuditVerifyResult.fromJson(await ApiService.verifyAudit());
+      if (!mounted) return;
       setState(() {
-        _user = user;
-        _isPaginationMode = prefs.getBool('audit_pagination_mode') ?? false; // Default False = Scroll
-        _isLoading = false;
+        _verifying = false;
+        _verified = result;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _verifying = false;
+        _verifyError = e.userMessage;
       });
     }
   }
 
-  Future<void> _toggleViewMode(bool paginationMode) async {
-    setState(() => _isPaginationMode = paginationMode);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('audit_pagination_mode', paginationMode);
+  Widget _spinner() => const SizedBox(
+        width: 14,
+        height: 14,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      );
+
+  Widget _headerButton({
+    required String label,
+    required String tooltip,
+    required IconData icon,
+    required bool busy,
+    required VoidCallback? onPressed,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: busy ? _spinner() : Icon(icon, size: 16),
+        label: Text(label, style: const TextStyle(fontSize: 12)),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_isLoading) return const Center(child: CircularProgressIndicator());
-    final bool isAdmin = AuthService.hasPermission(_user?['role'] ?? '', 'admin');
-
-    return Scaffold(
-      body: Stack(
-        children: [
-          const Positioned.fill(child: MeshGradientBackground()),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
+    final showAll = _showAll && _canViewAll;
+    final exportBusy = _exporting != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            // On a narrow panel the buttons wrap under each other, right-aligned.
+            Expanded(
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 6,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: const [
-                          Text('Audit Trail', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: kTextDark)),
-                          SizedBox(height: 4),
-                          Text('Track system events and user actions', style: TextStyle(fontSize: 13, color: kTextLight)),
-                        ],
-                      ),
-                      Row(
-                        children: [
-                          _buildViewToggle(),
-                          const SizedBox(width: 16),
-                          if (isAdmin) _buildCustomTabBar(),
-                        ],
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  Expanded(
-                    child: _selectedTab == 0
-                        ? MyActivityView(isPaginationMode: _isPaginationMode)
-                        : AdminActivityView(isPaginationMode: _isPaginationMode),
-                  ),
+                  if (showAll)
+                    _headerButton(
+                      label: 'Verify integrity',
+                      tooltip: 'Check every record against the hash chain',
+                      icon: Icons.verified_user_outlined,
+                      busy: _verifying,
+                      onPressed: _verifying ? null : _verify,
+                    ),
+                  if (showAll && _canExport) ...[
+                    _headerButton(
+                      label: 'CSV',
+                      tooltip: 'Export the filtered records as CSV',
+                      icon: Icons.download_rounded,
+                      busy: _exporting == 'csv',
+                      onPressed: exportBusy ? null : () => _export('csv'),
+                    ),
+                    _headerButton(
+                      label: 'PDF',
+                      tooltip: 'Export the filtered records as PDF',
+                      icon: Icons.picture_as_pdf_outlined,
+                      busy: _exporting == 'pdf',
+                      onPressed: exportBusy ? null : () => _export('pdf'),
+                    ),
+                  ],
+                  if (_canViewAll)
+                    SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('My Activity')),
+                        ButtonSegment(value: true, label: Text('All Users')),
+                      ],
+                      selected: {showAll},
+                      onSelectionChanged: (s) => setState(() => _showAll = s.first),
+                    ),
                 ],
               ),
             ),
-          ),
+          ],
+        ),
+        if (showAll && (_verified != null || _verifyError != null)) ...[
+          const SizedBox(height: 8),
+          _buildVerifyBanner(),
         ],
-      ),
+        const SizedBox(height: 10),
+        Expanded(
+          child: AuditLogView(
+            key: ValueKey(showAll),
+            allUsers: showAll,
+            onQueryChanged: (query) => _activeQuery = query,
+          ),
+        ),
+      ],
     );
   }
 
-  Widget _buildViewToggle() {
-    return GlassContainer(
-      padding: const EdgeInsets.all(4),
-      borderRadius: 100, width: 140, height: 44,
-      surfaceOpacity: 0.6,
+  Widget _buildVerifyBanner() {
+    final result = _verified;
+    final ok = result != null && result.valid;
+    final color = ok ? AppColors.success : AppColors.error;
+    final message = result?.message ?? 'Integrity check could not be run: $_verifyError';
+    final checkedAt = result?.checkedAt;
+
+    return Container(
+      padding: const EdgeInsets.only(left: 12, top: 2, bottom: 2),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+      ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          _toggleBtn('Scroll', !_isPaginationMode),
-          _toggleBtn('Page', _isPaginationMode),
+          Icon(ok ? Icons.verified_rounded : Icons.gpp_bad_rounded, size: 20, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              checkedAt == null
+                  ? message
+                  : '$message  •  checked ${DateFormat('dd MMM yyyy, HH:mm:ss').format(checkedAt)}',
+              style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: color),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Dismiss',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => setState(() {
+              _verified = null;
+              _verifyError = null;
+            }),
+            icon: Icon(Icons.close_rounded, size: 18, color: color),
+          ),
         ],
-      ),
-    );
-  }
-
-  Widget _toggleBtn(String text, bool active) {
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => _toggleViewMode(text == 'Page'),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: active ? Colors.white : Colors.transparent,
-            borderRadius: BorderRadius.circular(20),
-            boxShadow: active ? [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 4, offset: const Offset(0, 2))] : null,
-          ),
-          child: Text(
-            text, textAlign: TextAlign.center,
-            style: TextStyle(fontSize: 12, fontWeight: active ? FontWeight.bold : FontWeight.w500, color: active ? kTextDark : kTextLight),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCustomTabBar() {
-    return GlassContainer(
-      height: 44,
-      padding: const EdgeInsets.all(4),
-      borderRadius: 22,
-      surfaceOpacity: 0.5,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _buildTabItem(0, 'My Activity'),
-          const SizedBox(width: 4),
-          _buildTabItem(1, 'All Users'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTabItem(int index, String label) {
-    final bool isActive = _selectedTab == index;
-    return GestureDetector(
-      onTap: () => setState(() => _selectedTab = index),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-        decoration: BoxDecoration(
-          color: isActive ? Colors.white : Colors.transparent,
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: isActive ? [BoxShadow(color: Colors.black.withOpacity(0.08), blurRadius: 4, offset: const Offset(0, 2))] : null,
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-            color: isActive ? kLiquidPrimary : kTextLight,
-          ),
-        ),
       ),
     );
   }
 }
 
-// -------------------------------------------------------------------
-// VIEW 1: MY ACTIVITY
-// -------------------------------------------------------------------
+/// One server-paged list of audit rows with its filters.
+class AuditLogView extends StatefulWidget {
+  /// Everyone's activity (needs `manage_users`) instead of the user's own.
+  final bool allUsers;
 
-class MyActivityView extends StatefulWidget {
-  final bool isPaginationMode;
-  const MyActivityView({super.key, required this.isPaginationMode});
+  /// Told the query parameters of the "all users" list whenever they are
+  /// sent, so an export can use exactly the same filters.
+  final ValueChanged<Map<String, dynamic>>? onQueryChanged;
+
+  const AuditLogView({super.key, required this.allUsers, this.onQueryChanged});
 
   @override
-  State<MyActivityView> createState() => _MyActivityViewState();
+  State<AuditLogView> createState() => _AuditLogViewState();
 }
 
-class _MyActivityViewState extends State<MyActivityView> {
-  List<dynamic> _allLogs = [];
+class _AuditLogViewState extends State<AuditLogView> {
+  List<Map<String, dynamic>> _rows = const [];
+  int _total = 0;
+  int _page = 1;
   bool _loading = true;
-  int _currentPage = 0;
-  final int _rowsPerPage = 7;
+  String? _error;
+
+  /// Period of "My Activity" (that endpoint only filters by days back).
+  int? _days = 7;
+
+  /// Filters of the "All Users" list.
+  AuditFilters _filters = const AuditFilters();
+
+  final _search = TextEditingController();
+  Timer? _searchDebounce;
+
+  List<Map<String, dynamic>> _users = const [];
+  List<String> _actions = const [];
+  List<String> _modules = const [];
+  List<String> _results = const [];
+
+  /// Guards against an older, slower request overwriting a newer one.
+  int _requestId = 0;
 
   @override
   void initState() {
     super.initState();
-    _fetchData();
-  }
-
-  Future<void> _fetchData() async {
-    setState(() => _loading = true);
-    try {
-      final data = await ApiService.getMyActivity(days: 30);
-      if (data != null && data is Map && data.containsKey('logs')) {
-        if (mounted) setState(() => _allLogs = data['logs'] ?? []);
-      }
-    } catch (_) {} finally {
-      if (mounted) setState(() => _loading = false);
-    }
+    _search.addListener(_onSearchText);
+    _fetch();
+    if (widget.allUsers) _loadFilterChoices();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return _ListFrame(
-      isLoading: _loading,
-      totalItems: _allLogs.length,
-      isPaginationMode: widget.isPaginationMode,
-      currentPage: _currentPage,
-      rowsPerPage: _rowsPerPage,
-      onPageChanged: (page) => setState(() => _currentPage = page),
-      isEmpty: _allLogs.isEmpty,
-      header: _ListHeaderRow(columns: const ['Timestamp', 'Action', 'Details', 'Status']),
-      itemBuilder: (index) {
-        // For scroll mode: index is raw list index
-        // For pagination mode: index is relative to page (0 to rowsPerPage)
-        final dataIndex = widget.isPaginationMode ? (_currentPage * _rowsPerPage) + index : index;
-        if (dataIndex >= _allLogs.length) return const SizedBox();
-        return _ActivityRow(activity: _allLogs[dataIndex], showUser: false);
-      },
-    );
-  }
-}
-
-// -------------------------------------------------------------------
-// VIEW 2: ADMIN ACTIVITY
-// -------------------------------------------------------------------
-
-class AdminActivityView extends StatefulWidget {
-  final bool isPaginationMode;
-  const AdminActivityView({super.key, required this.isPaginationMode});
-
-  @override
-  State<AdminActivityView> createState() => _AdminActivityViewState();
-}
-
-class _AdminActivityViewState extends State<AdminActivityView> {
-  List<dynamic> _allLogs = [];
-  List<dynamic> _filteredLogs = [];
-  List<dynamic> _users = [];
-  bool _loading = true;
-
-  int _currentPage = 0;
-  final int _rowsPerPage = 7;
-
-  int? _selectedUserId;
-  String? _selectedAction;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadInitData();
+  void dispose() {
+    _searchDebounce?.cancel();
+    _search.removeListener(_onSearchText);
+    _search.dispose();
+    super.dispose();
   }
 
-  Future<void> _loadInitData() async {
-    setState(() => _loading = true);
-    await _fetchUsers();
-    await _fetchLogs();
-    setState(() => _loading = false);
-  }
-
-  Future<void> _fetchUsers() async {
+  Future<void> _loadFilterChoices() async {
+    // Each list is optional: the audit list still works without it.
     try {
       final users = await AuthService.getAllUsers();
       if (mounted) setState(() => _users = users);
-    } catch (_) {}
-  }
-
-  Future<void> _fetchLogs() async {
+    } on ApiException catch (e) {
+      AppLog.w('Could not load users for the audit filter', e.statusCode);
+    }
     try {
-      final token = await AuthService.getToken();
-      if (token == null) return;
-      final response = await http.get(Uri.parse('http://localhost:8000/api/audit/all?limit=200&offset=0'), headers: {'Authorization': 'Bearer $token'});
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        if (mounted) {
-          setState(() {
-            _allLogs = data['logs'] ?? [];
-            _applyFilters();
-          });
-        }
-      }
-    } catch (_) {}
+      final values = await ApiService.getAuditFilters();
+      if (!mounted) return;
+      setState(() {
+        _modules = parseStringList(values['modules']);
+        _results = parseStringList(values['results']);
+        _actions = parseStringList(values['actions']);
+      });
+    } on ApiException catch (e) {
+      AppLog.w('Could not load audit filter choices', e.statusCode);
+    }
   }
 
-  void _applyFilters() {
+  Future<void> _fetch({int? page}) async {
+    final request = ++_requestId;
+    final target = page ?? _page;
     setState(() {
-      _filteredLogs = _allLogs.where((log) {
-        bool userMatch = _selectedUserId == null || log['user_id'] == _selectedUserId;
-        bool actionMatch = _selectedAction == null || (log['action']?.toString().toLowerCase().contains(_selectedAction!) ?? false);
-        return userMatch && actionMatch;
-      }).toList();
-      _currentPage = 0;
+      _loading = true;
+      _error = null;
+    });
+
+    try {
+      final offset = Paging.offset(target, kAuditPageSize);
+      final Map<String, dynamic> data;
+      if (widget.allUsers) {
+        final query = _filters.toQuery();
+        widget.onQueryChanged?.call(query);
+        data = await ApiService.getAllActivity(
+          limit: kAuditPageSize,
+          offset: offset,
+          filters: query,
+        );
+      } else {
+        // The "my activity" endpoint always needs a period.
+        data = await ApiService.getMyActivity(
+          days: _days ?? 3650,
+          limit: kAuditPageSize,
+          offset: offset,
+        );
+      }
+      if (!mounted || request != _requestId) return;
+
+      final rows = [
+        for (final row in asJsonList(data['logs']))
+          if (row is Map) asJsonMap(row),
+      ];
+      final total = parseInt(data['total'], fallback: rows.length);
+
+      // The last page can disappear between requests; step back to a real one.
+      final valid = Paging.clampPage(target, total, kAuditPageSize);
+      if (rows.isEmpty && total > 0 && valid != target) {
+        await _fetch(page: valid);
+        return;
+      }
+
+      setState(() {
+        _rows = rows;
+        _total = total;
+        _page = target;
+        _loading = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted || request != _requestId) return;
+      setState(() {
+        _loading = false;
+        _error = e.userMessage;
+      });
+    }
+  }
+
+  void _setDays(int? days) {
+    setState(() => _days = days);
+    _fetch(page: 1);
+  }
+
+  void _setFilters(AuditFilters filters) {
+    setState(() => _filters = filters);
+    _fetch(page: 1);
+  }
+
+  // The on-screen keyboard writes to the controller, so listen there.
+  void _onSearchText() {
+    if (mounted) setState(() {}); // shows or hides the clear button
+    _searchDebounce?.cancel();
+    if (_search.text.trim() == _filters.search) return;
+    _searchDebounce = Timer(kAuditSearchDebounce, () {
+      if (!mounted) return;
+      final text = _search.text.trim();
+      if (text != _filters.search) _setFilters(_filters.copyWith(search: text));
     });
   }
+
+  void _reset() {
+    _searchDebounce?.cancel();
+    if (widget.allUsers) {
+      // Set the filters first so clearing the text does not start a search.
+      setState(() => _filters = const AuditFilters());
+      _search.clear();
+      _fetch(page: 1);
+    } else {
+      _setDays(7);
+    }
+  }
+
+  Future<void> _pickDay({required bool from}) async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final earliest = DateTime(2020);
+    final other = from ? _filters.customTo : _filters.customFrom;
+    // Keep the range valid: "from" cannot pass "to" and the other way round.
+    final first = from ? earliest : (other ?? earliest);
+    final last = from ? (other ?? today) : today;
+    var initial = (from ? _filters.customFrom : _filters.customTo) ?? last;
+    if (initial.isBefore(first)) initial = first;
+    if (initial.isAfter(last)) initial = last;
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: first,
+      lastDate: last,
+      helpText: from ? 'First day' : 'Last day',
+    );
+    if (picked == null || !mounted) return;
+    _setFilters(from
+        ? _filters.copyWith(customFrom: () => picked)
+        : _filters.copyWith(customTo: () => picked));
+  }
+
+  bool get _hasFilters => widget.allUsers ? !_filters.isDefault : _days != 7;
 
   @override
   Widget build(BuildContext context) {
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SizedBox(
-          height: 80,
-          child: Row(
-            children: [
-              Expanded(flex: 3, child: _buildStatCard('Total Logs', '${_allLogs.length}', Icons.list_alt_rounded, Colors.blue)),
-              const SizedBox(width: 16),
-              Expanded(flex: 2, child: _buildStatCard('Users', '${_users.length}', Icons.people_outline_rounded, Colors.purple)),
-              const SizedBox(width: 16),
-              Expanded(
-                flex: 6,
-                child: GlassContainer(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  surfaceOpacity: 0.6,
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: _buildDropdown('User', _selectedUserId, _users.map((u) => DropdownMenuItem<int>(value: u['id'], child: Text(u['username']))).toList(), (v) {
-                          _selectedUserId = v; _applyFilters();
-                        }),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: _buildDropdown('Action', _selectedAction, ['Login', 'Logout', 'Create'].map((a) => DropdownMenuItem(value: a.toLowerCase(), child: Text(a))).toList(), (v) {
-                          _selectedAction = v; _applyFilters();
-                        }),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton(onPressed: () { _selectedUserId=null; _selectedAction=null; _applyFilters(); }, icon: Icon(Icons.refresh_rounded, size: 20, color: kTextLight.withOpacity(0.6))),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
+        _buildFilters(),
+        const SizedBox(height: 8),
         Expanded(
-          child: _ListFrame(
-            isLoading: _loading,
-            totalItems: _filteredLogs.length,
-            isPaginationMode: widget.isPaginationMode,
-            currentPage: _currentPage,
-            rowsPerPage: _rowsPerPage,
-            onPageChanged: (page) => setState(() => _currentPage = page),
-            isEmpty: _filteredLogs.isEmpty,
-            header: _ListHeaderRow(columns: const ['User', 'Action', 'Timestamp', 'Status']),
-            itemBuilder: (index) {
-              final dataIndex = widget.isPaginationMode ? (_currentPage * _rowsPerPage) + index : index;
-              if (dataIndex >= _filteredLogs.length) return const SizedBox();
-              return _ActivityRow(activity: _filteredLogs[dataIndex], showUser: true);
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Too narrow for every column: the module stays in the detail dialog.
+              final showModule = constraints.maxWidth >= 640;
+              return GlassContainer(
+                padding: EdgeInsets.zero,
+                borderRadius: 14,
+                child: Column(
+                  children: [
+                    _AuditHeaderRow(showUser: widget.allUsers, showModule: showModule),
+                    Expanded(child: _buildList(showModule)),
+                    _buildFooter(),
+                  ],
+                ),
+              );
             },
           ),
         ),
@@ -454,220 +486,480 @@ class _AdminActivityViewState extends State<AdminActivityView> {
     );
   }
 
-  Widget _buildStatCard(String title, String value, IconData icon, Color color) {
-    return GlassContainer(
-      padding: const EdgeInsets.symmetric(horizontal: 16),
-      surfaceOpacity: 0.6,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(title, style: const TextStyle(fontSize: 11, color: kTextLight)),
-              Icon(icon, size: 16, color: color.withOpacity(0.8)),
-            ],
+  Widget _buildFilters() {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (!widget.allUsers)
+          _filter<int?>(
+            width: 160,
+            value: _days,
+            items: {for (final e in kAuditPeriods.entries) e.key: e.value},
+            onChanged: _setDays,
           ),
-          const SizedBox(height: 4),
-          Text(value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: kTextDark)),
+        if (widget.allUsers) ...[
+          _filter<AuditRange>(
+            width: 140,
+            value: _filters.range,
+            items: kAuditRangeLabels,
+            onChanged: (v) => _setFilters(_filters.copyWith(range: v)),
+          ),
+          if (_filters.range == AuditRange.custom) ...[
+            _dayButton('From', _filters.customFrom, () => _pickDay(from: true)),
+            _dayButton('To', _filters.customTo, () => _pickDay(from: false)),
+          ],
+          _filter<int?>(
+            width: 150,
+            value: _users.any((u) => parseIntOrNull(u['id']) == _filters.userId)
+                ? _filters.userId
+                : null,
+            items: {
+              null: 'All users',
+              for (final user in _users)
+                if (parseIntOrNull(user['id']) != null)
+                  parseIntOrNull(user['id']): parseString(user['username'], fallback: 'User'),
+            },
+            onChanged: (v) => _setFilters(_filters.copyWith(userId: () => v)),
+          ),
+          _filter<String?>(
+            width: 160,
+            value: _modules.contains(_filters.module) ? _filters.module : null,
+            items: {
+              null: 'All modules',
+              for (final module in _modules) module: auditModuleLabel(module),
+            },
+            onChanged: (v) => _setFilters(_filters.copyWith(module: () => v)),
+          ),
+          _filter<String?>(
+            width: 130,
+            value: _results.contains(_filters.result) ? _filters.result : null,
+            items: {
+              null: 'All results',
+              for (final result in _results) result: result,
+            },
+            onChanged: (v) => _setFilters(_filters.copyWith(result: () => v)),
+          ),
+          _filter<String?>(
+            width: 170,
+            value: _actions.contains(_filters.action) ? _filters.action : null,
+            items: {
+              null: 'All actions',
+              for (final action in _actions) action: auditActionLabel(action),
+            },
+            onChanged: (v) => _setFilters(_filters.copyWith(action: () => v)),
+          ),
+          _searchField(),
         ],
-      ),
-    );
-  }
-
-  Widget _buildDropdown<T>(String hint, T? value, List<DropdownMenuItem<T>> items, Function(T?) onChanged) {
-    return DropdownButtonHideUnderline(
-      child: DropdownButton<T>(
-        value: value,
-        hint: Text(hint, style: const TextStyle(fontSize: 12, color: kTextLight)),
-        items: items,
-        onChanged: onChanged,
-        isExpanded: true,
-        style: const TextStyle(fontSize: 12, color: kTextDark, fontWeight: FontWeight.w700),
-        icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: kTextLight),
-        dropdownColor: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-      ),
-    );
-  }
-}
-
-// -------------------------------------------------------------------
-// SHARED WIDGETS (Adaptive List Frame)
-// -------------------------------------------------------------------
-
-class _ListFrame extends StatelessWidget {
-  final bool isLoading;
-  final int totalItems;
-  final bool isPaginationMode;
-  final int currentPage;
-  final int rowsPerPage;
-  final Function(int) onPageChanged;
-  final bool isEmpty;
-  final Widget header;
-  final Widget Function(int) itemBuilder;
-
-  const _ListFrame({
-    required this.isLoading,
-    required this.totalItems,
-    required this.isPaginationMode,
-    required this.currentPage,
-    required this.rowsPerPage,
-    required this.onPageChanged,
-    required this.isEmpty,
-    required this.header,
-    required this.itemBuilder,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final totalPages = (totalItems / rowsPerPage).ceil();
-    final startItem = currentPage * rowsPerPage;
-    final endItem = (startItem + rowsPerPage > totalItems) ? totalItems : startItem + rowsPerPage;
-
-    // Determine list length based on mode
-    final itemCount = isPaginationMode
-        ? (currentPage < totalPages - 1 ? rowsPerPage : (totalItems - startItem))
-        : totalItems;
-
-    return GlassContainer(
-      padding: EdgeInsets.zero,
-      child: Column(
-        children: [
-          header,
-          Expanded(
-            child: isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : isEmpty
-                ? Center(child: Text("No records found", style: TextStyle(color: kTextLight.withOpacity(0.5))))
-                : ListView.separated(
-              padding: EdgeInsets.zero,
-              itemCount: itemCount,
-              separatorBuilder: (_, __) => Divider(height: 1, color: kTextLight.withOpacity(0.1)),
-              itemBuilder: (ctx, idx) => itemBuilder(idx),
-            ),
+        if (_hasFilters)
+          TextButton(
+            onPressed: _reset,
+            child: const Text('Reset', style: TextStyle(fontSize: 12)),
           ),
-          // Pagination Footer - Only show if in Pagination Mode
-          if (!isLoading && !isEmpty && isPaginationMode)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              decoration: BoxDecoration(border: Border(top: BorderSide(color: kTextLight.withOpacity(0.1)))),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text('Showing ${startItem + 1} - $endItem of $totalItems', style: const TextStyle(fontSize: 11, color: kTextLight)),
-                  Row(
-                    children: [
-                      IconButton(
-                        onPressed: currentPage > 0 ? () => onPageChanged(currentPage - 1) : null,
-                        icon: const Icon(Icons.chevron_left_rounded, size: 20),
-                        padding: EdgeInsets.zero, constraints: const BoxConstraints(),
-                        color: kTextDark, disabledColor: kTextLight.withOpacity(0.3),
-                      ),
-                      const SizedBox(width: 12),
-                      Text('${currentPage + 1} / ${totalPages == 0 ? 1 : totalPages}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: kTextDark)),
-                      const SizedBox(width: 12),
-                      IconButton(
-                        onPressed: currentPage < totalPages - 1 ? () => onPageChanged(currentPage + 1) : null,
-                        icon: const Icon(Icons.chevron_right_rounded, size: 20),
-                        padding: EdgeInsets.zero, constraints: const BoxConstraints(),
-                        color: kTextDark, disabledColor: kTextLight.withOpacity(0.3),
-                      ),
-                    ],
-                  ),
-                ],
+        IconButton(
+          tooltip: 'Refresh',
+          onPressed: _loading ? null : _fetch,
+          icon: const Icon(Icons.refresh_rounded, size: 20, color: AppColors.textMedium),
+        ),
+      ],
+    );
+  }
+
+  static final DateFormat _dayFormat = DateFormat('dd MMM yyyy');
+
+  BoxDecoration get _filterDecoration => BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.8),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppColors.border),
+      );
+
+  static const TextStyle _filterTextStyle = TextStyle(
+    fontSize: 12,
+    color: AppColors.textDark,
+    fontWeight: FontWeight.w700,
+  );
+
+  Widget _dayButton(String label, DateTime? day, VoidCallback onTap) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Container(
+        width: 150,
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: _filterDecoration,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                day == null ? '$label: any day' : '$label: ${_dayFormat.format(day)}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _filterTextStyle,
               ),
             ),
+            const Icon(Icons.calendar_today_rounded, size: 14, color: AppColors.textMedium),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _searchField() {
+    return Container(
+      width: 200,
+      height: 40,
+      decoration: _filterDecoration,
+      alignment: Alignment.center,
+      child: OnscreenKeyboardTextField(
+        controller: _search,
+        autocorrect: false,
+        enableSuggestions: false,
+        style: _filterTextStyle,
+        decoration: InputDecoration(
+          isDense: true,
+          border: InputBorder.none,
+          hintText: 'Search',
+          hintStyle: const TextStyle(fontSize: 12, color: AppColors.textLight),
+          contentPadding: const EdgeInsets.symmetric(vertical: 10),
+          prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.textMedium),
+          prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+          suffixIcon: _search.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Clear search',
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.close_rounded, size: 16, color: AppColors.textMedium),
+                  onPressed: _search.clear,
+                ),
+          suffixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        ),
+      ),
+    );
+  }
+
+  Widget _filter<T>({
+    required double width,
+    required T value,
+    required Map<T, String> items,
+    required ValueChanged<T> onChanged,
+  }) {
+    return Container(
+      width: width,
+      height: 40,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: _filterDecoration,
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: value,
+          isExpanded: true,
+          items: [
+            for (final entry in items.entries)
+              DropdownMenuItem<T>(
+                value: entry.key,
+                child: Text(entry.value, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          // A null item is a real choice here ("All ..."), so pass it through.
+          onChanged: (v) => onChanged(v as T),
+          style: _filterTextStyle,
+          icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 18, color: AppColors.textMedium),
+          dropdownColor: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildList(bool showModule) {
+    if (_error != null) return ErrorRetry(message: _error!, onRetry: _fetch);
+    if (_loading && _rows.isEmpty) return const Center(child: CircularProgressIndicator());
+    if (_rows.isEmpty) {
+      return const EmptyState(icon: Icons.history_rounded, message: 'No records found');
+    }
+    return Stack(
+      children: [
+        ListView.separated(
+          padding: EdgeInsets.zero,
+          itemCount: _rows.length,
+          separatorBuilder: (_, __) => const Divider(height: 1, color: AppColors.border),
+          itemBuilder: (context, index) => _AuditRow(
+            row: _rows[index],
+            showUser: widget.allUsers,
+            showModule: showModule,
+            onTap: () => AuditDetailDialog.show(context, _rows[index]),
+          ),
+        ),
+        if (_loading)
+          const Positioned(top: 0, left: 0, right: 0, child: LinearProgressIndicator(minHeight: 2)),
+      ],
+    );
+  }
+
+  Widget _buildFooter() {
+    final pages = Paging.pageCount(_total, kAuditPageSize);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.border))),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              _error != null ? '' : Paging.rangeLabel(_page, kAuditPageSize, _total),
+              style: const TextStyle(fontSize: 12, color: AppColors.textMedium),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Previous page',
+            onPressed: _loading || _page <= 1 ? null : () => _fetch(page: _page - 1),
+            icon: const Icon(Icons.chevron_left_rounded),
+          ),
+          Text(
+            '$_page / $pages',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textDark,
+            ),
+          ),
+          IconButton(
+            tooltip: 'Next page',
+            onPressed: _loading || _page >= pages ? null : () => _fetch(page: _page + 1),
+            icon: const Icon(Icons.chevron_right_rounded),
+          ),
         ],
       ),
     );
   }
 }
 
-class _ListHeaderRow extends StatelessWidget {
-  final List<String> columns;
-  const _ListHeaderRow({required this.columns});
+const TextStyle _auditHeaderStyle = TextStyle(
+  fontSize: 11,
+  fontWeight: FontWeight.w700,
+  color: AppColors.textMedium,
+);
+
+const double _kSequenceWidth = 74;
+const double _kResultWidth = 84;
+
+class _AuditHeaderRow extends StatelessWidget {
+  final bool showUser;
+  final bool showModule;
+
+  const _AuditHeaderRow({required this.showUser, required this.showModule});
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: kTextLight.withOpacity(0.2)))),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border))),
       child: Row(
         children: [
-          Expanded(flex: 2, child: Text(columns[0], style: _headerStyle)),
-          Expanded(flex: 3, child: Text(columns[1], style: _headerStyle)),
-          Expanded(flex: 2, child: Text(columns[2], style: _headerStyle)),
-          Expanded(flex: 1, child: Text(columns[3], style: _headerStyle, textAlign: TextAlign.center)),
+          const SizedBox(width: _kSequenceWidth, child: Text('ID', style: _auditHeaderStyle)),
+          const Expanded(flex: 3, child: Text('Time', style: _auditHeaderStyle)),
+          if (showUser) const Expanded(flex: 3, child: Text('User', style: _auditHeaderStyle)),
+          if (showModule) const Expanded(flex: 2, child: Text('Module', style: _auditHeaderStyle)),
+          const Expanded(flex: 4, child: Text('Action', style: _auditHeaderStyle)),
+          const Expanded(flex: 4, child: Text('Details', style: _auditHeaderStyle)),
+          const SizedBox(
+            width: _kResultWidth,
+            child: Text('Result', style: _auditHeaderStyle, textAlign: TextAlign.center),
+          ),
         ],
       ),
     );
   }
-  TextStyle get _headerStyle => TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: kTextDark.withOpacity(0.6));
 }
 
-class _ActivityRow extends StatelessWidget {
-  final Map<String, dynamic> activity;
-  final bool showUser;
+/// The coloured outcome of an audit record (SUCCESS, FAILED, DENIED, ...).
+class AuditResultPill extends StatelessWidget {
+  final String result;
+  final Color color;
 
-  const _ActivityRow({required this.activity, this.showUser = false});
+  const AuditResultPill({super.key, required this.result, required this.color});
 
   @override
   Widget build(BuildContext context) {
-    final action = activity['action'] ?? 'Unknown';
-    final timestamp = activity['timestamp'] != null ? DateFormat('MMM dd, HH:mm').format(DateTime.parse(activity['timestamp'])) : '-';
-    final status = activity['status'] ?? 'Success';
-    final isSuccess = status.toString().toLowerCase() == 'success';
-
-    final displayCol1 = showUser ? (activity['username'] ?? 'ID:${activity['user_id']}') : timestamp;
-    final displayCol3 = showUser ? timestamp : (activity['details'] ?? activity['ip_address'] ?? '-');
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      child: Row(
-        children: [
-          Expanded(flex: 2, child: Text(displayCol1, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: kTextDark))),
-          Expanded(
-            flex: 3,
-            child: Row(
-              children: [
-                Icon(_getActionIcon(action), size: 14, color: kLiquidPrimary.withOpacity(0.7)),
-                const SizedBox(width: 6),
-                Text(action, style: const TextStyle(fontSize: 12, color: kTextDark)),
-              ],
-            ),
-          ),
-          Expanded(flex: 2, child: Text(displayCol3, style: const TextStyle(fontSize: 11, color: kTextLight), overflow: TextOverflow.ellipsis)),
-          Expanded(
-            flex: 1,
-            child: Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: isSuccess ? Colors.green.withOpacity(0.1) : Colors.red.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: isSuccess ? Colors.green.withOpacity(0.2) : Colors.red.withOpacity(0.2)),
-                ),
-                child: Text(
-                  status.toString().toUpperCase(),
-                  style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: isSuccess ? Colors.green.shade700 : Colors.red.shade700),
-                ),
-              ),
-            ),
-          ),
-        ],
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.25)),
+      ),
+      child: Text(
+        result,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: color),
       ),
     );
   }
+}
 
-  IconData _getActionIcon(String action) {
-    final a = action.toLowerCase();
-    if (a.contains('login')) return Icons.login;
-    if (a.contains('logout')) return Icons.logout;
-    if (a.contains('create')) return Icons.add_circle_outline;
-    if (a.contains('update')) return Icons.edit_outlined;
-    if (a.contains('delete')) return Icons.delete_outline;
+class _AuditRow extends StatelessWidget {
+  final Map<String, dynamic> row;
+  final bool showUser;
+  final bool showModule;
+  final VoidCallback onTap;
+
+  const _AuditRow({
+    required this.row,
+    required this.showUser,
+    required this.showModule,
+    required this.onTap,
+  });
+
+  static final DateFormat _timeFormat = DateFormat('dd MMM yyyy, HH:mm');
+
+  static IconData _iconFor(String action) {
+    if (action.contains('login')) return Icons.login_rounded;
+    if (action.contains('logout')) return Icons.logout_rounded;
+    if (action.contains('password')) return Icons.key_rounded;
+    if (action.contains('export')) return Icons.download_rounded;
+    if (action.contains('calibration')) return Icons.tune_rounded;
+    if (action.contains('delete') || action.contains('clear')) return Icons.delete_outline_rounded;
+    if (action.contains('create')) return Icons.add_circle_outline_rounded;
+    if (action.contains('update') || action.contains('change') || action.contains('rename')) {
+      return Icons.edit_outlined;
+    }
+    if (action.contains('sensor') || action.contains('device')) return Icons.sensors_rounded;
     return Icons.circle_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final action = parseString(row['action']).toLowerCase();
+    final at = parseDateTime(row['timestamp']);
+    final time = at == null ? '-' : _timeFormat.format(at);
+    final result = auditResultLabel(row);
+    final role = parseStringOrNull(row['performed_by_role']);
+    final reason = parseStringOrNull(row['reason']);
+    final details = parseStringOrNull(row['error_message']) ??
+        parseStringOrNull(row['details']) ??
+        parseStringOrNull(row['ip_address']) ??
+        '-';
+
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        child: Row(
+          children: [
+            SizedBox(
+              width: _kSequenceWidth,
+              child: Text(
+                parseStringOrNull(row['sequence']) ?? '-',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textMedium,
+                ),
+              ),
+            ),
+            Expanded(
+              flex: 3,
+              child: Text(time, style: const TextStyle(fontSize: 12, color: AppColors.textDark)),
+            ),
+            if (showUser)
+              Expanded(
+                flex: 3,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      auditUserLabel(row),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                    if (role != null)
+                      Text(
+                        AuthService.getRoleDisplayName(role),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 10, color: AppColors.textMedium),
+                      ),
+                  ],
+                ),
+              ),
+            if (showModule)
+              Expanded(
+                flex: 2,
+                child: Text(
+                  auditModuleLabel(row['module']),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textMedium,
+                  ),
+                ),
+              ),
+            Expanded(
+              flex: 4,
+              child: Row(
+                children: [
+                  Icon(_iconFor(action), size: 14, color: AppColors.primary.withValues(alpha: 0.7)),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      auditActionLabel(action),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: AppColors.textDark),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 4,
+              child: Tooltip(
+                message: reason == null ? details : '$details\nReason: $reason',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      details,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, color: AppColors.textMedium),
+                    ),
+                    if (reason != null)
+                      Text(
+                        'Reason: $reason',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontStyle: FontStyle.italic,
+                          color: AppColors.textDark,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(
+              width: _kResultWidth,
+              child: Center(
+                child: AuditResultPill(result: result, color: auditResultColor(result)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

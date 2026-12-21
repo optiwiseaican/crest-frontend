@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import '../services/auth_service.dart';
 import 'package:window_manager/window_manager.dart';
 
-// Theme constants
-const Color kPrimaryColor = Color(0xFF0F50D6);
-const Color kTextDark = Color(0xFF0F172A);
-const Color kTextLight = Color(0xFF94A3B8);
-const Color kTextMedium = Color(0xFF64748B);
+import '../config/app_theme.dart';
+import '../services/auth_service.dart';
+import '../utils/app_log.dart';
+import '../utils/app_navigator.dart';
+import 'change_password_dialog.dart';
+import 'session_header.dart';
 
 class AppSidebar extends StatefulWidget {
   final String currentPage;
@@ -14,11 +14,11 @@ class AppSidebar extends StatefulWidget {
   final Map<String, dynamic>? user;
 
   const AppSidebar({
-    Key? key,
+    super.key,
     required this.currentPage,
     required this.onNavigate,
     this.user,
-  }) : super(key: key);
+  });
 
   @override
   State<AppSidebar> createState() => _AppSidebarState();
@@ -27,65 +27,74 @@ class AppSidebar extends StatefulWidget {
 class _AppSidebarState extends State<AppSidebar> {
   bool _isExpanded = true;
 
+  /// Entries the current user may open. The backend enforces the same
+  /// permission keys; this only hides what would be refused anyway.
   List<_NavItem> get _navItems {
-    final List<_NavItem> items = [
-      _NavItem(Icons.grid_view_rounded, 'Dashboard', '/home'),
-      _NavItem(Icons.show_chart_rounded, 'Data', '/graph'),
-      _NavItem(Icons.notifications_none_rounded, 'Alerts', '/alerts'),
-      _NavItem(Icons.memory_rounded, 'Devices', '/devices'),
-      _NavItem(Icons.fact_check_outlined, 'Audit', '/audit'),
+    bool can(List<String> keys) => AuthService.canAny(keys);
+    return [
+      const _NavItem(Icons.grid_view_rounded, 'Dashboard', '/home'),
+      if (can(const ['view_historical_data']))
+        const _NavItem(Icons.show_chart_rounded, 'Data', '/graph'),
+      if (can(const ['view_alert_history']))
+        const _NavItem(Icons.notifications_none_rounded, 'Alerts', '/alerts'),
+      if (can(const ['view_device_status']))
+        const _NavItem(Icons.memory_rounded, 'Devices', '/devices'),
+      if (can(const ['file_manager_view']))
+        const _NavItem(Icons.folder_copy_outlined, 'Files', '/files'),
+      const _NavItem(Icons.fact_check_outlined, 'Audit', '/audit'),
+      if (can(const ['manage_users']))
+        const _NavItem(Icons.people_outline_rounded, 'Users', '/users'),
+      if (can(const ['assign_roles', 'manage_roles']))
+        const _NavItem(Icons.security_outlined, 'Roles', '/roles'),
+      const _NavItem(Icons.settings_outlined, 'Settings', '/settings'),
     ];
-    
-    if (widget.user != null && AuthService.hasPermission(widget.user!['role'], 'admin')) {
-      items.add(_NavItem(Icons.people_outline_rounded, 'Users', '/users'));
-      items.add(_NavItem(Icons.security_outlined, 'Roles', '/roles'));
-    }
-    
-    items.add(_NavItem(Icons.settings_outlined, 'Settings', '/settings'));
-    return items;
   }
 
   Future<void> _logout() async {
     await AuthService.logout();
-    if (mounted) {
-      Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
-    }
+    goToLogin();
+  }
+
+  Future<void> _changePassword() async {
+    final changed = await ChangePasswordDialog.show(context);
+    if (!mounted || !changed) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Password changed'),
+        backgroundColor: AppColors.success,
+        duration: Duration(seconds: 2),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return AnimatedContainer(
       duration: const Duration(milliseconds: 300),
-      width: _isExpanded ? 240 : 70,
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        border: Border(
-          right: BorderSide(color: Colors.grey.shade200, width: 1),
+      clipBehavior: Clip.hardEdge,
+      width: _isExpanded ? 210 : 70,
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          colors: AppColors.sidebarGradient,
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(2, 0),
-          ),
-        ],
       ),
       child: Column(
         children: [
           // Logo Section
           _buildLogoSection(),
-          
-          const SizedBox(height: 12),
-          
+          const Divider(height: 1, color: AppColors.sidebarDivider),
+          const SizedBox(height: 10),
+
           // Fullscreen Toggle
           _buildFullscreenToggle(),
-          
-          const SizedBox(height: 20),
-          
+          const SizedBox(height: 10),
+
           // Navigation Items
           Expanded(
             child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
               children: _navItems.map((item) => _buildNavItem(item)).toList(),
             ),
           ),
@@ -99,7 +108,7 @@ class _AppSidebarState extends State<AppSidebar> {
 
   Widget _buildLogoSection() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(12),
       child: _isExpanded
           ? Row(
               children: [
@@ -107,21 +116,10 @@ class _AppSidebarState extends State<AppSidebar> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF2563EB), Color(0xFF3B82F6)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF2563EB).withOpacity(0.25),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(9),
                   ),
-                  child: const Icon(Icons.water_drop_rounded, color: Colors.white, size: 22),
+                  child: const Icon(Icons.water_drop_rounded, color: AppColors.sidebarSelected, size: 22),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -133,7 +131,7 @@ class _AppSidebarState extends State<AppSidebar> {
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 16,
-                          color: kTextDark,
+                          color: Colors.white,
                           height: 1.1,
                         ),
                       ),
@@ -141,7 +139,7 @@ class _AppSidebarState extends State<AppSidebar> {
                         'pH Lab',
                         style: TextStyle(
                           fontSize: 12,
-                          color: kTextLight,
+                          color: AppColors.sidebarMuted,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -149,7 +147,7 @@ class _AppSidebarState extends State<AppSidebar> {
                   ),
                 ),
                 IconButton(
-                  icon: const Icon(Icons.menu_open, color: kTextMedium, size: 20),
+                  icon: const Icon(Icons.menu_open, color: AppColors.sidebarAccent, size: 20),
                   onPressed: () => setState(() => _isExpanded = !_isExpanded),
                   tooltip: 'Collapse',
                   padding: EdgeInsets.zero,
@@ -163,25 +161,14 @@ class _AppSidebarState extends State<AppSidebar> {
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF2563EB), Color(0xFF3B82F6)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    shape: BoxShape.circle,
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF2563EB).withOpacity(0.25),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(9),
                   ),
-                  child: const Icon(Icons.water_drop_rounded, color: Colors.white, size: 20),
+                  child: const Icon(Icons.water_drop_rounded, color: AppColors.sidebarSelected, size: 20),
                 ),
                 const SizedBox(height: 8),
                 IconButton(
-                  icon: const Icon(Icons.menu, color: kTextMedium, size: 20),
+                  icon: const Icon(Icons.menu, color: AppColors.sidebarAccent, size: 20),
                   onPressed: () => setState(() => _isExpanded = !_isExpanded),
                   tooltip: 'Expand',
                   padding: EdgeInsets.zero,
@@ -207,20 +194,32 @@ class _AppSidebarState extends State<AppSidebar> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 200),
             padding: EdgeInsets.symmetric(
-              horizontal: _isExpanded ? 16 : 12,
+              horizontal: _isExpanded ? 6 : 14,
               vertical: 12,
             ),
             decoration: BoxDecoration(
-              color: isActive ? kPrimaryColor.withOpacity(0.1) : Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
+              color: isActive ? AppColors.sidebarSelected : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // White marker on the left of the current page.
+                if (_isExpanded) ...[
+                  Container(
+                    width: 3,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: isActive ? Colors.white : Colors.transparent,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 9),
+                ],
                 Icon(
                   item.icon,
                   size: 20,
-                  color: isActive ? kPrimaryColor : kTextMedium,
+                  color: isActive ? Colors.white : AppColors.sidebarText,
                 ),
                 if (_isExpanded) ...[
                   const SizedBox(width: 12),
@@ -228,8 +227,8 @@ class _AppSidebarState extends State<AppSidebar> {
                     child: Text(
                       item.label,
                       style: TextStyle(
-                        color: isActive ? kPrimaryColor : kTextDark,
-                        fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
+                        color: isActive ? Colors.white : AppColors.sidebarText,
+                        fontWeight: isActive ? FontWeight.w700 : FontWeight.w600,
                         fontSize: 14,
                       ),
                       overflow: TextOverflow.ellipsis,
@@ -246,7 +245,7 @@ class _AppSidebarState extends State<AppSidebar> {
 
   Widget _buildFullscreenToggle() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Tooltip(
         message: _isExpanded ? '' : 'Toggle Fullscreen',
         child: InkWell(
@@ -254,13 +253,13 @@ class _AppSidebarState extends State<AppSidebar> {
           borderRadius: BorderRadius.circular(12),
           child: Container(
             padding: EdgeInsets.symmetric(
-              horizontal: _isExpanded ? 16 : 12,
-              vertical: 10,
+              horizontal: _isExpanded ? 16 : 14,
+              vertical: 9,
             ),
             decoration: BoxDecoration(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: kTextLight.withOpacity(0.3), width: 1),
+              color: AppColors.sidebarPanel,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppColors.sidebarPanelBorder),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
@@ -268,7 +267,7 @@ class _AppSidebarState extends State<AppSidebar> {
                 Icon(
                   Icons.fullscreen,
                   size: 18,
-                  color: kTextMedium,
+                  color: AppColors.sidebarAccent,
                 ),
                 if (_isExpanded) ...[
                   const SizedBox(width: 12),
@@ -276,8 +275,8 @@ class _AppSidebarState extends State<AppSidebar> {
                     child: Text(
                       'Fullscreen',
                       style: TextStyle(
-                        color: kTextDark,
-                        fontWeight: FontWeight.w500,
+                        color: AppColors.sidebarText,
+                        fontWeight: FontWeight.w600,
                         fontSize: 13,
                       ),
                       overflow: TextOverflow.ellipsis,
@@ -296,36 +295,60 @@ class _AppSidebarState extends State<AppSidebar> {
     try {
       final isFull = await windowManager.isFullScreen();
       await windowManager.setFullScreen(!isFull);
-    } catch (_) {}
+    } catch (e) {
+      AppLog.w('Could not toggle fullscreen', e);
+    }
   }
 
   Widget _buildUserSection() {
-    final username = widget.user?['username'] ?? 'User';
-    final role = widget.user?['role'] ?? 'user';
-    
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: Colors.grey.shade200, width: 1),
+    final username = _displayName(widget.user);
+    final role = AuthService.getRoleDisplayName(widget.user?['role']?.toString());
+    final initial = SessionHeader.initialOf(username);
+
+    final avatar = CircleAvatar(
+      radius: 16,
+      backgroundColor: AppColors.sidebarSelected,
+      child: Text(
+        initial,
+        style: const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w600,
+          fontSize: 14,
         ),
+      ),
+    );
+
+    final passwordButton = IconButton(
+      icon: const Icon(Icons.key_outlined, size: 18, color: AppColors.sidebarAccent),
+      onPressed: _changePassword,
+      tooltip: 'Change password',
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+    );
+
+    final logoutButton = IconButton(
+      icon: const Icon(Icons.logout, size: 18, color: Color(0xFFFCA5A5)),
+      onPressed: _logout,
+      tooltip: 'Logout',
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+    );
+
+    return Container(
+      margin: const EdgeInsets.all(10),
+      padding: _isExpanded
+          ? const EdgeInsets.fromLTRB(10, 8, 4, 8)
+          : const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.sidebarPanel,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.sidebarPanelBorder),
       ),
       child: _isExpanded
           ? Row(
               children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: kPrimaryColor.withOpacity(0.1),
-                  child: Text(
-                    username[0].toUpperCase(),
-                    style: const TextStyle(
-                      color: kPrimaryColor,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
+                avatar,
+                const SizedBox(width: 8),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -335,7 +358,7 @@ class _AppSidebarState extends State<AppSidebar> {
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
-                          color: kTextDark,
+                          color: Colors.white,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -343,48 +366,34 @@ class _AppSidebarState extends State<AppSidebar> {
                         role,
                         style: const TextStyle(
                           fontSize: 11,
-                          color: kTextMedium,
+                          color: AppColors.sidebarAccent,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
-                IconButton(
-                  icon: const Icon(Icons.logout, size: 18, color: kTextMedium),
-                  onPressed: _logout,
-                  tooltip: 'Logout',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                ),
+                passwordButton,
+                logoutButton,
               ],
             )
           : Column(
               children: [
-                CircleAvatar(
-                  radius: 16,
-                  backgroundColor: kPrimaryColor.withOpacity(0.1),
-                  child: Text(
-                    username[0].toUpperCase(),
-                    style: const TextStyle(
-                      color: kPrimaryColor,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
-                    ),
-                  ),
-                ),
+                avatar,
                 const SizedBox(height: 8),
-                IconButton(
-                  icon: const Icon(Icons.logout, size: 18, color: kTextMedium),
-                  onPressed: _logout,
-                  tooltip: 'Logout',
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
-                ),
+                passwordButton,
+                logoutButton,
               ],
             ),
     );
+  }
+
+  static String _displayName(Map<String, dynamic>? user) {
+    for (final key in const ['username', 'full_name']) {
+      final value = user?[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty) return value;
+    }
+    return 'User';
   }
 }
 
@@ -393,5 +402,5 @@ class _NavItem {
   final String label;
   final String route;
 
-  _NavItem(this.icon, this.label, this.route);
+  const _NavItem(this.icon, this.label, this.route);
 }

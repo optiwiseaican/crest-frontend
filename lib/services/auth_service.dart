@@ -1,624 +1,521 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../models/password_policy.dart';
+import '../state/device_store.dart';
+import '../utils/app_log.dart';
+import '../utils/json_parse.dart';
 import '../utils/session_manager.dart';
+import 'api_client.dart';
+import 'websocket_service.dart';
 
+/// Authentication, the current user and their permissions.
+///
+/// Everything is held in memory only: closing the app logs the user out, and
+/// nothing sensitive (token, user record, permissions) is written to disk or
+/// to the log.
+///
+/// Error convention:
+///  * `login`, `createUser`, `updateUser`, `updateUserStatus`, `deleteUser`
+///    and `refreshSession` never throw; they return `{'success': bool,
+///    'error': String?}` with a message that is safe to show.
+///  * every other call throws [ApiException].
 class AuthService {
-  static const String baseUrl = 'http://localhost:8000';
-  static Future<SharedPreferences> get _storage async => await SharedPreferences.getInstance();
+  const AuthService._();
 
-  static const String _tokenKey = 'auth_token';
-  static const String _userKey = 'user_data';
-  static const String _sessionTimeoutKey = 'session_timeout';
-  static const String _expiresAtKey = 'expires_at';
+  // Keys written by older versions of the app; removed on startup.
+  static const List<String> _legacyPrefKeys = [
+    'auth_token',
+    'user_data',
+    'session_timeout',
+    'expires_at',
+  ];
 
-  static String? _cachedToken;
-  static Map<String, dynamic>? _cachedUser;
+  static Map<String, dynamic>? _user;
+  static Set<String> _permissions = <String>{};
+  static bool _mustChangePassword = false;
+  static bool _sessionEnding = false;
 
-  static String _parseError(dynamic errorBody, int statusCode) {
+  /// Display names of roles, filled from the roles API when it is loaded.
+  static final Map<String, String> _roleDisplayNames = {
+    'admin': 'Admin',
+    'lab_manager': 'Lab User',
+    'viewer': 'Viewer',
+  };
+
+  // ---------------------------------------------------------------------------
+  // State
+  // ---------------------------------------------------------------------------
+
+  /// Call once at startup: removes credentials an older build left on disk.
+  static Future<void> init() async {
     try {
-      final error = jsonDecode(errorBody);
-
-      if (error is List) {
-        final errorMessages = (error as List)
-            .map((e) {
-          if (e is Map && e.containsKey('msg')) {
-            return e['msg'].toString();
-          }
-          return e.toString();
-        })
-            .join(', ');
-        return errorMessages;
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in _legacyPrefKeys) {
+        if (prefs.containsKey(key)) await prefs.remove(key);
       }
-
-      if (error is Map && error.containsKey('detail')) {
-        return error['detail'].toString();
-      }
-
-      return 'Operation failed: $statusCode';
     } catch (e) {
-      return 'Operation failed: $statusCode';
+      AppLog.w('Could not clear legacy credentials', e);
     }
   }
 
-  static Future<Map<String, dynamic>> login(String username, String password) async {
-    try {
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/auth/login'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({
-          'username': username,
-          'password': password,
-        }),
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-
-        _cachedToken = data['access_token'];
-        _cachedUser = data['user'];
-
-
-        // Store authentication data
-        final prefs = await _storage;
-        await prefs.setString(_tokenKey, data['access_token']);
-        await prefs.setString(_userKey, jsonEncode(data['user']));
-        await prefs.setString(_sessionTimeoutKey, data['session_timeout'].toString());
-        await prefs.setString(_expiresAtKey, data['expires_at']);
-
-        // Clear permission cache to force reload with new user
-        clearPermissionCache();
-
-        // Start session monitoring
-        print('🚀 Starting session monitoring after login...');
-        SessionManager().startSession(
-          sessionTimeout: data['session_timeout'],
-          expiresAt: data['expires_at'],
-        );
-
-        return {
-          'success': true,
-          'user': data['user'],
-          'token': data['access_token'],
-          'session_timeout': data['session_timeout'],
-          'expires_at': data['expires_at'],
-        };
-      } else {
-        return {
-          'success': false,
-          'error': _parseError(response.body, response.statusCode),
-        };
-      }
-    } catch (e) {
-      return {
-        'success': false,
-        'error': 'Connection error: $e',
-      };
-    }
-  }
-
-  static Future<void> logout() async {
-    try {
-      _cachedToken = null;
-      _cachedUser = null;
-      final token = await getToken();
-      if (token != null) {
-        await http.post(
-          Uri.parse('$baseUrl/api/auth/logout'),
-          headers: {
-            'Authorization': 'Bearer $token',
-          },
-        );
-      }
-    } catch (e) {
-      print('Logout error: $e');
-    } finally {
-      // Clear all stored data
-      final prefs = await _storage;
-      await prefs.remove(_tokenKey);
-      await prefs.remove(_userKey);
-      await prefs.remove(_sessionTimeoutKey);
-      await prefs.remove(_expiresAtKey);
-      
-      // Clear permission cache
-      clearPermissionCache();
-    }
-  }
-
-  static Future<String?> getToken2() async {
-    final prefs = await _storage;
-    return prefs.getString(_tokenKey);
-  }
-
-  static Future<String?> getToken() async {
-    if (_cachedToken != null) return _cachedToken;
-    final prefs = await _storage;
-    _cachedToken = prefs.getString(_tokenKey);
-    return _cachedToken;
-  }
-
-  static Future<int?> getSessionTimeout() async {
-    final prefs = await _storage;
-    final timeout = prefs.getString(_sessionTimeoutKey);
-    return timeout != null ? int.tryParse(timeout) : null;
-  }
-
-  static Future<String?> getExpiresAt() async {
-    final prefs = await _storage;
-    return prefs.getString(_expiresAtKey);
-  }
-
-  static Future<bool> isLoggedIn() async {
-    final token = await getToken();
+  static bool get isAuthenticated {
+    final token = ApiClient.authToken;
     return token != null && token.isNotEmpty;
   }
 
-  static Future<Map<String, dynamic>?> getCurrentUser2() async {
-    try {
-      final prefs = await _storage;
-      final userJson = prefs.getString(_userKey);
-      if (userJson != null) {
-        return Map<String, dynamic>.from(jsonDecode(userJson));
-      }
-    } catch (e) {
-      print('Get user error: $e');
+  /// The access token, for the rare widget that must build a raw request.
+  static String? get token => ApiClient.authToken;
+
+  static Map<String, dynamic>? get currentUser => _user;
+
+  static int? get currentUserId => parseIntOrNull(_user?['id']);
+
+  /// True when the backend requires a new password before normal use.
+  static bool get mustChangePassword => _mustChangePassword;
+
+  /// Permission keys granted to the current user by their role.
+  static Set<String> get permissions => Set.unmodifiable(_permissions);
+
+  /// Whether the current user holds [permissionKey] (e.g. `perform_calibration`).
+  /// The backend enforces the same keys; this only decides what the UI offers.
+  static bool can(String permissionKey) => _permissions.contains(permissionKey);
+
+  static bool canAny(Iterable<String> permissionKeys) => permissionKeys.any(_permissions.contains);
+
+  static Future<String?> getToken() async => ApiClient.authToken;
+
+  static Future<bool> isLoggedIn() async => isAuthenticated;
+
+  static Future<Map<String, dynamic>?> getCurrentUser() async => _user;
+
+  static void _setUser(Map<String, dynamic> user) {
+    _user = Map<String, dynamic>.from(user);
+    if (user['permissions'] is List) {
+      _permissions = parseStringList(user['permissions']).toSet();
     }
-    return null;
+    _mustChangePassword = parseBool(user['must_change_password']);
   }
 
-  static Future<Map<String, dynamic>?> getCurrentUser() async {
-    if (_cachedUser != null) return _cachedUser;
-
-    try {
-      final prefs = await _storage;
-      final userJson = prefs.getString(_userKey);
-      if (userJson != null) {
-        _cachedUser = Map<String, dynamic>.from(jsonDecode(userJson));
-        return _cachedUser;
-      }
-    } catch (e) {
-      print('Get user error: $e');
-    }
-    return null;
+  static void _clearLocalState() {
+    ApiClient.authToken = null;
+    _user = null;
+    _permissions = <String>{};
+    _mustChangePassword = false;
+    SessionManager().stopSession();
+    WSService.I.stop();
+    DeviceStore.I.clear();
   }
 
+  // ---------------------------------------------------------------------------
+  // Login / logout / session
+  // ---------------------------------------------------------------------------
+
+  /// Whether the first administrator still has to be created:
+  /// `{setup_required: bool, password_rules: String}`. Needs no login.
+  /// Throws [ApiException] (e.g. when the instrument service is unreachable).
+  static Future<Map<String, dynamic>> getSetupStatus() async {
+    final data = asJsonMap(await ApiClient.get(
+      '/api/auth/setup-status',
+      auth: false,
+      timeout: const Duration(seconds: 5),
+    ));
+    return {
+      'setup_required': parseBool(data['setup_required']),
+      'password_rules': parseString(data['password_rules']),
+    };
+  }
+
+  /// Creates the first administrator; works only while there are no accounts.
+  /// Returns `{message, username}`. Throws [ApiException]: 400 with what is
+  /// wrong with the values, 409 when the system is already set up.
+  static Future<Map<String, dynamic>> createFirstAdministrator({
+    required String username,
+    required String fullName,
+    required String email,
+    required String password,
+  }) async =>
+      asJsonMap(await ApiClient.post('/api/auth/setup', auth: false, body: {
+        'username': username.trim(),
+        'email': email.trim(),
+        'full_name': fullName.trim(),
+        'password': password,
+      }));
+
+  static Future<Map<String, dynamic>> login(String username, String password) async {
+    try {
+      final data = asJsonMap(await ApiClient.post(
+        '/api/auth/login',
+        auth: false,
+        body: {'username': username.trim(), 'password': password},
+      ));
+
+      final accessToken = parseStringOrNull(data['access_token']);
+      if (accessToken == null) {
+        return {'success': false, 'error': 'Unexpected response from the instrument service.'};
+      }
+
+      final sessionTimeout = parseInt(data['session_timeout'], fallback: 3600);
+      final expiresAt = parseString(data['expires_at']);
+
+      _sessionEnding = false;
+      ApiClient.authToken = accessToken;
+      _setUser(asJsonMap(data['user']));
+      if (data.containsKey('must_change_password')) {
+        _mustChangePassword = parseBool(data['must_change_password']);
+      }
+
+      SessionManager().startSession(sessionTimeout: sessionTimeout, expiresAt: expiresAt);
+      WSService.I.start();
+
+      return {
+        'success': true,
+        'user': _user,
+        'session_timeout': sessionTimeout,
+        'expires_at': expiresAt,
+        'must_change_password': _mustChangePassword,
+        // "Your password expires in 3 days" - null when there is nothing to say.
+        'password_expiry_warning': parseStringOrNull(data['password_expiry_warning']),
+        'password_expires_in_days': parseIntOrNull(data['password_expires_in_days']),
+      };
+    } on ApiException catch (e) {
+      return {'success': false, 'error': e.userMessage, 'status': e.statusCode};
+    }
+  }
+
+  /// Logs out. Local state is cleared first, so the app is logged out even if
+  /// the backend cannot be reached.
+  static Future<void> logout() async {
+    final oldToken = ApiClient.authToken;
+    _sessionEnding = true; // a late 401 from an in-flight request must not navigate
+    _clearLocalState();
+
+    if (oldToken != null && oldToken.isNotEmpty) {
+      try {
+        await ApiClient.post(
+          '/api/auth/logout',
+          tokenOverride: oldToken,
+          endSessionOn401: false,
+          timeout: const Duration(seconds: 4),
+        );
+      } on ApiException catch (e) {
+        AppLog.w('Logout request failed', e.statusCode);
+      }
+    }
+  }
+
+  /// Ends the session locally and sends the user to the login screen exactly
+  /// once. Called on a 401, on WebSocket close 4401 and on expiry.
+  static Future<void> handleSessionEnded({String? message}) async {
+    if (_sessionEnding) return;
+    _sessionEnding = true;
+
+    final hadSession = isAuthenticated;
+    SessionManager.lastEndMessage =
+        message ?? 'Your session has ended. Please log in again.';
+    _clearLocalState();
+    if (hadSession) SessionManager().notifySessionEnded();
+  }
+
+  /// `{valid, remaining_seconds, ...}` from the backend, `{valid: false}` when
+  /// the session is over, or null when the backend could not be asked.
   static Future<Map<String, dynamic>?> getSessionStatus() async {
+    if (!isAuthenticated) return {'valid': false};
     try {
-      final token = await getToken();
-      if (token == null) return null;
-
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/auth/session/status'),
-        headers: {
-          'Authorization': 'Bearer $token',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body);
-      } else if (response.statusCode == 401) {
-        // Session expired
-        return {
-          'valid': false,
-          'expired': true,
-          'remaining_seconds': 0,
-        };
-      }
-    } catch (e) {
-      print('Get session status error: $e');
+      return asJsonMap(await ApiClient.get('/api/auth/session/status', endSessionOn401: false));
+    } on ApiException catch (e) {
+      if (e.statusCode == 401) return {'valid': false, 'expired': true, 'remaining_seconds': 0};
+      return null;
     }
-    return null;
   }
 
   static Future<Map<String, dynamic>> refreshSession() async {
+    if (!isAuthenticated) return {'success': false, 'error': 'You are not logged in.'};
     try {
-      final token = await getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
+      final data = asJsonMap(await ApiClient.post('/api/auth/session/refresh'));
+      final accessToken = parseStringOrNull(data['access_token']);
+      if (accessToken == null) {
+        return {'success': false, 'error': 'Unexpected response from the instrument service.'};
       }
+      final sessionTimeout = parseInt(data['session_timeout'], fallback: 3600);
+      final expiresAt = parseString(data['expires_at']);
 
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/auth/session/refresh'),
-        headers: {
-          'Authorization': 'Bearer $token',
-        },
+      ApiClient.authToken = accessToken;
+      SessionManager().startSession(
+        sessionTimeout: sessionTimeout,
+        expiresAt: expiresAt,
+        isRefresh: true,
       );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-
-        // Update cached values
-        _cachedToken = data['access_token'];
-
-        // Store new authentication data
-        final prefs = await _storage;
-        await prefs.setString(_tokenKey, data['access_token']);
-        await prefs.setString(_sessionTimeoutKey, data['session_timeout'].toString());
-        await prefs.setString(_expiresAtKey, data['expires_at']);
-
-        return {
-          'success': true,
-          'token': data['access_token'],
-          'session_timeout': data['session_timeout'],
-          'expires_at': data['expires_at'],
-        };
-      } else {
-        return {
-          'success': false,
-          'error': _parseError(response.body, response.statusCode),
-        };
-      }
-    } catch (e) {
-      return {
-        'success': false,
-        'error': 'Connection error: $e',
-      };
+      return {'success': true, 'session_timeout': sessionTimeout, 'expires_at': expiresAt};
+    } on ApiException catch (e) {
+      return {'success': false, 'error': e.userMessage, 'status': e.statusCode};
     }
   }
 
-
+  /// Reloads the current user (and permissions) from the backend. Returns the
+  /// cached user when the backend cannot be reached, null when logged out.
   static Future<Map<String, dynamic>?> getUser() async {
+    if (!isAuthenticated) return null;
     try {
-      final token = await getToken();
-      if (token == null) return null;
-
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/auth/me'),
-        headers: {
-          'Authorization': 'Bearer $token',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        final user = jsonDecode(response.body);
-        final prefs = await _storage;
-        await prefs.setString(_userKey, jsonEncode(user));
-        return user;
-      } else if (response.statusCode == 401) {
-        // Session expired, clear storage
-        await logout();
-        return null;
-      }
-    } catch (e) {
-      print('Get user error: $e');
+      final user = asJsonMap(await ApiClient.get('/api/auth/me'));
+      if (user.isNotEmpty) _setUser(user);
+      return _user;
+    } on ApiException catch (e) {
+      if (e.isUnauthorized) return null;
+      return _user;
     }
-    return null;
   }
 
+  // ---------------------------------------------------------------------------
+  // Passwords
+  // ---------------------------------------------------------------------------
+
+  /// Changes the logged-in user's password. Throws [ApiException].
+  static Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await ApiClient.post('/api/auth/change-password', body: {
+      'current_password': currentPassword,
+      'new_password': newPassword,
+    });
+    _mustChangePassword = false;
+    _user?['must_change_password'] = false;
+  }
+
+  /// Confirms the logged-in user's password before a sensitive action; the
+  /// confirmation is valid for a few minutes on the backend. Throws
+  /// [ApiException]: 400 "Incorrect password." when it is wrong.
+  static Future<void> reauthenticate(String password) async {
+    await ApiClient.post('/api/auth/reauthenticate', body: {'password': password});
+  }
+
+  /// Sets another user's password (needs `manage_users`). The password is
+  /// temporary: the user is signed out and must replace it at next login.
+  /// [reason] is mandatory on the backend (10-500 characters).
+  /// Throws [ApiException].
+  static Future<void> adminResetPassword(int userId, String newPassword, {String? reason}) async {
+    await ApiClient.put('/api/auth/users/$userId/password', body: {
+      'new_password': newPassword,
+      if (_hasText(reason)) 'reason': reason!.trim(),
+    });
+  }
+
+  /// The password and lockout rules in force: `{settings, limits, description}`.
+  /// Any signed-in user may read them. Throws [ApiException].
+  static Future<PasswordPolicy> getPasswordPolicy() async =>
+      PasswordPolicy.fromJson(asJsonMap(await ApiClient.get('/api/auth/password-policy')));
+
+  /// The sentence describing the password rules, for helper text under a
+  /// password field. Null when it could not be loaded - the backend still
+  /// validates the password and explains a refusal.
+  static Future<String?> getPasswordPolicyDescription() async {
+    try {
+      final description = (await getPasswordPolicy()).description;
+      return description.isEmpty ? null : description;
+    } on ApiException catch (e) {
+      AppLog.w('Could not load the password policy', e.statusCode);
+      return null;
+    }
+  }
+
+  /// Changes policy values (needs `manage_users`). Send only the keys that
+  /// changed; [reason] is mandatory (10-500 characters). Returns the settings
+  /// now in force. Throws [ApiException].
+  static Future<Map<String, dynamic>> updatePasswordPolicy({
+    required String reason,
+    required Map<String, dynamic> settings,
+  }) async {
+    final data = asJsonMap(await ApiClient.put('/api/auth/password-policy', body: {
+      'reason': reason.trim(),
+      'settings': settings,
+    }));
+    return asJsonMap(data['settings']);
+  }
+
+  static bool _hasText(String? value) => value != null && value.trim().isNotEmpty;
+
+  // ---------------------------------------------------------------------------
+  // Users (need `manage_users`)
+  // ---------------------------------------------------------------------------
+
+  /// Throws [ApiException] - an empty list really means "no users".
   static Future<List<Map<String, dynamic>>> getAllUsers() async {
-    try {
-      final token = await getToken();
-      if (token == null) return [];
-
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/auth/users'),
-        headers: {
-          'Authorization': 'Bearer $token',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data is Map && data.containsKey('users')) {
-          return List<Map<String, dynamic>>.from(data['users']);
-        }
-        return [];
-      }
-    } catch (e) {
-      print('Get users error: $e');
-    }
-    return [];
+    final data = asJsonMap(await ApiClient.get('/api/auth/users'));
+    return [for (final u in asJsonList(data['users'])) if (u is Map) asJsonMap(u)];
   }
 
+  /// Throws [ApiException].
   static Future<Map<String, int>> getUserStats() async {
-    try {
-      final token = await getToken();
-      if (token == null) return {};
-
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/auth/users/stats'),
-        headers: {
-          'Authorization': 'Bearer $token',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return {
-          'total_users': data['total_users'] ?? 0,
-          'active_users': data['active_users'] ?? 0,
-          'biometric_enrolled': data['biometric_enrolled'] ?? 0,
-          'admins': data['admins'] ?? 0,
-        };
-      }
-    } catch (e) {
-      print('Get user stats error: $e');
-    }
-    return {};
+    final data = asJsonMap(await ApiClient.get('/api/auth/users/stats'));
+    return {
+      'total_users': parseInt(data['total_users']),
+      'active_users': parseInt(data['active_users']),
+      'biometric_enrolled': parseInt(data['biometric_enrolled']),
+      'admins': parseInt(data['admins']),
+    };
   }
 
+  /// [role] is a role name from the roles API (`admin`, `lab_manager`,
+  /// `viewer` or a custom role); alternatively pass [roleId].
   static Future<Map<String, dynamic>> createUser({
     required String username,
     required String email,
     required String password,
-    required String role,
+    String? role,
+    int? roleId,
     String? fullName,
     int? sessionTimeout,
     bool? enableBiometric,
-  }) async {
-    try {
-      final token = await getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/auth/users'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({
-          'username': username,
-          'email': email,
+  }) =>
+      _result(() async {
+        final data = await ApiClient.post('/api/auth/users', body: {
+          'username': username.trim(),
+          'email': email.trim(),
           'password': password,
-          'role': role,
+          if (role != null) 'role': role,
+          if (roleId != null) 'role_id': roleId,
           if (fullName != null) 'full_name': fullName,
           if (sessionTimeout != null) 'session_timeout': sessionTimeout,
           if (enableBiometric != null) 'enable_biometric': enableBiometric,
-        }),
-      );
+        });
+        return {'user': data};
+      });
 
-      if (response.statusCode == 200 || response.statusCode == 201) {
-        final data = jsonDecode(response.body);
-        return {
-          'success': true,
-          'user': data,
-        };
-      } else {
-        return {
-          'success': false,
-          'error': _parseError(response.body, response.statusCode),
-        };
-      }
-    } catch (e) {
-      return {
-        'success': false,
-        'error': 'Connection error: $e',
-      };
-    }
-  }
-
+  /// Sends only the fields that are passed. Changing `sessionTimeout`, `role`
+  /// or `isActive` ends that user's sessions, so pass them only when changed.
+  /// [reason] is mandatory on the backend (10-500 characters).
   static Future<Map<String, dynamic>> updateUser({
     required int userId,
     String? fullName,
     String? email,
     String? role,
+    int? roleId,
     int? sessionTimeout,
     bool? biometricEnrolled,
     bool? isActive,
-  }) async {
+    String? reason,
+  }) =>
+      _result(() async {
+        final data = asJsonMap(await ApiClient.put('/api/auth/users/$userId', body: {
+          if (fullName != null) 'full_name': fullName,
+          if (email != null) 'email': email.trim(),
+          if (role != null) 'role': role,
+          if (roleId != null) 'role_id': roleId,
+          if (sessionTimeout != null) 'session_timeout': sessionTimeout,
+          if (biometricEnrolled != null) 'biometric_enrolled': biometricEnrolled,
+          if (isActive != null) 'is_active': isActive,
+          if (_hasText(reason)) 'reason': reason!.trim(),
+        }));
+        return {'user': data['user']};
+      });
+
+  /// [reason] is mandatory on the backend (10-500 characters).
+  static Future<Map<String, dynamic>> updateUserStatus(
+    int userId,
+    bool isActive, {
+    String? reason,
+  }) =>
+      _result(() async {
+        await ApiClient.put('/api/auth/users/$userId/status', query: {
+          'is_active': isActive,
+          if (_hasText(reason)) 'reason': reason!.trim(),
+        });
+        return const {};
+      });
+
+  /// Removes a lockout and resets the failed-login counter. [reason] is
+  /// mandatory (10-500 characters). Throws [ApiException]; 409 when the
+  /// account is not locked.
+  static Future<void> unlockUser(int userId, String reason) async {
+    await ApiClient.post('/api/auth/users/$userId/unlock', body: {'reason': reason.trim()});
+  }
+
+  /// Every time the account was locked or unlocked, newest first:
+  /// `{event_type, attempt_count, reason, created_at, performed_by_username}`.
+  /// Throws [ApiException].
+  static Future<List<Map<String, dynamic>>> getLockEvents(int userId) async {
+    final data = asJsonMap(await ApiClient.get('/api/auth/users/$userId/lock-events'));
+    return [for (final e in asJsonList(data['events'])) if (e is Map) asJsonMap(e)];
+  }
+
+  /// The backend answers 409 for a user with history; deactivate them instead.
+  static Future<Map<String, dynamic>> deleteUser(int userId) => _result(() async {
+        await ApiClient.delete('/api/auth/users/$userId');
+        return const {};
+      });
+
+  static Future<Map<String, dynamic>> _result(
+    Future<Map<String, dynamic>> Function() action,
+  ) async {
     try {
-      final token = await getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final body = <String, dynamic>{};
-      if (fullName != null) body['full_name'] = fullName;
-      if (email != null) body['email'] = email;
-      if (role != null) body['role'] = role;
-      if (sessionTimeout != null) body['session_timeout'] = sessionTimeout;
-      if (biometricEnrolled != null) body['biometric_enrolled'] = biometricEnrolled;
-      if (isActive != null) body['is_active'] = isActive;
-
-      final response = await http.put(
-        Uri.parse('$baseUrl/api/auth/users/$userId'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode(body),
-      );
-
-      if (response.statusCode == 200) {
-        return {'success': true};
-      } else {
-        return {
-          'success': false,
-          'error': _parseError(response.body, response.statusCode),
-        };
-      }
-    } catch (e) {
-      return {
-        'success': false,
-        'error': 'Connection error: $e',
-      };
+      return {'success': true, ...await action()};
+    } on ApiException catch (e) {
+      return {'success': false, 'error': e.userMessage, 'status': e.statusCode};
     }
   }
 
-  static Future<Map<String, dynamic>> updateUserStatus(int userId, bool isActive) async {
-    try {
-      final token = await getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
+  // ---------------------------------------------------------------------------
+  // Permissions
+  // ---------------------------------------------------------------------------
 
-      final response = await http.put(
-        Uri.parse('$baseUrl/api/auth/users/$userId/status?is_active=$isActive'),
-        headers: {
-          'Authorization': 'Bearer $token',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        return {'success': true};
-      } else {
-        return {
-          'success': false,
-          'error': _parseError(response.body, response.statusCode),
-        };
-      }
-    } catch (e) {
-      return {
-        'success': false,
-        'error': 'Connection error: $e',
-      };
-    }
-  }
-
-  static Future<Map<String, dynamic>> deleteUser(int userId) async {
-    try {
-      final token = await getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final response = await http.delete(
-        Uri.parse('$baseUrl/api/auth/users/$userId'),
-        headers: {
-          'Authorization': 'Bearer $token',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        return {'success': true};
-      } else {
-        return {
-          'success': false,
-          'error': _parseError(response.body, response.statusCode),
-        };
-      }
-    } catch (e) {
-      return {
-        'success': false,
-        'error': 'Connection error: $e',
-      };
-    }
-  }
-
-  // Cache for user permissions (loaded from API)
-  static List<String>? _cachedPermissions;
-  static int? _cachedUserId;
-
-  /// Load user permissions from API based on their role
+  /// Permission keys of the current user (from login / `/me`).
   static Future<List<String>> getUserPermissions() async {
-    try {
-      final user = await getCurrentUser();
-      if (user == null) return [];
-
-      final userId = user['id'];
-      
-      // Return cached permissions if available for this user
-      if (_cachedUserId == userId && _cachedPermissions != null) {
-        return _cachedPermissions!;
-      }
-
-      final token = await getToken();
-      if (token == null) return [];
-
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/auth/users/$userId/permissions'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final permissions = List<String>.from(data['permissions'] ?? []);
-        
-        print('✅ Loaded ${permissions.length} permissions for user $userId: $permissions');
-        
-        // Cache the permissions
-        _cachedUserId = userId;
-        _cachedPermissions = permissions;
-        
-        return permissions;
-      } else {
-        print('❌ Failed to load permissions: ${response.statusCode} - ${response.body}');
-        return [];
-      }
-    } catch (e) {
-      print('❌ Error loading permissions: $e');
-      return [];
-    }
+    if (_permissions.isEmpty && isAuthenticated) await getUser();
+    return _permissions.toList();
   }
 
-  /// Clear permission cache (call after login/logout/role change)
-  static void clearPermissionCache() {
-    _cachedPermissions = null;
-    _cachedUserId = null;
-  }
-
-  /// Check if current user has a specific permission (dynamic from API)
+  /// Async form of [can], kept for existing call sites.
   static Future<bool> hasSpecificPermission(String permission) async {
-    final permissions = await getUserPermissions();
-    return permissions.contains(permission);
+    if (_permissions.isEmpty && isAuthenticated) await getUser();
+    return can(permission);
   }
 
-  /// Legacy hardcoded permission check (DEPRECATED - for backward compatibility only)
-  static bool hasSpecificPermissionLegacy(String role, String permission) {
-    const rolePermissions = {
-      'viewer': {
-        'view_live_data', 'view_historical_data', 'view_device_status',
-        'view_calibration_reports', 'view_audit_trail'
-      },
-      'operator': {
-        'view_live_data', 'view_historical_data', 'view_device_status',
-        'view_calibration_reports', 'view_audit_trail', 'perform_calibration',
-        'add_sample_metadata', 'export_data', 'reconnect_sensor',
-        'acknowledge_alerts', 'print_reports'
-      },
-      'admin': {
-        'view_live_data', 'view_historical_data', 'view_device_status',
-        'view_calibration_reports', 'view_audit_trail', 'perform_calibration',
-        'add_sample_metadata', 'export_data', 'reconnect_sensor',
-        'acknowledge_alerts', 'manage_users', 'assign_roles',
-        'configure_device', 'print_reports', 'firmware_update'
-      }
-    };
-    return rolePermissions[role]?.contains(permission) ?? false;
-  }
-
-  /// Check if user has required role level (hierarchical)
-  static bool hasPermission(String userRole, String requiredRole) {
-    const roleHierarchy = {
-      'viewer': 1,
-      'operator': 2,
-      'lab_tech': 2,
-      'admin': 3,
-      'super_admin': 4,
-    };
-
-    final userLevel = roleHierarchy[userRole] ?? 0;
-    final requiredLevel = roleHierarchy[requiredRole] ?? 0;
-
-    return userLevel >= requiredLevel;
-  }
-
-  static String getRoleDisplayName(String role) {
-    switch (role) {
-      case 'admin':
-        return 'Admin';
-      case 'viewer':
-        return 'Viewer';
-      default:
-        return role;
+  /// Kept so existing screens compile. Role names no longer decide access:
+  /// `requiredRole == 'admin'` maps to the user-management permission and
+  /// anything else to "is logged in". Use [can] with a permission key instead.
+  @Deprecated('Use AuthService.can(permissionKey)')
+  static bool hasPermission(String? userRole, String requiredRole) {
+    if (!isAuthenticated) return false;
+    if (requiredRole == 'admin' || requiredRole == 'super_admin') {
+      return canAny(const ['manage_users', 'assign_roles', 'manage_roles']);
     }
+    return true;
   }
 
-  static String getRoleColor(String role) {
+  /// No-op kept for existing call sites; permissions are refreshed by [getUser].
+  static void clearPermissionCache() {}
+
+  // ---------------------------------------------------------------------------
+  // Role presentation
+  // ---------------------------------------------------------------------------
+
+  /// Called by `RoleService` so custom roles show their real display name.
+  static void registerRoleDisplayNames(Map<String, String> names) {
+    _roleDisplayNames.addAll(names);
+  }
+
+  static String getRoleDisplayName(String? role) {
+    if (role == null || role.isEmpty) return 'User';
+    final known = _roleDisplayNames[role];
+    if (known != null) return known;
+    // "quality_lead" -> "Quality Lead"
+    return role
+        .split('_')
+        .where((part) => part.isNotEmpty)
+        .map((part) => part[0].toUpperCase() + part.substring(1))
+        .join(' ');
+  }
+
+  static String getRoleColor(String? role) {
     switch (role) {
       case 'admin':
-        return '#EF4444'; // Red
-      case 'lab_tech':
-        return '#3B82F6'; // Blue
+        return '#EF4444';
+      case 'lab_manager':
+        return '#3B82F6';
       case 'viewer':
-        return '#F59E0B'; // Amber
+        return '#F59E0B';
       default:
-        return '#6B7280'; // Grey
+        return '#6B7280';
     }
   }
 }

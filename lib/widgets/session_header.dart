@@ -1,109 +1,113 @@
 import 'package:flutter/material.dart';
-import 'dart:async';
-import '../utils/session_manager.dart';
 
-// Theme constants
-const Color kTextDark = Color(0xFF0F172A);
-const Color kTextLight = Color(0xFF94A3B8);
-const Color kTextMedium = Color(0xFF64748B);
+import '../config/app_theme.dart';
+import '../services/auth_service.dart';
+import 'session_timer_text.dart';
 
+/// White top bar: page title, session countdown, time since login and user.
 class SessionHeader extends StatelessWidget {
   final Map<String, dynamic>? user;
 
-  const SessionHeader({Key? key, this.user}) : super(key: key);
+  /// Name of the page shown below the bar.
+  final String title;
+
+  const SessionHeader({super.key, this.user, this.title = ''});
+
+  /// First letter for an avatar; never throws on an empty name.
+  static String initialOf(String? name) {
+    final trimmed = (name ?? '').trim();
+    return trimmed.isEmpty ? 'U' : trimmed[0].toUpperCase();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final username = user?['username'] ?? user?['full_name'] ?? 'User';
-    final role = user?['role'] ?? 'viewer';
-    
-    // Format role for display
-    String displayRole = role;
-    if (role == 'system_administrator') {
-      displayRole = 'System Admin';
-    } else if (role == 'lab_manager') {
-      displayRole = 'Lab Manager';
-    } else if (role == 'operator') {
-      displayRole = 'Operator';
-    } else if (role == 'viewer') {
-      displayRole = 'Viewer';
-    }
+    final username = _firstNonEmpty([user?['username'], user?['full_name']]) ?? 'User';
+    final displayRole = AuthService.getRoleDisplayName(user?['role']?.toString());
 
+    return LayoutBuilder(
+      builder: (context, constraints) =>
+          _buildBar(username, displayRole, narrow: constraints.maxWidth < 720),
+    );
+  }
+
+  /// On a [narrow] panel the user's name is left to the sidebar.
+  Widget _buildBar(String username, String displayRole, {required bool narrow}) {
+    final gap = SizedBox(width: narrow ? 14 : 24);
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.95),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+      padding: EdgeInsets.symmetric(horizontal: narrow ? 14 : 24, vertical: 10),
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(bottom: BorderSide(color: AppColors.border)),
       ),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          // Session Timer
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: narrow ? 18 : 22,
+                fontWeight: FontWeight.w800,
+                color: AppColors.heading,
+              ),
+            ),
+          ),
+          gap,
           _buildTimerItem(
             label: 'Session Timer',
             icon: Icons.timer_outlined,
-            child: const _SessionTimerText(),
+            child: const SessionRemainingText(),
           ),
-          const SizedBox(width: 24),
-          
-          // Login Time
+          gap,
           _buildTimerItem(
             label: 'Login Time',
             icon: Icons.access_time,
-            child: const _LoggedInTimerText(),
+            child: const LoginElapsedText(),
           ),
-          const SizedBox(width: 24),
-          
-          // Vertical Divider
-          Container(
-            width: 1,
-            height: 32,
-            color: kTextLight.withOpacity(0.3),
-          ),
-          const SizedBox(width: 24),
-          
-          // Username and User Type
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                username,
-                style: const TextStyle(
-                  color: kTextDark,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 13,
-                  height: 1.2,
-                ),
+          gap,
+          Container(width: 1, height: 32, color: AppColors.textLight.withValues(alpha: 0.3)),
+          gap,
+          if (!narrow) ...[
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 180),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    username,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textDark,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      height: 1.2,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    displayRole,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: AppColors.textMedium,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 11,
+                      height: 1.0,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 2),
-              Text(
-                displayRole,
-                style: TextStyle(
-                  color: kTextMedium,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 11,
-                  height: 1.0,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 12),
-          
-          // User Avatar
+            ),
+            const SizedBox(width: 12),
+          ],
           CircleAvatar(
             radius: 18,
-            backgroundColor: const Color(0xFF0F50D6).withOpacity(0.1),
+            backgroundColor: const Color(0xFFEAF2FF),
             child: Text(
-              username.isNotEmpty ? username[0].toUpperCase() : 'U',
+              initialOf(username),
               style: const TextStyle(
-                color: Color(0xFF0F50D6),
+                color: AppColors.sidebarSelected,
                 fontWeight: FontWeight.bold,
                 fontSize: 14,
               ),
@@ -114,11 +118,15 @@ class SessionHeader extends StatelessWidget {
     );
   }
 
-  Widget _buildTimerItem({
-    required String label,
-    required IconData icon,
-    required Widget child,
-  }) {
+  static String? _firstNonEmpty(List<dynamic> values) {
+    for (final value in values) {
+      final text = value?.toString().trim() ?? '';
+      if (text.isNotEmpty) return text;
+    }
+    return null;
+  }
+
+  Widget _buildTimerItem({required String label, required IconData icon, required Widget child}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -126,12 +134,12 @@ class SessionHeader extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 14, color: kTextMedium),
+            Icon(icon, size: 14, color: AppColors.textMedium),
             const SizedBox(width: 6),
             Text(
               label,
-              style: TextStyle(
-                color: kTextMedium,
+              style: const TextStyle(
+                color: AppColors.textMedium,
                 fontSize: 10,
                 fontWeight: FontWeight.w600,
               ),
@@ -141,97 +149,6 @@ class SessionHeader extends StatelessWidget {
         const SizedBox(height: 2),
         child,
       ],
-    );
-  }
-}
-
-class _SessionTimerText extends StatefulWidget {
-  const _SessionTimerText({Key? key}) : super(key: key);
-  @override
-  State<_SessionTimerText> createState() => _SessionTimerTextState();
-}
-
-class _SessionTimerTextState extends State<_SessionTimerText> {
-  final _sessionManager = SessionManager();
-  late StreamSubscription<int> _timeSubscription;
-  String _remainingTime = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _remainingTime = _sessionManager.getFormattedRemainingTime();
-    _timeSubscription = _sessionManager.onRemainingTimeChanged.listen((seconds) {
-      if (mounted) setState(() => _remainingTime = _sessionManager.getFormattedRemainingTime());
-    });
-  }
-
-  @override
-  void dispose() {
-    _timeSubscription.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      _remainingTime,
-      style: const TextStyle(
-        fontSize: 13,
-        color: kTextDark,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.3,
-        height: 1.1,
-      ),
-    );
-  }
-}
-
-class _LoggedInTimerText extends StatefulWidget {
-  const _LoggedInTimerText({Key? key}) : super(key: key);
-  @override
-  State<_LoggedInTimerText> createState() => _LoggedInTimerTextState();
-}
-
-class _LoggedInTimerTextState extends State<_LoggedInTimerText> {
-  Timer? _timer;
-  int _secondsElapsed = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (mounted) setState(() => _secondsElapsed++);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  String _formatElapsedTime() {
-    final hours = (_secondsElapsed / 3600).floor();
-    final minutes = ((_secondsElapsed % 3600) / 60).floor();
-    final seconds = _secondsElapsed % 60;
-    
-    if (hours > 0) {
-      return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
-    }
-    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      _formatElapsedTime(),
-      style: const TextStyle(
-        fontSize: 13,
-        color: kTextDark,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.3,
-        height: 1.1,
-      ),
     );
   }
 }

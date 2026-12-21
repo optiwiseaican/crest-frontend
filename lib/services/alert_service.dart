@@ -1,281 +1,90 @@
-import 'dart:convert';
-import 'package:http/http.dart' as http;
-import '../config/constants.dart';
-import 'auth_service.dart';
+import '../utils/json_parse.dart';
+import 'api_client.dart';
 
-/// Alert Service - Centralized API integration for alert management
+/// Alerts and alert thresholds.
+///
+/// Methods return `{'success': true, ...}` on success (so existing screens
+/// keep working) and throw [ApiException] on failure; show `e.userMessage`.
 class AlertService {
-  static const String _baseUrl = AppConstants.baseUrl;
+  const AlertService._();
 
-  /// Get all alerts with optional filters
+  /// `{success, alerts: List}`. Needs `view_alert_history`.
   static Future<Map<String, dynamic>> getAlerts({
     bool? activeOnly,
     String? severity,
     String? sensorId,
     int limit = 50,
   }) async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final queryParams = <String, String>{};
-      if (activeOnly != null) queryParams['active_only'] = activeOnly.toString();
-      if (severity != null) queryParams['severity'] = severity;
-      if (sensorId != null) queryParams['sensor_id'] = sensorId;
-      queryParams['limit'] = limit.toString();
-
-      final uri = Uri.parse('$_baseUrl/api/alerts').replace(queryParameters: queryParams);
-      final response = await http.get(
-        uri,
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return {'success': true, 'alerts': data['alerts']};
-      } else {
-        return {'success': false, 'error': 'Failed to load alerts'};
-      }
-    } catch (e) {
-      return {'success': false, 'error': 'Connection error: $e'};
-    }
+    final data = await ApiClient.getMap('/api/alerts', query: {
+      'active_only': activeOnly,
+      'severity': severity,
+      'sensor_id': sensorId,
+      'limit': limit,
+    });
+    return {'success': true, 'alerts': asJsonList(data['alerts'])};
   }
 
-  /// Get alert summary for dashboard
+  /// `{success, summary: Map}`.
   static Future<Map<String, dynamic>> getAlertSummary() async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final response = await http.get(
-        Uri.parse('$_baseUrl/api/alerts/summary'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return {'success': true, 'summary': data['summary']};
-      } else {
-        return {'success': false, 'error': 'Failed to load summary'};
-      }
-    } catch (e) {
-      return {'success': false, 'error': 'Connection error: $e'};
-    }
+    final data = await ApiClient.getMap('/api/alerts/summary');
+    return {'success': true, 'summary': data['summary']};
   }
 
-  /// Get unacknowledged alerts
-  static Future<Map<String, dynamic>> getUnacknowledgedAlerts({int limit = 50}) async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final response = await http.get(
-        Uri.parse('$_baseUrl/api/alerts/unacknowledged?limit=$limit'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return {'success': true, 'alerts': data['alerts']};
-      } else {
-        return {'success': false, 'error': 'Failed to load unacknowledged alerts'};
-      }
-    } catch (e) {
-      return {'success': false, 'error': 'Connection error: $e'};
-    }
-  }
-
-  /// Acknowledge an alert
+  /// Needs `acknowledge_alerts`.
   static Future<Map<String, dynamic>> acknowledgeAlert(String alertId) async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final response = await http.post(
-        Uri.parse('$_baseUrl/api/alerts/$alertId/acknowledge'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode == 200) {
-        return {'success': true};
-      } else {
-        return {'success': false, 'error': 'Failed to acknowledge alert'};
-      }
-    } catch (e) {
-      return {'success': false, 'error': 'Connection error: $e'};
-    }
+    await ApiClient.post('/api/alerts/${Uri.encodeComponent(alertId)}/acknowledge');
+    return {'success': true};
   }
 
-  /// Dismiss/resolve an alert
+  /// Needs `acknowledge_alerts`.
   static Future<Map<String, dynamic>> dismissAlert(String alertId) async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final response = await http.post(
-        Uri.parse('$_baseUrl/api/alerts/$alertId/dismiss'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode == 200) {
-        return {'success': true};
-      } else {
-        return {'success': false, 'error': 'Failed to dismiss alert'};
-      }
-    } catch (e) {
-      return {'success': false, 'error': 'Connection error: $e'};
-    }
+    await ApiClient.post('/api/alerts/${Uri.encodeComponent(alertId)}/dismiss');
+    return {'success': true};
   }
 
-  /// Bulk acknowledge multiple alerts
+  /// `{success, count}`. Ids that are not numbers are ignored.
   static Future<Map<String, dynamic>> bulkAcknowledgeAlerts(List<String> alertIds) async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final response = await http.post(
-        Uri.parse('$_baseUrl/api/alerts/bulk-acknowledge'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({'alert_ids': alertIds.map((id) => int.parse(id)).toList()}),
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return {'success': true, 'count': data['count']};
-      } else {
-        return {'success': false, 'error': 'Failed to acknowledge alerts'};
-      }
-    } catch (e) {
-      return {'success': false, 'error': 'Connection error: $e'};
-    }
+    final ids = [for (final id in alertIds) if (int.tryParse(id) != null) int.parse(id)];
+    final data = asJsonMap(
+      await ApiClient.post('/api/alerts/bulk-acknowledge', body: {'alert_ids': ids}),
+    );
+    return {'success': true, 'count': parseInt(data['count'])};
   }
 
-  /// Get alert threshold settings
-  static Future<Map<String, dynamic>> getAlertSettings() async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final response = await http.get(
-        Uri.parse('$_baseUrl/api/alerts/settings'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return {'success': true, 'settings': data['settings']};
-      } else {
-        return {'success': false, 'error': 'Failed to load settings'};
-      }
-    } catch (e) {
-      return {'success': false, 'error': 'Connection error: $e'};
-    }
-  }
-
-  /// Save alert threshold settings
-  static Future<Map<String, dynamic>> saveAlertSettings(Map<String, dynamic> settings) async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final response = await http.post(
-        Uri.parse('$_baseUrl/api/alerts/settings'),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({'settings': settings}),
-      );
-
-      if (response.statusCode == 200) {
-        return {'success': true};
-      } else {
-        return {'success': false, 'error': 'Failed to save settings'};
-      }
-    } catch (e) {
-      return {'success': false, 'error': 'Connection error: $e'};
-    }
-  }
-
-  /// Get alert settings for a specific sensor
+  /// Thresholds for one sensor: `{success, settings: Map?}`. `settings` is
+  /// null when the sensor has none of its own (a 404 from the backend), in
+  /// which case the global thresholds apply.
+  ///
+  /// [sensorId] must be a real sensor id such as `PH-001`.
   static Future<Map<String, dynamic>> getSensorAlertSettings(String sensorType, String sensorId) async {
     try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final uri = Uri.parse('$_baseUrl/api/alerts/settings/$sensorType').replace(
-        queryParameters: {'sensor_id': sensorId},
+      final data = await ApiClient.getMap(
+        '/api/alerts/settings/${Uri.encodeComponent(sensorType)}',
+        query: {'sensor_id': sensorId},
       );
-
-      final response = await http.get(
-        uri,
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return {'success': true, 'settings': data['settings']};
-      } else {
-        return {'success': false, 'error': 'Failed to load sensor settings'};
-      }
-    } catch (e) {
-      return {'success': false, 'error': 'Connection error: $e'};
+      return {'success': true, 'settings': data['settings']};
+    } on ApiException catch (e) {
+      if (e.isNotFound) return {'success': true, 'settings': null};
+      rethrow;
     }
   }
 
-  /// Update alert settings for a specific sensor
+  /// Saves thresholds for one sensor (needs `configure_alerts`). The backend
+  /// validates mode and min < max and answers 400/422 with the reason.
+  /// A controlled change: [reason] is mandatory on the backend. With a null
+  /// [sensorId] the thresholds of the whole sensor type are saved.
   static Future<Map<String, dynamic>> updateSensorAlertSettings(
     String sensorType,
-    String sensorId,
-    Map<String, dynamic> settings,
-  ) async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        return {'success': false, 'error': 'Not authenticated'};
-      }
-
-      final uri = Uri.parse('$_baseUrl/api/alerts/settings/$sensorType').replace(
-        queryParameters: {'sensor_id': sensorId},
-      );
-
-      final response = await http.put(
-        uri,
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode(settings),
-      );
-
-      if (response.statusCode == 200) {
-        return {'success': true};
-      } else {
-        return {'success': false, 'error': 'Failed to update sensor settings'};
-      }
-    } catch (e) {
-      return {'success': false, 'error': 'Connection error: $e'};
-    }
+    String? sensorId,
+    Map<String, dynamic> settings, {
+    String? reason,
+  }) async {
+    await ApiClient.put(
+      '/api/alerts/settings/${Uri.encodeComponent(sensorType)}',
+      query: {'sensor_id': sensorId},
+      body: settings,
+      reason: reason,
+    );
+    return {'success': true};
   }
 }
