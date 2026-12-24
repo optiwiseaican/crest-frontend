@@ -1,752 +1,305 @@
-import 'dart:convert';
-import 'package:flutter/cupertino.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
-import '../config/constants.dart';
-import 'auth_service.dart';
 
+import '../utils/json_parse.dart';
+import 'api_client.dart';
+
+/// Sensors, calibration and audit endpoints.
+///
+/// Every method throws [ApiException] on failure; show `e.userMessage`.
 class ApiService {
-  static const String baseUrl = 'http://localhost:8000';
+  const ApiService._();
 
-  // Keys for SharedPreferences
-  static const String _tokenKey = 'auth_token';
-  static const String _userKey = 'user_data';
+  // ==================== STATUS ====================
 
-
-  static Future<Map<String, dynamic>?> getLogsByDateRange(
-      String startDate,
-      String endDate,
-      ) async {
-    try {
-      final uri = Uri.parse('$baseUrl/api/logs/date-range')
-          .replace(queryParameters: {
-        'start_date': startDate,
-        'end_date': endDate,
-        'limit': '10000',
-      });
-
-      final response = await http.get(
-        uri,
-        headers: await _getHeaders(),
-      );
-
-      if (response.statusCode == 200) {
-        return json.decode(response.body);
-      } else {
-        debugPrint('Failed to get logs by date range: ${response.statusCode}');
-        return null;
-      }
-    } catch (e) {
-      debugPrint('Error getting logs by date range: $e');
-      return null;
-    }
-  }
-
-  /// Get detailed calibration information
-  static Future<Map<String, dynamic>> getCalibrationInfo() async {
-    final response = await http.get(
-      Uri.parse('$baseUrl/api/calibration/info'),
-    );
-
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to get calibration info: ${response.body}');
-    }
-  }
-
-  /// Cancel ongoing calibration
-  static Future<Map<String, dynamic>> cancelCalibration() async {
-    final token = await AuthService.getToken();
-
-    final response = await http.post(
-      Uri.parse('$baseUrl/api/calibration/cancel'),
-      headers: {
-        'Content-Type': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-      },
-    );
-
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      throw Exception('Failed to cancel calibration: ${response.body}');
-    }
-  }
-
-  /// Get stored authentication token
-  static Future<String?> getToken() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      return prefs.getString(_tokenKey);
-    } catch (e) {
-      print('Error getting token: $e');
-      return null;
-    }
-  }
-
-  /// Save authentication token
-  static Future<bool> saveToken(String token) async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      return await prefs.setString(_tokenKey, token);
-    } catch (e) {
-      print('Error saving token: $e');
-      return false;
-    }
-  }
-
-  /// Get headers with authentication token
-  static Future<Map<String, String>> _getHeaders() async {
-    final token = await AuthService.getToken();
-    return {
-      'Content-Type': 'application/json',
-      if (token != null) 'Authorization': 'Bearer $token',
-    };
-  }
-
-  /// Handle 401 responses (token expired)
-  static Future<void> _handleUnauthorized() async {
-    await AuthService.logout();
-    // Navigation will be handled by the app
-  }
+  /// System status: global counters plus a `sensors` map (same shape as a
+  /// WebSocket frame).
+  static Future<Map<String, dynamic>> getSystemStatus() => ApiClient.getMap('/api/status');
 
   // ==================== CALIBRATION ====================
 
-  static Future<Map<String, dynamic>> startCalibration(String mode, {required String sensorId}) async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/calibration/start?sensor_id=$sensorId'),
-        headers: headers,
-        body: jsonEncode({'mode': mode}),
-      );
+  /// Buffer sets and calibration-in-progress state for a sensor.
+  static Future<Map<String, dynamic>> getCalibrationStatus({String? sensorId}) =>
+      ApiClient.getMap('/api/calibration/status', query: {'sensor_id': sensorId});
 
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
+  /// Saves the buffer set of a sensor. A controlled change: [reason] is
+  /// mandatory on the backend (10-500 characters). [mode] is `3_point` or `5_point`;
+  /// the backend validates range and ordering and answers 400 with the reason.
+  static Future<Map<String, dynamic>> updateCalibrationBuffers({
+    required String sensorId,
+    required String mode,
+    required List<double> buffers,
+    String? reason,
+  }) async =>
+      asJsonMap(await ApiClient.post(
+        '/api/calibration/buffers',
+        query: {'sensor_id': sensorId},
+        body: {'mode': mode, 'buffers': buffers},
+        reason: reason,
+      ));
 
-      return jsonDecode(response.body);
-    } catch (e) {
-      print('Start calibration error: $e');
-      rethrow;
-    }
-  }
+  /// 409 when another sensor is being calibrated.
+  static Future<Map<String, dynamic>> startCalibration(String mode, {required String sensorId}) async =>
+      asJsonMap(await ApiClient.post(
+        '/api/calibration/start',
+        query: {'sensor_id': sensorId},
+        body: {'mode': mode},
+      ));
 
-  static Future<Map<String, dynamic>> captureBuffer(int step, double bufferPh, {required String sensorId}) async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/calibration/capture?sensor_id=$sensorId'),
-        headers: headers,
-        body: jsonEncode({
-          'buffer_index': step,
-          'buffer_ph': bufferPh,
-        }),
-      );
+  /// Captures the buffer at [step] (0-based). 409 when the reading is not
+  /// stable yet - ask the user to wait and try again.
+  static Future<Map<String, dynamic>> captureBuffer(
+    int step, {
+    required String sensorId,
+  }) async =>
+      asJsonMap(await ApiClient.post(
+        '/api/calibration/capture',
+        query: {'sensor_id': sensorId},
+        body: {'buffer_index': step},
+        timeout: const Duration(seconds: 20),
+      ));
 
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
+  /// Computes and stores the calibration. 400 with the reason when it cannot
+  /// be completed - the calibration stays active so the user can retry or
+  /// cancel. The result has `accepted`, `result` (PASS / FAIL),
+  /// `failure_reasons`, `calibration_id`, `slope_average`, `offset_mv`,
+  /// `max_deviation_ph`, `next_due_at`, `acceptance` and `points`. A FAIL is
+  /// stored but not applied to the sensor.
+  static Future<Map<String, dynamic>> finalizeCalibration({required String sensorId}) async =>
+      asJsonMap(await ApiClient.post(
+        '/api/calibration/finalize',
+        query: {'sensor_id': sensorId},
+        timeout: const Duration(seconds: 20),
+      ));
 
-      return jsonDecode(response.body);
-    } catch (e) {
-      print('Capture buffer error: $e');
-      rethrow;
-    }
-  }
+  /// Abandons the calibration in progress on [sensorId].
+  static Future<Map<String, dynamic>> cancelCalibration(String sensorId) async =>
+      asJsonMap(await ApiClient.post('/api/calibration/cancel', query: {'sensor_id': sensorId}));
 
-  static Future<Map<String, dynamic>> finalizeCalibration({required String sensorId}) async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/calibration/finalize?sensor_id=$sensorId'),
-        headers: headers,
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
-
-      return jsonDecode(response.body);
-    } catch (e) {
-      print('Finalize calibration error: $e');
-      rethrow;
-    }
-  }
+  /// Prints a stored calibration on the thermal printer. Returns the backend
+  /// answer; check `printed` to know whether paper actually came out.
+  static Future<Map<String, dynamic>> printCalibration(String calibrationId) async =>
+      asJsonMap(await ApiClient.post(
+        '/api/calibration/print',
+        body: {'calibration_id': calibrationId},
+        timeout: const Duration(seconds: 20),
+      ));
 
   // ==================== CALIBRATION HISTORY ====================
 
-  static Future<void> saveCalibrationHistory({
-    required String deviceId,
-    required String mode,
-    required double temperature,
-    required double slopeAverage,
-    required List<Map<String, dynamic>> points,
-    String? notes,
-    String? sensorId,  // NEW: sensor_id parameter
-  }) async {
-    try {
-      final headers = await _getHeaders();
-
-      print('📤 Saving calibration history...');
-      print('📤 URL: $baseUrl/api/calibration/history');
-      print('📤 Sensor ID: $sensorId');
-      print('📤 Headers: $headers');
-      print('📤 Body: ${jsonEncode({
-        'device_id': deviceId,
-        'mode': mode,
-        'temperature': temperature,
-        'slope_average': slopeAverage,
-        'points': points,
-        'notes': notes,
-        'sensor_id': sensorId,  // NEW: Include sensor_id
-      })}');
-
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/calibration/history'),
-        headers: headers,
-        body: jsonEncode({
-          'device_id': deviceId,
-          'mode': mode,
-          'temperature': temperature,
-          'slope_average': slopeAverage,
-          'points': points,
-          'notes': notes,
-          'sensor_id': sensorId,  // NEW: Include sensor_id
-        }),
-      );
-
-      print('📥 Response status: ${response.statusCode}');
-      print('📥 Response body: ${response.body}');
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
-
-      if (response.statusCode != 200 && response.statusCode != 201) {
-        throw Exception('Failed to save calibration history: ${response.statusCode}');
-      }
-    } catch (e) {
-      print('❌ Save calibration history error: $e');
-      rethrow;
-    }
-  }
-
   static Future<List<dynamic>> getCalibrationHistory({String? deviceId, String? sensorId}) async {
-    try {
-      final headers = await _getHeaders();
-      var url = '$baseUrl/api/calibration/history';
-      final queryParams = <String>[];
-      if (deviceId != null) {
-        queryParams.add('device_id=$deviceId');
-      }
-      if (sensorId != null) {
-        queryParams.add('sensor_id=$sensorId');
-      }
-      if (queryParams.isNotEmpty) {
-        url += '?${queryParams.join('&')}';
-      }
-
-      print('📡 Fetching calibration history: $url');
-
-      final response = await http.get(
-        Uri.parse(url),
-        headers: headers,
-      );
-
-      print('📥 History response status: ${response.statusCode}');
-      print('📥 History response body: ${response.body}');
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        return [];
-      }
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-
-        // Handle response properly - backend returns {"calibrations": [...]}
-        if (data is Map && data.containsKey('calibrations')) {
-          final calibrations = data['calibrations'];
-          if (calibrations is List) {
-            return calibrations;
-          }
-        }
-
-        return [];
-      }
-      return [];
-    } catch (e) {
-      print('❌ Get calibration history error: $e');
-      return [];
-    }
+    final data = await ApiClient.getMap(
+      '/api/calibration/history',
+      query: {'device_id': deviceId, 'sensor_id': sensorId},
+    );
+    return asJsonList(data['calibrations']);
   }
 
+  /// Null when the sensor has never been calibrated.
   static Future<Map<String, dynamic>?> getLastCalibration({String? deviceId, String? sensorId}) async {
-    try {
-      final headers = await _getHeaders();
-      var url = '$baseUrl/api/calibration/history/last';
-      final queryParams = <String>[];
-      if (deviceId != null) {
-        queryParams.add('device_id=$deviceId');
-      }
-      if (sensorId != null) {
-        queryParams.add('sensor_id=$sensorId');
-      }
-      if (queryParams.isNotEmpty) {
-        url += '?${queryParams.join('&')}';
-      }
-
-      final response = await http.get(
-        Uri.parse(url),
-        headers: headers,
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        return null;
-      }
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['calibration'];
-      }
-      return null;
-    } catch (e) {
-      print('Get last calibration error: $e');
-      return null;
-    }
+    final data = await ApiClient.getMap(
+      '/api/calibration/history/last',
+      query: {'device_id': deviceId, 'sensor_id': sensorId},
+    );
+    final calibration = data['calibration'];
+    return calibration is Map ? asJsonMap(calibration) : null;
   }
 
-  static Future<void> deleteCalibration(int calibrationId) async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.delete(
-        Uri.parse('$baseUrl/api/calibration/history/$calibrationId'),
-        headers: headers,
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
-
-      if (response.statusCode != 200) {
-        throw Exception('Failed to delete calibration');
-      }
-    } catch (e) {
-      print('Delete calibration error: $e');
-      rethrow;
-    }
+  /// One stored calibration by its `CAL-...` id (or numeric row id), with
+  /// points, verdict, acceptance profile and review stage. 404 when unknown.
+  static Future<Map<String, dynamic>> getCalibration(String calibrationId) async {
+    final data = await ApiClient.getMap(
+        '/api/calibration/history/${Uri.encodeComponent(calibrationId)}');
+    return asJsonMap(data['calibration']);
   }
 
-  // ==================== AUDIT LOGS ====================
+  /// Takes a calibration out of use; the record stays (records are permanent
+  /// and cannot be deleted). Needs `delete_logs`, a reason of 10-500
+  /// characters and a recent password confirmation - call it through
+  /// `Reauth.run`. 409 when it is already invalidated.
+  static Future<Map<String, dynamic>> invalidateCalibration(
+    String calibrationId,
+    String reason,
+  ) async =>
+      asJsonMap(await ApiClient.post(
+        '/api/calibration/history/${Uri.encodeComponent(calibrationId)}/invalidate',
+        body: {'reason': reason.trim()},
+      ));
 
-  static Future<List<dynamic>> getAuditLogs({
-    int? userId,
-    String? action,
-    int limit = 50,
+  // ==================== CALIBRATION COMPLIANCE ====================
+
+  /// Whether each sensor is calibrated, due soon, overdue or failed:
+  /// `{sensors: [{sensor_id, status, label, message, due_at, ...}]}`.
+  static Future<Map<String, dynamic>> getCalibrationDueStatus({String? sensorId}) =>
+      ApiClient.getMap('/api/calibration/due-status', query: {'sensor_id': sensorId});
+
+  /// The acceptance limits and recalibration frequency: `{settings, limits}`.
+  static Future<Map<String, dynamic>> getCalibrationAcceptance() =>
+      ApiClient.getMap('/api/calibration/acceptance');
+
+  /// Changes acceptance values (needs `configure_device`). Send only the keys
+  /// that changed; [reason] is mandatory (10-500 characters). Applies to
+  /// future calibrations only. Returns the settings now in force.
+  static Future<Map<String, dynamic>> updateCalibrationAcceptance({
+    required String reason,
+    required Map<String, dynamic> settings,
   }) async {
-    try {
-      final headers = await _getHeaders();
-      var url = '$baseUrl/api/audit/logs?limit=$limit';
-      if (userId != null) url += '&user_id=$userId';
-      if (action != null) url += '&action=$action';
-
-      final response = await http.get(
-        Uri.parse(url),
-        headers: headers,
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        return [];
-      }
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['logs'] ?? [];
-      }
-      return [];
-    } catch (e) {
-      print('Get audit logs error: $e');
-      return [];
-    }
+    final data = asJsonMap(await ApiClient.put('/api/calibration/acceptance', body: {
+      'reason': reason.trim(),
+      'settings': settings,
+    }));
+    return asJsonMap(data['settings']);
   }
 
-  static Future<Map<String, dynamic>?> getMyActivity({int days = 7}) async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/audit/my-activity?days=$days'),
-        headers: headers,
+  // ==================== ELECTRONIC SIGNATURES ====================
+
+  /// Workflow stage, signatures and what the caller may sign next.
+  static Future<Map<String, dynamic>> getSignatures({
+    required String recordType,
+    required String recordId,
+    String? versionId,
+  }) =>
+      ApiClient.getMap('/api/signatures', query: {
+        'record_type': recordType,
+        'record_id': recordId,
+        'version_id': versionId,
+      });
+
+  /// `{meanings: [{key, label, permission, remarks_required}], record_types}`.
+  static Future<Map<String, dynamic>> getSignatureMeanings() =>
+      ApiClient.getMap('/api/signatures/meanings');
+
+  /// Applies an electronic signature. The signer types their own user name
+  /// and password again. Returns the record's new signature status; refusals
+  /// are 400 / 403 / 404 / 409 with a message to show.
+  static Future<Map<String, dynamic>> signRecord({
+    required String recordType,
+    required String recordId,
+    String? versionId,
+    required String meaning,
+    required String username,
+    required String password,
+    String? remarks,
+  }) async =>
+      asJsonMap(await ApiClient.post('/api/signatures', body: {
+        'record_type': recordType,
+        'record_id': recordId,
+        if (versionId != null && versionId.isNotEmpty) 'version_id': versionId,
+        'meaning': meaning,
+        'username': username.trim(),
+        'password': password,
+        if (remarks != null && remarks.trim().isNotEmpty) 'remarks': remarks.trim(),
+      }));
+
+  /// `format` is `csv` or `pdf`. Returns the file response (`bodyBytes`).
+  static Future<http.Response> exportCalibrationHistory({
+    String format = 'csv',
+    String? sensorId,
+  }) =>
+      ApiClient.download(
+        format == 'pdf' ? '/api/calibration/history/export-pdf' : '/api/calibration/history/export',
+        // Without `format=csv` the backend wraps the CSV in a JSON object.
+        query: {'sensor_id': sensorId, if (format != 'pdf') 'format': 'csv'},
       );
 
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        return null;
-      }
+  // ==================== AUDIT ====================
 
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body);
-      }
-      return null;
-    } catch (e) {
-      print('Get my activity error: $e');
-      return null;
-    }
-  }
-
-  // ==================== SENSOR MODE ====================
-
-  /// Set sensor mode (dummy data or real sensor)
-  /// Returns: {'message': String, 'use_dummy_data': bool, 'data_source': String}
-  static Future<Map<String, dynamic>> setSensorMode(bool useDummyData) async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/sensor/mode'),
-        headers: headers,
-        body: jsonEncode({'use_dummy_data': useDummyData}),
+  /// The logged-in user's own activity: `{logs|activities, total, ...}`.
+  static Future<Map<String, dynamic>> getMyActivity({
+    int days = 7,
+    int? limit,
+    int? offset,
+  }) =>
+      ApiClient.getMap(
+        '/api/audit/my-activity',
+        query: {'days': days, 'limit': limit, 'offset': offset},
       );
 
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
+  /// Everyone's activity (needs `manage_users`): `{logs, total, ...}`.
+  /// [filters] are the audit query parameters (`user_id`, `action`, `module`,
+  /// `result`, `date_from`, `date_to`, `search`, `days`); null values are dropped.
+  static Future<Map<String, dynamic>> getAllActivity({
+    int limit = 50,
+    int offset = 0,
+    String? sort,
+    Map<String, dynamic> filters = const {},
+  }) =>
+      ApiClient.getMap('/api/audit/all',
+          query: {...filters, 'sort': sort, 'limit': limit, 'offset': offset});
 
-      if (response.statusCode != 200) {
-        throw Exception('Failed to set sensor mode: ${response.statusCode}');
-      }
+  /// Values present in the trail, for the filter lists:
+  /// `{modules, categories, results, actions, roles, sensors, probes, users}`.
+  static Future<Map<String, dynamic>> getAuditFilters() => ApiClient.getMap('/api/audit/filters');
 
-      return jsonDecode(response.body);
-    } catch (e) {
-      print('Set sensor mode error: $e');
-      rethrow;
-    }
-  }
+  /// Checks every record against the hash chain (needs `manage_users`):
+  /// `{valid, verified_records, failed_record_id, failed_sequence, reason, checked_at}`.
+  static Future<Map<String, dynamic>> verifyAudit() =>
+      ApiClient.getMap('/api/audit/verify', timeout: ApiClient.exportTimeout);
 
-  /// Get current sensor mode
-  /// Returns: {'use_dummy_data': bool, 'data_source': String}
-  static Future<Map<String, dynamic>> getSensorMode() async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/sensor/mode'),
-        headers: headers,
-      );
+  /// One audit trail file from an export [path] such as `/api/audit/export`
+  /// (exports need `export_data`, printing needs `print_reports`). [filters]
+  /// are the same query parameters as [getAllActivity], so the file matches
+  /// what is on screen; [ids] narrows it to the selected records.
+  static Future<http.Response> exportAudit({
+    String path = '/api/audit/export',
+    Map<String, dynamic> filters = const {},
+    Iterable<int> ids = const [],
+  }) =>
+      ApiClient.download(path, query: {...filters, 'ids': ids.isEmpty ? null : ids.join(',')});
 
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
+  // ==================== SENSORS ====================
 
-      if (response.statusCode != 200) {
-        throw Exception('Failed to get sensor mode: ${response.statusCode}');
-      }
-
-      return jsonDecode(response.body);
-    } catch (e) {
-      print('Get sensor mode error: $e');
-      rethrow;
-    }
-  }
-
-  // ==================== DEVICE ID ====================
-
-  /// Update device ID
-  static Future<Map<String, dynamic>> updateDeviceId(String deviceId) async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.put(
-        Uri.parse('$baseUrl/api/devices/device-id'),
-        headers: headers,
-        body: jsonEncode({'device_id': deviceId}),
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
-
-      if (response.statusCode != 200) {
-        throw Exception('Failed to update device ID: ${response.statusCode}');
-      }
-
-      return jsonDecode(response.body);
-    } catch (e) {
-      print('Update device ID error: $e');
-      rethrow;
-    }
-  }
-
-  /// Get current device ID
-  static Future<String> getDeviceId() async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/devices/device-id'),
-        headers: headers,
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        return 'EPT2006'; // Default fallback
-      }
-
-      if (response.statusCode != 200) {
-        return 'EPT2006'; // Default fallback
-      }
-
-      final data = jsonDecode(response.body);
-      return data['device_id'] ?? 'EPT2006';
-    } catch (e) {
-      print('Get device ID error: $e');
-      return 'EPT2006'; // Default fallback
-    }
-  }
-
-  // ==================== SENSOR MANAGEMENT ====================
-
-  /// Get all registered sensors
-  /// Returns: List of sensor objects with sensor_id, friendly_name, etc.
   static Future<List<Map<String, dynamic>>> getAllSensors() async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/sensors'),
-        headers: headers,
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        return [];
-      }
-
-      if (response.statusCode == 200) {
-        final decoded = jsonDecode(response.body);
-        // Convert LinkedMap to Map<String, dynamic>
-        final data = decoded is Map ? Map<String, dynamic>.from(decoded) : decoded as Map<String, dynamic>;
-        final sensorsList = data['sensors'] ?? [];
-        
-        // Convert each sensor from LinkedMap to Map<String, dynamic>
-        return sensorsList.map<Map<String, dynamic>>((sensor) {
-          if (sensor is Map) {
-            return Map<String, dynamic>.from(sensor);
-          }
-          return sensor as Map<String, dynamic>;
-        }).toList();
-      }
-
-      return [];
-    } catch (e) {
-      print('Get all sensors error: $e');
-      return [];
-    }
+    final data = await ApiClient.getMap('/api/sensors');
+    return [for (final s in asJsonList(data['sensors'])) if (s is Map) asJsonMap(s)];
   }
 
-  /// Scan hardware and detect connected sensors
-  /// Returns: Map with detected_count and sensors list
-  static Future<Map<String, dynamic>> scanSensors() async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/sensors/scan'),
-        headers: headers,
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
-
-      if (response.statusCode != 200) {
-        throw Exception('Failed to scan sensors: ${response.statusCode}');
-      }
-
-      return jsonDecode(response.body);
-    } catch (e) {
-      print('Scan sensors error: $e');
-      rethrow;
-    }
-  }
-
-  /// Get specific sensor details
-  /// Returns: Sensor object with all details
+  /// Null when the backend answers without a sensor object.
   static Future<Map<String, dynamic>?> getSensor(String sensorId) async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/sensors/$sensorId'),
-        headers: headers,
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        return null;
-      }
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        return data['sensor'] as Map<String, dynamic>?;
-      }
-
-      return null;
-    } catch (e) {
-      print('Get sensor error: $e');
-      return null;
-    }
+    final data = await ApiClient.getMap('/api/sensors/${Uri.encodeComponent(sensorId)}');
+    final sensor = data['sensor'];
+    return sensor is Map ? asJsonMap(sensor) : null;
   }
 
-  /// Update sensor settings (batch_number, capture_timer)
+  /// The three sensor updates below are controlled changes: the backend
+  /// answers 400 (`X-Reason: CHANGE_REASON_REQUIRED`) without a [reason].
   static Future<void> updateSensorSettings({
     required String sensorId,
     String? batchNumber,
     int? captureTimer,
+    String? reason,
   }) async {
-    try {
-      final headers = await _getHeaders();
-      final body = <String, dynamic>{};
-      if (batchNumber != null) {
-        body['batch_number'] = batchNumber;
-      }
-      if (captureTimer != null) {
-        body['capture_timer'] = captureTimer;
-      }
-
-      final response = await http.put(
-        Uri.parse('$baseUrl/api/sensors/$sensorId/settings'),
-        headers: headers,
-        body: jsonEncode(body),
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
-
-      if (response.statusCode != 200) {
-        throw Exception('Failed to update sensor settings: ${response.statusCode}');
-      }
-    } catch (e) {
-      print('Update sensor settings error: $e');
-      rethrow;
-    }
+    await ApiClient.put(
+      '/api/sensors/${Uri.encodeComponent(sensorId)}/settings',
+      body: {
+        if (batchNumber != null) 'batch_number': batchNumber,
+        if (captureTimer != null) 'capture_timer': captureTimer,
+      },
+      reason: reason,
+    );
   }
 
-  /// Update sensor friendly name
-  static Future<void> updateSensorName(String sensorId, String friendlyName) async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.put(
-        Uri.parse('$baseUrl/api/sensors/$sensorId/name'),
-        headers: headers,
-        body: jsonEncode({'friendly_name': friendlyName}),
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
-
-      if (response.statusCode != 200) {
-        throw Exception('Failed to update sensor name: ${response.statusCode}');
-      }
-    } catch (e) {
-      print('Update sensor name error: $e');
-      rethrow;
-    }
+  static Future<void> updateSensorName(String sensorId, String friendlyName,
+      {String? reason}) async {
+    await ApiClient.put(
+      '/api/sensors/${Uri.encodeComponent(sensorId)}/name',
+      body: {'friendly_name': friendlyName},
+      reason: reason,
+    );
   }
 
-  /// Get sensor device_id
-  static Future<String> getSensorDeviceId(String sensorId) async {
-    try {
-      final sensor = await getSensor(sensorId);
-      if (sensor != null) {
-        return sensor['device_id']?.toString() ?? 'EPT2006';
-      }
-      return 'EPT2006';
-    } catch (e) {
-      print('Get sensor device_id error: $e');
-      return 'EPT2006';
-    }
+  /// The device id stored for a sensor, or null when it has none / cannot be
+  /// read. Never returns a placeholder id.
+  static Future<String?> getSensorDeviceId(String sensorId) async {
+    final sensor = await getSensor(sensorId);
+    return parseStringOrNull(sensor?['device_id']);
   }
 
-  /// Update sensor device_id (per-sensor)
-  static Future<void> updateSensorDeviceId(String sensorId, String deviceId) async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.put(
-        Uri.parse('$baseUrl/api/sensors/$sensorId/device-id'),
-        headers: headers,
-        body: jsonEncode({'device_id': deviceId}),
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
-
-      if (response.statusCode != 200) {
-        throw Exception('Failed to update sensor device_id: ${response.statusCode}');
-      }
-    } catch (e) {
-      print('Update sensor device_id error: $e');
-      rethrow;
-    }
-  }
-
-  /// Remap sensor to different hardware port
-  static Future<void> remapSensor(String sensorId, String newPort) async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.post(
-        Uri.parse('$baseUrl/api/sensors/$sensorId/remap'),
-        headers: headers,
-        body: jsonEncode({'new_port': newPort}),
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        throw Exception('Session expired. Please login again.');
-      }
-
-      if (response.statusCode != 200) {
-        throw Exception('Failed to remap sensor: ${response.statusCode}');
-      }
-    } catch (e) {
-      print('Remap sensor error: $e');
-      rethrow;
-    }
-  }
-
-  /// Get sensors status (detailed status for all sensors)
-  static Future<Map<String, dynamic>?> getSensorsStatus() async {
-    try {
-      final headers = await _getHeaders();
-      final response = await http.get(
-        Uri.parse('$baseUrl/api/sensors/status'),
-        headers: headers,
-      );
-
-      if (response.statusCode == 401) {
-        await _handleUnauthorized();
-        return null;
-      }
-
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body);
-      }
-
-      return null;
-    } catch (e) {
-      print('Get sensors status error: $e');
-      return null;
-    }
+  static Future<void> updateSensorDeviceId(String sensorId, String deviceId,
+      {String? reason}) async {
+    await ApiClient.put(
+      '/api/sensors/${Uri.encodeComponent(sensorId)}/device-id',
+      body: {'device_id': deviceId},
+      reason: reason,
+    );
   }
 }

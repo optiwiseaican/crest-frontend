@@ -1,485 +1,448 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:async'; // Required for TimeoutException
 
+import '../../../config/app_theme.dart';
+import '../../../models/device_data.dart';
+import '../../../services/api_client.dart';
 import '../../../services/api_service.dart';
 import '../../../services/auth_service.dart';
+import '../../../state/device_store.dart';
+import '../../../utils/app_log.dart';
+import '../../../utils/display_format.dart';
+import '../../../utils/json_parse.dart';
+import '../../../widgets/change_reason.dart';
+import '../../../widgets/reason_dialog.dart';
+import '../calibration/calibration_controller.dart';
+import '../widgets/ui_kit.dart';
 
+/// Checks of the settings form (unit tested).
+class SensorSettingsValidation {
+  const SensorSettingsValidation._();
+
+  static const int minCaptureDelay = 1;
+  static const int maxCaptureDelay = 300;
+  static const int maxNameLength = 60;
+  static const int maxDeviceIdLength = 50;
+
+  /// The delay in seconds, or null when [text] is not a whole number in range.
+  static int? parseCaptureDelay(String text) {
+    final value = int.tryParse(text.trim());
+    if (value == null || value < minCaptureDelay || value > maxCaptureDelay) return null;
+    return value;
+  }
+
+  static String? deviceIdError(String text) {
+    final value = text.trim();
+    if (value.isEmpty) return 'The device ID cannot be empty.';
+    if (value.length > maxDeviceIdLength) {
+      return 'The device ID can have at most $maxDeviceIdLength characters.';
+    }
+    return null;
+  }
+}
+
+/// Settings of one sensor. Every control here is stored on the instrument;
+/// values the instrument decides itself are shown read-only.
+///
+/// The batch number is NOT here: it belongs to the project setup of the
+/// logging card (see `ProjectSetupStore`).
 class SettingsTab extends StatefulWidget {
-  final String sensorId; // NEW: Multi-sensor support
-  final Function(String)? onDeviceIdUpdated;
+  const SettingsTab({
+    super.key,
+    required this.sensorId,
+    required this.calibration,
+    this.onDeviceIdUpdated,
+  });
 
-  const SettingsTab({Key? key, required this.sensorId, this.onDeviceIdUpdated}) : super(key: key);
+  final String sensorId;
+  final CalibrationController calibration;
+  final ValueChanged<String>? onDeviceIdUpdated;
 
   @override
   State<SettingsTab> createState() => _SettingsTabState();
 }
 
-class _SettingsTabState extends State<SettingsTab> {
-  // Settings
-  bool _autoTempCompensation = true;
-  int _captureDelaySeconds = 30;
-  final TextEditingController _serialNumberController = TextEditingController();
-  final TextEditingController _batchIdController = TextEditingController();
-  final TextEditingController _deviceIdController = TextEditingController();
+class _SettingsTabState extends State<SettingsTab> with AutomaticKeepAliveClientMixin {
+  final TextEditingController _name = TextEditingController();
+  final TextEditingController _deviceId = TextEditingController();
+  final TextEditingController _captureDelay = TextEditingController();
 
-  // Sensor info (read-only)
-  final String _measurementRange = '0-14 pH';
-  final String _setupDate = 'Oct 15, 2024';
-  final String _accuracy = '±0.01 pH';
+  /// The values stored on the instrument, as last read.
+  String _storedName = '';
+  String _storedDeviceId = '';
+  int? _storedCaptureDelay;
+  String? _hardwarePort;
 
-  bool _isLoadingDeviceId = true;
-  bool _isSaving = false; // Prevents multiple rapid save clicks
+  bool _loading = true;
+  bool _saving = false;
+  String? _loadError;
+  String? _formError;
 
-  // Permissions
-  bool _canConfigureDevice = false;
-  bool _canAddSampleMetadata = false;
+  bool get _canEdit => AuthService.canAny(const ['edit_sensor_settings', 'configure_device']);
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
-    _loadPermissions();
-    _loadSettings();
-    _loadDeviceId();
-  }
-
-  Future<void> _loadPermissions() async {
-    final canConfigure = await AuthService.hasSpecificPermission('configure_device');
-    final canAddMeta = await AuthService.hasSpecificPermission('add_sample_metadata');
-    if (mounted) {
-      setState(() {
-        _canConfigureDevice = canConfigure;
-        _canAddSampleMetadata = canAddMeta;
-      });
-    }
+    _load();
   }
 
   @override
   void dispose() {
-    _serialNumberController.dispose();
-    _batchIdController.dispose();
-    _deviceIdController.dispose();
+    _name.dispose();
+    _deviceId.dispose();
+    _captureDelay.dispose();
     super.dispose();
   }
 
-  Future<void> _loadDeviceId() async {
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
     try {
-      // Get device_id for this specific sensor
-      final deviceId = await ApiService.getSensorDeviceId(widget.sensorId);
-      if (mounted) {
-        setState(() {
-          _deviceIdController.text = deviceId;
-          _isLoadingDeviceId = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _deviceIdController.text = 'EPT2006';
-          _isLoadingDeviceId = false;
-        });
-      }
-    }
-  }
-
-  Future<void> _loadSettings() async {
-    try {
-      // Load settings from backend (per-sensor)
       final sensor = await ApiService.getSensor(widget.sensorId);
-      final prefs = await SharedPreferences.getInstance();
-      
-      if (sensor != null) {
+      if (!mounted) return;
+      if (sensor == null) {
         setState(() {
-          // Load from database (per-sensor)
-          _captureDelaySeconds = sensor['capture_timer'] ?? 30;
-          _batchIdController.text = sensor['batch_number'] ?? '';
-          
-          // Auto temp compensation is still global (can be made per-sensor later if needed)
-          _autoTempCompensation = prefs.getBool('auto_temp_compensation') ?? true;
-          _serialNumberController.text = prefs.getString('electrode_serial') ?? '';
+          _loading = false;
+          _loadError = 'The instrument returned no settings for this sensor.';
         });
-      } else {
-        // Fallback to SharedPreferences if sensor not found
-        setState(() {
-          _autoTempCompensation = prefs.getBool('auto_temp_compensation') ?? true;
-          _captureDelaySeconds = prefs.getInt('calibration_capture_timer') ?? 30;
-          _serialNumberController.text = prefs.getString('electrode_serial') ?? '';
-          _batchIdController.text = prefs.getString('batch_number') ?? '';
-        });
+        return;
       }
-    } catch (e) {
-      print('Error loading settings: $e');
-      // Fallback to SharedPreferences on error
-      final prefs = await SharedPreferences.getInstance();
       setState(() {
-        _autoTempCompensation = prefs.getBool('auto_temp_compensation') ?? true;
-        _captureDelaySeconds = prefs.getInt('calibration_capture_timer') ?? 30;
-        _serialNumberController.text = prefs.getString('electrode_serial') ?? '';
-        _batchIdController.text = prefs.getString('batch_number') ?? '';
+        _storedName = parseString(sensor['friendly_name']);
+        _storedDeviceId = parseString(sensor['device_id']);
+        _storedCaptureDelay = parseIntOrNull(sensor['capture_timer']);
+        _hardwarePort = parseStringOrNull(sensor['hardware_port']);
+        _loading = false;
+        _fillForm();
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = e.userMessage;
+      });
+    } catch (e) {
+      AppLog.e('Loading sensor settings failed', e);
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _loadError = 'The sensor settings could not be loaded.';
       });
     }
   }
 
-  Future<void> _saveSettings() async {
-    if (_isSaving) return;
+  /// Puts the stored values back into the form.
+  void _fillForm() {
+    _name.text = _storedName;
+    _deviceId.text = _storedDeviceId;
+    _captureDelay.text = _storedCaptureDelay?.toString() ?? '';
+    _formError = null;
+  }
 
-    setState(() => _isSaving = true);
+  bool get _dirty =>
+      _name.text.trim() != _storedName ||
+      _deviceId.text.trim() != _storedDeviceId ||
+      _captureDelay.text.trim() != (_storedCaptureDelay?.toString() ?? '');
+
+  Future<void> _save() async {
+    if (_saving) return;
+    final name = _name.text.trim();
+    final deviceId = _deviceId.text.trim();
+    final delay = SensorSettingsValidation.parseCaptureDelay(_captureDelay.text);
+
+    final nameChanged = name != _storedName;
+    final deviceChanged = deviceId != _storedDeviceId;
+    final delayChanged = _captureDelay.text.trim() != (_storedCaptureDelay?.toString() ?? '');
+
+    String? problem;
+    if (name.length > SensorSettingsValidation.maxNameLength) {
+      problem = 'The name can have at most ${SensorSettingsValidation.maxNameLength} characters.';
+    } else if (deviceChanged && SensorSettingsValidation.deviceIdError(deviceId) != null) {
+      problem = SensorSettingsValidation.deviceIdError(deviceId);
+    } else if (delayChanged && delay == null) {
+      problem = 'The capture delay must be a whole number from '
+          '${SensorSettingsValidation.minCaptureDelay} to '
+          '${SensorSettingsValidation.maxCaptureDelay} seconds.';
+    }
+    if (problem != null) {
+      setState(() => _formError = problem);
+      return;
+    }
+
+    final delayToSave = delayChanged ? delay : null;
+    if (!nameChanged && !deviceChanged && delayToSave == null) {
+      setState(() => _formError = null);
+      AppSnack.info(context, 'Nothing has changed.');
+      return;
+    }
+    // A controlled change: the instrument refuses it without a reason.
+    final asked = await ReasonDialog.show(
+      context,
+      message: 'Explain why the settings of ${widget.sensorId} are being changed.',
+    );
+    if (asked == null || !mounted) return;
+    var reason = asked;
+
+    setState(() {
+      _saving = true;
+      _formError = null;
+    });
+    // Each part is its own request; report exactly which ones were stored.
+    final saved = <String>[];
+    String? failure;
+    Future<void> send(Future<void> Function(String reason) call) async {
+      if (!mounted) return;
+      await ChangeReason.run(context, (r) {
+        reason = r;
+        return call(r);
+      }, reason: reason);
+    }
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-
-      // 1. Hardware/Device Settings (Only if canConfigureDevice)
-      if (_canConfigureDevice) {
-        // Save local preferences (global settings)
-        await prefs.setBool('auto_temp_compensation', _autoTempCompensation);
-        await prefs.setString('electrode_serial', _serialNumberController.text);
-
-        // Save Device ID to backend for this specific sensor
-        final newDeviceId = _deviceIdController.text.trim();
-        if (newDeviceId.isNotEmpty) {
-          await ApiService.updateSensorDeviceId(widget.sensorId, newDeviceId);
-          if (widget.onDeviceIdUpdated != null) {
-            
-            widget.onDeviceIdUpdated!(newDeviceId);
-          }
-        }
+      if (nameChanged) {
+        await send((r) => ApiService.updateSensorName(widget.sensorId, name, reason: r));
+        _storedName = name;
+        saved.add('name');
       }
-
-      // 2. Batch/Metadata Settings (Only if canAddSampleMetadata OR canConfigureDevice)
-      // Note: We use OR because admins can obviously do both, but we want to allow Lab Users to do this part
-      if (_canAddSampleMetadata || _canConfigureDevice) {
-        // Save per-sensor settings to backend
-        // We pass captureTimer as well, which might not be editable by Lab User, but we pass the current value
-        await ApiService.updateSensorSettings(
-          sensorId: widget.sensorId,
-          batchNumber: _batchIdController.text.trim(),
-          captureTimer: _captureDelaySeconds, 
-        );
+      if (deviceChanged) {
+        await send((r) => ApiService.updateSensorDeviceId(widget.sensorId, deviceId, reason: r));
+        _storedDeviceId = deviceId;
+        saved.add('device ID');
+        widget.onDeviceIdUpdated?.call(deviceId);
       }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✓ Settings saved successfully'),
-            backgroundColor: Colors.green,
-            duration: Duration(seconds: 2),
-          ),
-        );
+      if (delayToSave != null) {
+        await send((r) => ApiService.updateSensorSettings(
+            sensorId: widget.sensorId, captureTimer: delayToSave, reason: r));
+        _storedCaptureDelay = delayToSave;
+        saved.add('capture delay');
+        widget.calibration.setCaptureDelay(delayToSave);
       }
+    } on ApiException catch (e) {
+      failure = e.userMessage;
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: ${e.toString()}'),
-            backgroundColor: Colors.red,
-            duration: Duration(seconds: 3),
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isSaving = false);
+      AppLog.e('Saving sensor settings failed', e);
+      failure = 'The settings could not be saved.';
     }
-  }
-
-  void _showEditTimerDialog() {
-    final controller = TextEditingController(
-      text: _captureDelaySeconds.toString(),
-    );
-    showDialog(
-      context: context,
-      barrierDismissible: false, // Prevent accidental dismissal during input
-      builder: (context) => AlertDialog(
-        title: const Text('⏱️ Auto-Capture Timer'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Set countdown before capture (1–300 s)'),
-            const SizedBox(height: 12),
-            OnscreenKeyboardTextFormField(
-              controller: controller,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'Seconds',
-                border: OutlineInputBorder(),
-                suffixText: 's',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              final value = int.tryParse(controller.text);
-              if (value != null && value > 0 && value <= 300) {
-                setState(() => _captureDelaySeconds = value);
-
-                Navigator.pop(context);
-
-               if (_canConfigureDevice) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    _saveSettings();
-                  });
-               }
-              }
-            },
-            child: const Text('Set'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _resetToDefault() async {
+    if (!mounted) return;
     setState(() {
-      _autoTempCompensation = true;
-      _captureDelaySeconds = 30;
-      _serialNumberController.text = '';
-      _batchIdController.text = '';
+      _saving = false;
+      if (failure != null) {
+        _formError = saved.isEmpty
+            ? failure
+            : 'Saved: ${saved.join(', ')}. Not saved: $failure';
+      }
     });
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('auto_temp_compensation', true);
-    await prefs.setInt('calibration_capture_timer', 30);
-    await prefs.setString('electrode_serial', '');
-    await prefs.setString('batch_number', '');
-
-    await _loadDeviceId();
+    if (failure == null) {
+      AppSnack.success(context, 'Saved on the instrument: ${saved.join(', ')}.');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Stack(
-      children: [
-        Container(
-          color: Colors.grey.shade50,
-          padding: const EdgeInsets.all(16),
-          child: SingleChildScrollView(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 2, child: _buildSensorConfigurationCard()),
-                const SizedBox(width: 16),
-                Expanded(flex: 1, child: _buildSensorInformationCard()),
-              ],
-            ),
-          ),
-        ),
-        if (_isSaving)
-          Container(
-            color: Colors.black26,
-            child: const Center(child: CircularProgressIndicator()),
-          ),
-      ],
+    super.build(context);
+    return ColoredBox(
+      color: AppColors.surfaceVariant,
+      child: _loading
+          ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+          : _loadError != null
+              ? InlineMessage.error(message: _loadError!, onRetry: _load)
+              : LayoutBuilder(
+                  builder: (context, constraints) {
+                    final config = _buildConfiguration();
+                    final info = _buildInformation();
+                    if (constraints.maxWidth < 640) {
+                      return ListView(
+                        padding: const EdgeInsets.all(10),
+                        children: [config, const SizedBox(height: 10), info],
+                      );
+                    }
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.all(10),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(flex: 5, child: config),
+                          const SizedBox(width: 10),
+                          Expanded(flex: 4, child: info),
+                        ],
+                      ),
+                    );
+                  },
+                ),
     );
   }
 
-  Widget _buildSensorConfigurationCard() {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
+  Widget _buildConfiguration() {
+    final canEdit = _canEdit;
+    return SectionCard(
+      title: 'Sensor configuration',
+      icon: Icons.settings_outlined,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('Sensor Configuration',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 24),
-          _isLoadingDeviceId
-              ? const LinearProgressIndicator()
-              : _buildTextField(
+          if (!canEdit)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 10),
+              child: Row(
+                children: [
+                  Icon(Icons.lock_outline, size: 16, color: AppColors.textLight),
+                  SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      'Your role can view these settings but not change them.',
+                      style: TextStyle(fontSize: 12, color: AppColors.textMedium),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          KioskTextField(
+            controller: _name,
+            label: 'Sensor name',
+            hint: widget.sensorId,
+            icon: Icons.label_outline,
+            enabled: canEdit && !_saving,
+            maxLength: SensorSettingsValidation.maxNameLength,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 10),
+          KioskTextField(
+            controller: _deviceId,
             label: 'Device ID',
-            controller: _deviceIdController,
-            hintText: 'Enter device ID',
-            prefixIcon: Icons.fingerprint_rounded,
-            enabled: _canConfigureDevice,
+            icon: Icons.badge_outlined,
+            enabled: canEdit && !_saving,
+            maxLength: SensorSettingsValidation.maxDeviceIdLength,
+            onChanged: (_) => setState(() {}),
           ),
-          const SizedBox(height: 16),
-          _buildToggleTile(),
-          const SizedBox(height: 16),
-          _buildTimerSettingTile(),
-          const SizedBox(height: 16),
-          _buildTextField(
-            label: 'Batch Number',
-            controller: _batchIdController,
-            hintText: 'Enter batch number',
-            prefixIcon: Icons.inventory_2_rounded,
-            enabled: _canAddSampleMetadata || _canConfigureDevice, // Updated Logic
+          const SizedBox(height: 10),
+          KioskTextField(
+            controller: _captureDelay,
+            label: 'Calibration capture delay (seconds, '
+                '${SensorSettingsValidation.minCaptureDelay}-'
+                '${SensorSettingsValidation.maxCaptureDelay})',
+            icon: Icons.timer_outlined,
+            enabled: canEdit && !_saving,
+            maxLength: 3,
+            keyboardType: TextInputType.number,
+            onChanged: (_) => setState(() {}),
           ),
-          const SizedBox(height: 24),
-          _buildActionButtons(),
+          const SizedBox(height: 4),
+          const Text(
+            'How long the electrode rests in each buffer before a capture is allowed.',
+            style: TextStyle(fontSize: 11, color: AppColors.textMedium),
+          ),
+          if (_formError != null) ...[
+            const SizedBox(height: 8),
+            Text(_formError!, style: const TextStyle(fontSize: 12, color: AppColors.error)),
+          ],
+          if (canEdit) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: (_dirty && !_saving) ? () => setState(_fillForm) : null,
+                    child: const Text('Discard changes'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: (_dirty && !_saving) ? _save : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.accent,
+                      foregroundColor: Colors.white,
+                    ),
+                    child: Text(_saving ? 'Saving...' : 'Save'),
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
-  Widget _buildToggleTile() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const Column(
+  Widget _buildInformation() {
+    Widget row(String label, String value, {Color? color}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Auto Temperature Compensation',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-              Text('Automatically adjust for temperature',
-                  style: TextStyle(fontSize: 12, color: Colors.grey)),
+              Expanded(
+                flex: 5,
+                child: Text(label,
+                    style: const TextStyle(fontSize: 12, color: AppColors.textMedium)),
+              ),
+              Expanded(
+                flex: 6,
+                child: Text(
+                  value,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: color ?? AppColors.textDark,
+                  ),
+                ),
+              ),
             ],
           ),
-          Switch(
-            value: _autoTempCompensation,
-            onChanged: _canConfigureDevice ? (v) => setState(() => _autoTempCompensation = v) : null,
-          ),
-        ],
-      ),
-    );
-  }
+        );
 
-  Widget _buildTimerSettingTile() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.grey.shade50,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Auto-capture Timer',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
-                Text('Time delay before capturing calibration data',
-                    style: TextStyle(fontSize: 12, color: Colors.grey)),
-              ],
-            ),
-          ),
-          InkWell(
-            onTap: _canConfigureDevice ? _showEditTimerDialog : null,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: Colors.blue.shade50,
-                border: Border.all(color: Colors.blue.shade300),
-                borderRadius: BorderRadius.circular(5),
-              ),
-              child: Text('$_captureDelaySeconds s',
-                  style: TextStyle(
-                      fontWeight: FontWeight.bold, color: Colors.blue.shade700)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActionButtons() {
-    final canSave = _canConfigureDevice || _canAddSampleMetadata;
-    return Row(
-      children: [
-        ElevatedButton.icon(
-          onPressed: (_isSaving || !canSave) ? null : _saveSettings,
-          icon: Icon(canSave ? Icons.save : Icons.lock_outline),
-          label: Text(
-            _isSaving
-                ? 'Saving...'
-                : canSave
-                    ? 'Save Settings'
-                    : 'Restricted',
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.blue,
-            foregroundColor: Colors.white,
-          ),
-        ),
-        const SizedBox(width: 12),
-        OutlinedButton(
-          onPressed: (_isSaving || !_canConfigureDevice) ? null : _resetToDefault,
-          child: Text(_canConfigureDevice ? 'Reset to Default' : 'Restricted'),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTextField({
-    required String label,
-    required TextEditingController controller,
-    required String hintText,
-    IconData? prefixIcon,
-    bool enabled = true,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 8),
-        OnscreenKeyboardTextFormField(
-          controller: controller,
-          enabled: enabled,
-          decoration: InputDecoration(
-            hintText: hintText,
-            prefixIcon: Icon(prefixIcon),
-            suffixIcon: enabled ? null : const Icon(Icons.lock_outline, size: 18),
-            filled: true,
-            fillColor: enabled ? Colors.grey.shade50 : Colors.grey.shade100,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildSensorInformationCard() {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
+    return SectionCard(
+      title: 'Sensor information',
+      icon: Icons.info_outline,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('Sensor Information',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          const SizedBox(height: 24),
-          _buildInfoItem('Model', 'pH Electrode'),
-          const SizedBox(height: 20),
-          _buildInfoItem('Setup Date', _setupDate),
-          const SizedBox(height: 20),
-          _buildInfoItem('Measurement Range', _measurementRange),
-          const SizedBox(height: 20),
-          _buildInfoItem('Accuracy', _accuracy),
+          row('Sensor ID', widget.sensorId),
+          row('Type', 'pH electrode'),
+          if (_hardwarePort != null) row('Hardware port', _hardwarePort!),
+          // Decided by the instrument from the temperature probe: read-only.
+          ValueListenableBuilder<DeviceData?>(
+            valueListenable: DeviceStore.I.sensorListenable(widget.sensorId),
+            builder: (_, data, __) {
+              if (data == null || data.isOffline) {
+                return row('Temperature compensation', DisplayFormat.missing);
+              }
+              if (data.tempIsFallback) {
+                return row('Temperature compensation',
+                    'Off - no temperature probe reading', color: AppColors.warning);
+              }
+              return row(
+                'Temperature compensation',
+                data.tempCompensated ? 'Active (automatic)' : 'Not applied',
+              );
+            },
+          ),
+          ListenableBuilder(
+            listenable: widget.calibration,
+            builder: (_, __) {
+              final last = widget.calibration.lastCalibration;
+              if (last == null) {
+                return row(
+                  'Last calibration',
+                  widget.calibration.historyError != null
+                      ? 'Unavailable'
+                      : (widget.calibration.historyLoading ? 'Loading...' : 'None stored'),
+                );
+              }
+              return row(
+                'Last calibration',
+                '${DisplayFormat.dateTime(last.performedAt)}\n'
+                'slope ${DisplayFormat.number(last.slopeAverage, digits: 1)} %'
+                '${last.slopeStatus == null ? '' : ' (${last.slopeStatus})'}',
+              );
+            },
+          ),
         ],
       ),
-    );
-  }
-
-  Widget _buildInfoItem(String label, String value) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(fontSize: 13, color: Colors.grey)),
-        const SizedBox(height: 6),
-        Text(value, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
-      ],
     );
   }
 }

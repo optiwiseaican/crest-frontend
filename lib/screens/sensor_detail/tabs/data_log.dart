@@ -1,640 +1,564 @@
 import 'dart:convert';
-import 'dart:typed_data';
-import 'package:flutter/material.dart';
-import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
-import 'package:intl/intl.dart';
-import 'package:http/http.dart' as http;
+
 import 'package:file_saver/file_saver.dart';
+import 'package:flutter/material.dart';
 
-import '../../../config/constants.dart';
+import '../../../config/app_theme.dart';
 import '../../../models/log_entry.dart';
+import '../../../services/api_client.dart';
 import '../../../services/auth_service.dart';
+import '../../../services/interval_logger.dart';
+import '../../../services/log_service.dart';
+import '../../../utils/app_log.dart';
+import '../../../utils/display_format.dart';
+import '../../../utils/file_export.dart';
+import '../widgets/log_detail_dialog.dart';
+import '../widgets/ui_kit.dart';
 
+/// Pure helpers of the data-log table (unit tested).
+class DataLogFilter {
+  const DataLogFilter._();
+
+  /// Rows whose id, batch, product, plant, mode, user or values contain [query].
+  static List<LogEntry> apply(List<LogEntry> logs, String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return logs;
+    bool has(String? text) => text != null && text.toLowerCase().contains(q);
+    return [
+      for (final log in logs)
+        if (has(log.displayId) ||
+            has(log.recordId) ||
+            has(log.field1) ||
+            has(log.field2) ||
+            has(log.field3) ||
+            has(log.mode) ||
+            has(log.userName) ||
+            has(log.formattedPh) ||
+            has(log.formattedDate))
+          log
+    ];
+  }
+
+  /// Total page count for [total] rows; at least 1.
+  static int pageCount(int total, int pageSize) =>
+      total <= 0 ? 1 : ((total - 1) ~/ pageSize) + 1;
+
+  /// "Showing 51-100 of 1234" / "No logs".
+  static String rangeLabel({required int offset, required int shown, required int total}) {
+    if (total <= 0 || shown <= 0) return 'No logs';
+    return 'Showing ${offset + 1}-${offset + shown} of $total';
+  }
+}
+
+/// The permanent log of one sensor.
+///
+/// * Without a date range the server pages the rows; the total is the server's.
+/// * With a date range all rows of the period are loaded and paged here.
+/// * The search box filters the rows that are loaded, and says so.
 class DataLogTab extends StatefulWidget {
-  final String sensorId; // NEW: Multi-sensor support
+  const DataLogTab({super.key, required this.sensorId});
 
-  const DataLogTab({Key? key, required this.sensorId}) : super(key: key);
+  final String sensorId;
 
   @override
   State<DataLogTab> createState() => _DataLogTabState();
 }
 
-class _DataLogTabState extends State<DataLogTab> {
-  // Data
-  List<LogEntry> _logs = [];
-  List<LogEntry> _filteredLogs = [];
-  bool _isLoading = false;
+class _DataLogTabState extends State<DataLogTab> with AutomaticKeepAliveClientMixin {
+  static const int _pageSize = 50;
 
-  // Pagination
-  int _currentPage = 1;
-  int _rowsPerPage = 10;
-  int _totalLogs = 0;
+  /// The backend returns at most this many rows for a date range.
+  static const int _rangeLimit = 10000;
 
-  // Search and filter
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
-  Set<int> _selectedRows = {};
+  final TextEditingController _search = TextEditingController();
 
-  // Stats
-  double _averageValue = 0.0;
-  double _minValue = 0.0;
-  double _maxValue = 0.0;
-  String _userRole = '';
-  bool _canExportData = false; // Permission flag
+  /// Rows of the current server page, or all rows of the date range.
+  List<LogEntry> _loaded = const [];
+  int _serverTotal = 0;
+  int _page = 0;
+  DateTimeRange? _range;
+  bool _loading = true;
+  String? _error;
+  String? _exporting;
+  int _requestId = 0;
+  bool _stale = false;
+
+  bool get _canView => AuthService.can('view_historical_data');
+  bool get _canExport => AuthService.can('export_data');
+
+  @override
+  bool get wantKeepAlive => true;
 
   @override
   void initState() {
     super.initState();
-    _loadUserRole();
-    _loadPermissions();
-    _loadLogs();
-  }
-
-  Future<void> _loadUserRole() async {
-    final user = await AuthService.getCurrentUser();
-    if (user != null && mounted) {
-      setState(() {
-        _userRole = user['role'] ?? '';
-      });
-    }
-  }
-
-  Future<void> _loadPermissions() async {
-    final canExport = await AuthService.hasSpecificPermission('export_data');
-    if (mounted) {
-      setState(() {
-        _canExportData = canExport;
-      });
-    }
+    LogEvents.revision.addListener(_onLogsChanged);
+    _load();
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    LogEvents.revision.removeListener(_onLogsChanged);
+    _search.dispose();
     super.dispose();
   }
 
-  Future<void> _loadLogs() async {
-    setState(() => _isLoading = true);
-
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        setState(() => _isLoading = false);
-        return;
-      }
-
-      final response = await http.get(
-        Uri.parse('${AppConstants.baseUrl}/api/logs/all?sensor_id=${widget.sensorId}&limit=1000'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final logsList = (data['logs'] as List)
-            .map((log) => LogEntry.fromJson(log))
-            .toList();
-
-        if (mounted) {
-          setState(() {
-            _logs = logsList;
-            _applySearchFilter(); // Filter and update stats internally
-            _isLoading = false;
-          });
-        }
-      } else {
-        if (mounted) setState(() => _isLoading = false);
-      }
-    } catch (e) {
-      if (mounted) setState(() => _isLoading = false);
-    }
+  /// New logs were recorded: offer a refresh instead of reloading under the
+  /// reader's finger.
+  void _onLogsChanged() {
+    if (mounted && !_stale) setState(() => _stale = true);
   }
 
-  /// REFINED SEARCH LOGIC
-  void _applySearchFilter() {
-    setState(() {
-      if (_searchQuery.trim().isEmpty) {
-        _filteredLogs = _logs;
-      } else {
-        final query = _searchQuery.toLowerCase().trim();
-        _filteredLogs = _logs.where((log) {
-          // Check ID (both raw int and formatted displayId)
-          final matchesId = log.id.toString().contains(query) ||
-              log.displayId.toLowerCase().contains(query);
-
-          // Check Date (formatted timestamp)
-          final timestamp = DateFormat('M/d/yyyy, h:mm:ss a')
-              .format(DateTime.parse(log.dateTime)).toLowerCase();
-          final matchesDate = timestamp.contains(query);
-
-          // Check Mode, User, and Batch (field1)
-          final matchesMode = (log.mode ?? 'Manual').toLowerCase().contains(query);
-          final matchesUser = (log.userName ?? 'Unknown').toLowerCase().contains(query);
-          final matchesBatch = log.field1.toLowerCase().contains(query);
-
-          // Check Numeric Values (pH and Temp)
-          final matchesPh = log.ph.toStringAsFixed(2).contains(query);
-          final matchesTemp = log.temperature.toStringAsFixed(1).contains(query);
-
-          return matchesId || matchesDate || matchesMode || matchesUser || matchesBatch || matchesPh || matchesTemp;
-        }).toList();
-      }
-      _totalLogs = _filteredLogs.length;
-      _currentPage = 1; // Reset to page 1 on new search
-      _calculateStats();
-    });
-  }
-
-  void _calculateStats() {
-    if (_filteredLogs.isEmpty) {
-      _averageValue = 0.0;
-      _minValue = 0.0;
-      _maxValue = 0.0;
+  Future<void> _load() async {
+    if (!_canView) {
+      setState(() => _loading = false);
       return;
     }
-
-    final phValues = _filteredLogs.map((log) => log.ph).toList();
-    _averageValue = phValues.reduce((a, b) => a + b) / phValues.length;
-    _minValue = phValues.reduce((a, b) => a < b ? a : b);
-    _maxValue = phValues.reduce((a, b) => a > b ? a : b);
+    final request = ++_requestId;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      List<LogEntry> logs;
+      int total;
+      final range = _range;
+      if (range == null) {
+        final page = await LogService.getLogsPage(
+          sensorId: widget.sensorId,
+          limit: _pageSize,
+          offset: _page * _pageSize,
+        );
+        logs = page['logs'] as List<LogEntry>;
+        total = page['total'] as int;
+      } else {
+        logs = await LogService.getLogsByDateRange(range.start, range.end,
+            sensorId: widget.sensorId);
+        total = logs.length;
+      }
+      if (!mounted || request != _requestId) return;
+      setState(() {
+        _loaded = logs;
+        _serverTotal = total;
+        _loading = false;
+        _stale = false;
+      });
+    } on ApiException catch (e) {
+      if (!mounted || request != _requestId) return;
+      setState(() {
+        _loading = false;
+        _error = e.userMessage;
+      });
+    } catch (e) {
+      AppLog.e('Loading data log failed', e);
+      if (!mounted || request != _requestId) return;
+      setState(() {
+        _loading = false;
+        _error = 'The logs could not be loaded.';
+      });
+    }
   }
 
-  List<LogEntry> _getPaginatedLogs() {
-    final startIndex = (_currentPage - 1) * _rowsPerPage;
-    final endIndex = startIndex + _rowsPerPage;
-
-    if (startIndex >= _filteredLogs.length) return [];
-
-    return _filteredLogs.sublist(
-      startIndex,
-      endIndex > _filteredLogs.length ? _filteredLogs.length : endIndex,
+  Future<void> _pickRange() async {
+    final now = DateTime.now();
+    final picked = await showDateRangePicker(
+      context: context,
+      firstDate: DateTime(now.year - 5),
+      lastDate: now,
+      initialDateRange: _range,
     );
+    if (picked == null || !mounted) return;
+    _range = picked;
+    _page = 0;
+    await _load();
   }
 
-  int get _totalPages => _totalLogs == 0 ? 1 : (_totalLogs / _rowsPerPage).ceil();
-
-  void _onSearchChanged(String query) {
-    _searchQuery = query;
-    _applySearchFilter();
+  void _clearRange() {
+    _range = null;
+    _page = 0;
+    _load();
   }
 
-  // --- UI Build Methods ---
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      color: Colors.grey.shade50,
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: [
-          _buildSearchBar(),
-          const SizedBox(height: 16),
-          Expanded(child: _buildDataTable()),
-          const SizedBox(height: 16),
-          _buildStatsCards(),
-        ],
-      ),
-    );
+  void _goTo(int page) {
+    setState(() => _page = page);
+    // With a date range everything is already loaded.
+    if (_range == null) _load();
   }
 
-  Widget _buildSearchBar() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: OnscreenKeyboardTextFormField(
-              controller: _searchController,
-              onChanged: _onSearchChanged,
-              style: const TextStyle(fontSize: 13),
-              decoration: InputDecoration(
-                hintText: 'Search by ID, Batch, Date, User...',
-                hintStyle: TextStyle(fontSize: 13, color: Color(0xFF94A3B8)),
-                prefixIcon: Icon(Icons.search, size: 18, color: Color(0xFF94A3B8)),
-                border: InputBorder.none,
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          _buildActionButton(Icons.filter_alt, 'Filter', () => _showFilterDialog()),
-          const SizedBox(width: 8),
-          _buildActionButton(
-            Icons.download,
-            _canExportData ? 'Export CSV' : 'Restricted',
-            _canExportData ? () => _exportCSV() : null,
-          ),
-          const SizedBox(width: 8),
-          _buildActionButton(
-            Icons.picture_as_pdf,
-            _canExportData ? 'Export PDF' : 'Restricted',
-            _canExportData ? () => _exportPDF() : null,
-          ),
-        ],
-      ),
-    );
-  }
+  List<LogEntry> get _filtered => DataLogFilter.apply(_loaded, _search.text);
 
-  Widget _buildActionButton(IconData icon, String label, VoidCallback? onPressed) {
-    final isDisabled = onPressed == null;
-    return OutlinedButton.icon(
-      onPressed: onPressed,
-      icon: Icon(icon, size: 16),
-      label: Text(label, style: const TextStyle(fontSize: 13)),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: isDisabled ? Colors.grey.shade500 : Colors.black87,
-        side: BorderSide(color: isDisabled ? Colors.grey.shade200 : Colors.grey.shade300),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        minimumSize: const Size(0, 32),
-      ),
-    );
-  }
+  bool get _filterActive => _range != null || _search.text.trim().isNotEmpty;
 
-  Widget _buildDataTable() {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        children: [
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _filteredLogs.isEmpty
-                ? _buildEmptyState()
-                : LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  scrollDirection: Axis.vertical,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                      child: _buildTable(),
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-          if (_filteredLogs.isNotEmpty) _buildPagination(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTable() {
-    final paginatedLogs = _getPaginatedLogs();
-
-    return DataTable(
-      columnSpacing: 30,
-      headingRowHeight: 50,
-      dataRowHeight: 48,
-      headingRowColor: MaterialStateProperty.all(Colors.grey.shade50),
-      columns: [
-        DataColumn(
-          label: Checkbox(
-            value: _selectedRows.isNotEmpty &&
-                paginatedLogs.every((log) => _selectedRows.contains(log.id)),
-            onChanged: (value) {
-              setState(() {
-                if (value == true) {
-                  _selectedRows.addAll(paginatedLogs.map((log) => log.id!));
-                } else {
-                  for (var log in paginatedLogs) {
-                    _selectedRows.remove(log.id);
-                  }
-                }
-              });
-            },
-          ),
-        ),
-        const DataColumn(label: Text('ID', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
-        const DataColumn(label: Text('Timestamp', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
-        const DataColumn(label: Text('Batch', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
-        const DataColumn(label: Text('Value', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
-        const DataColumn(label: Text('Temperature', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
-        const DataColumn(label: Text('Mode', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
-        const DataColumn(label: Text('User', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
-        const DataColumn(label: Text('Notes', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13))),
-      ],
-      rows: paginatedLogs.map((log) {
-        final isSelected = _selectedRows.contains(log.id);
-        final timestamp = DateFormat('M/d/yyyy, h:mm:ss a').format(DateTime.parse(log.dateTime));
-
-        return DataRow(
-          selected: isSelected,
-          cells: [
-            DataCell(
-              Checkbox(
-                value: isSelected,
-                onChanged: (value) {
-                  setState(() {
-                    if (value == true) {
-                      _selectedRows.add(log.id!);
-                    } else {
-                      _selectedRows.remove(log.id);
-                    }
-                  });
-                },
-              ),
-            ),
-            DataCell(Text(log.displayId, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800))),
-            DataCell(Text(timestamp, style: const TextStyle(fontSize: 12))),
-            DataCell(Text(log.field1.isNotEmpty ? log.field1 : '-', style: const TextStyle(fontSize: 12))),
-            DataCell(Text(log.ph.toStringAsFixed(2), style: const TextStyle(fontSize: 12, color: Colors.blue, fontWeight: FontWeight.w800))),
-            DataCell(Text('${log.temperature.toStringAsFixed(1)} °C', style: const TextStyle(fontSize: 12))),
-            DataCell(_buildModeBadge(log.mode)),
-            DataCell(Text(log.userName ?? 'Unknown', style: const TextStyle(fontSize: 12))),
-            DataCell(Text(log.customField1.isNotEmpty ? log.customField1 : '-', style: TextStyle(fontSize: 12, color: Color(0xFF475569)))),
+  /// CSV of exactly what the current filter selects; without a filter, the
+  /// server's CSV of every log of this sensor.
+  Future<void> _exportCsv() async {
+    if (_exporting != null) return;
+    setState(() => _exporting = 'csv');
+    try {
+      final List<int> bytes;
+      final String description;
+      if (_filterActive) {
+        final rows = _filtered;
+        if (rows.isEmpty) {
+          throw const FileExportException('The current filter matches no rows.');
+        }
+        final csv = FileExport.csv(
+          const [
+            'ID', 'Date', 'Time', 'Sensor', 'pH', 'Temperature (C)', 'Temperature measured',
+            'Batch', 'Product', 'Plant', 'Mode', 'User',
+          ],
+          [
+            for (final log in rows)
+              [
+                log.displayId, log.formattedDate, log.formattedTime, log.sensorId ?? '',
+                log.formattedPh, log.formattedTemp, log.tempIsFallback ? 'no' : 'yes',
+                log.field1, log.field2, log.field3, log.mode, log.userName ?? '',
+              ]
           ],
         );
-      }).toList(),
-    );
-  }
-
-  Widget _buildModeBadge(String? mode) {
-    Color color = _getModeColor(mode);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        mode ?? 'Manual',
-        style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.w800),
-      ),
-    );
-  }
-
-  Color _getModeColor(String? mode) {
-    switch (mode?.toLowerCase()) {
-      case 'manual': return Colors.blue;
-      case 'interval': return Colors.orange;
-      case 'on stable': return Colors.green;
-      default: return Colors.grey;
-    }
-  }
-
-  Widget _buildPagination() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.shade200))),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            'Showing ${(_currentPage - 1) * _rowsPerPage + 1} to ${(_currentPage * _rowsPerPage) > _totalLogs ? _totalLogs : _currentPage * _rowsPerPage} of $_totalLogs logs',
-            style: TextStyle(fontSize: 13, color: Color(0xFF475569)),
-          ),
-          Row(
-            children: [
-              TextButton(
-                onPressed: _currentPage > 1 ? () => setState(() => _currentPage--) : null,
-                child: Text('Previous', style: TextStyle(color: _currentPage > 1 ? Colors.blue : Colors.grey)),
-              ),
-              const SizedBox(width: 8),
-              ..._buildPageButtons(),
-              const SizedBox(width: 8),
-              TextButton(
-                onPressed: _currentPage < _totalPages ? () => setState(() => _currentPage++) : null,
-                child: Text('Next', style: TextStyle(color: _currentPage < _totalPages ? Colors.blue : Colors.grey)),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  List<Widget> _buildPageButtons() {
-    List<Widget> buttons = [];
-    int startPage = (_currentPage - 2).clamp(1, _totalPages);
-    int endPage = (startPage + 4).clamp(1, _totalPages);
-
-    // Adjust start if end is at the limit
-    if (endPage - startPage < 4) startPage = (endPage - 4).clamp(1, _totalPages);
-
-    for (int i = startPage; i <= endPage; i++) {
-      buttons.add(
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: SizedBox(
-            width: 36,
-            height: 36,
-            child: ElevatedButton(
-              onPressed: () => setState(() => _currentPage = i),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: i == _currentPage ? Colors.blue : Colors.white,
-                foregroundColor: i == _currentPage ? Colors.white : Colors.black87,
-                padding: EdgeInsets.zero,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(4),
-                  side: BorderSide(color: i == _currentPage ? Colors.blue : Colors.grey.shade300),
-                ),
-              ),
-              child: Text(i.toString(), style: const TextStyle(fontSize: 12)),
-            ),
-          ),
-        ),
-      );
-    }
-    return buttons;
-  }
-
-  Widget _buildStatsCards() {
-    return Row(
-      children: [
-        Expanded(child: _buildStatCard('Total Logs', _totalLogs.toString(), Colors.blue)),
-        const SizedBox(width: 16),
-        Expanded(child: _buildStatCard('Average Value', _averageValue.toStringAsFixed(2), Colors.blue)),
-        const SizedBox(width: 16),
-        Expanded(child: _buildStatCard('Min Value', _minValue.toStringAsFixed(2), Colors.green)),
-        const SizedBox(width: 16),
-        Expanded(child: _buildStatCard('Max Value', _maxValue.toStringAsFixed(2), Colors.orange)),
-      ],
-    );
-  }
-
-  Widget _buildStatCard(String label, String value, Color color) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: TextStyle(fontSize: 12, color: Color(0xFF475569), fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: color)),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEmptyState() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.search_off, size: 48, color: Colors.grey.shade300),
-          const SizedBox(height: 12),
-          Text('No results found', style: TextStyle(fontSize: 16, color: Color(0xFF475569))),
-        ],
-      ),
-    );
-  }
-
-  void _showFilterDialog() {
-    // TODO: Implement filter dialog
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Filter functionality coming soon')),
-    );
-  }
-
-  Future<void> _exportCSV() async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Not authenticated'), backgroundColor: Colors.red),
-          );
-        }
-        return;
-      }
-
-      // Show loading indicator
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Generating CSV export...')),
-        );
-      }
-
-      final response = await http.get(
-        Uri.parse('${AppConstants.baseUrl}/api/logs/export?sensor_id=${widget.sensorId}'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        final csvContent = data['csv'] as String;
-        final count = data['count'] as int;
-
-        // Create download for web platform
-        _downloadFile(csvContent, 'logs_${widget.sensorId}_${DateTime.now().millisecondsSinceEpoch}.csv', 'text/csv');
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('✅ Exported $count logs successfully'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        }
+        bytes = utf8.encode(csv);
+        description = '${rows.length} filtered row(s)';
       } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Export failed'), backgroundColor: Colors.red),
-          );
-        }
+        final response = await LogService.exportLogs(format: 'csv', sensorId: widget.sensorId);
+        bytes = response.bodyBytes;
+        description = 'all logs of ${widget.sensorId}';
       }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
-        );
-      }
-    }
-  }
-
-  Future<void> _exportPDF() async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Not authenticated'), backgroundColor: Colors.red),
-          );
-        }
-        return;
-      }
-
-      // Show loading indicator
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Generating PDF export...')),
-        );
-      }
-
-      final response = await http.get(
-        Uri.parse('${AppConstants.baseUrl}/api/logs/export-pdf?sensor_id=${widget.sensorId}'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-
-      if (response.statusCode == 200) {
-        // Save PDF file
-        final bytes = Uint8List.fromList(response.bodyBytes);
-        await FileSaver.instance.saveFile(
-          name: 'logs_${widget.sensorId}_${DateTime.now().millisecondsSinceEpoch}',
-          bytes: bytes,
-          ext: 'pdf',
-          mimeType: MimeType.pdf,
-        );
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('✅ PDF exported successfully'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        }
-      } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('PDF export failed'), backgroundColor: Colors.red),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e'), backgroundColor: Colors.red),
-        );
-      }
-    }
-  }
-
-  // Helper function to download files (works on web, desktop, and mobile)
-  Future<void> _downloadFile(String content, String filename, String mimeType) async {
-    try {
-      final bytes = Uint8List.fromList(utf8.encode(content));
-      await FileSaver.instance.saveFile(
-        name: filename.replaceAll('.csv', ''), // Remove extension, FileSaver adds it
+      final path = await FileExport.save(
+        name: FileExport.stampedName('logs_${widget.sensorId}'),
         bytes: bytes,
         ext: 'csv',
         mimeType: MimeType.csv,
       );
+      if (mounted) AppSnack.success(context, 'Exported $description to $path');
+    } on ApiException catch (e) {
+      if (mounted) AppSnack.error(context, e.userMessage);
+    } on FileExportException catch (e) {
+      if (mounted) AppSnack.error(context, e.message);
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Download failed: $e'), backgroundColor: Colors.red),
-        );
-      }
+      AppLog.e('CSV export failed', e);
+      if (mounted) AppSnack.error(context, 'The export failed.');
+    } finally {
+      if (mounted) setState(() => _exporting = null);
     }
+  }
+
+  /// The server's PDF report always covers every log of the sensor.
+  /// Re-hashes every permanent record on the instrument and shows the verdict.
+  Future<void> _verifyRecords() async {
+    if (_exporting != null) return;
+    setState(() => _exporting = 'verify');
+    try {
+      final result = await LogService.verifyRecords();
+      if (mounted) await showLogVerificationDialog(context, result);
+    } on ApiException catch (e) {
+      if (mounted) AppSnack.error(context, e.userMessage);
+    } finally {
+      if (mounted) setState(() => _exporting = null);
+    }
+  }
+
+  Future<void> _exportPdf() async {
+    if (_exporting != null) return;
+    setState(() => _exporting = 'pdf');
+    try {
+      final response = await LogService.exportLogs(format: 'pdf', sensorId: widget.sensorId);
+      final path = await FileExport.save(
+        name: FileExport.stampedName('logs_${widget.sensorId}'),
+        bytes: response.bodyBytes,
+        ext: 'pdf',
+        mimeType: MimeType.pdf,
+      );
+      if (mounted) {
+        AppSnack.success(context, 'Exported all logs of ${widget.sensorId} to $path');
+      }
+    } on ApiException catch (e) {
+      if (mounted) AppSnack.error(context, e.userMessage);
+    } on FileExportException catch (e) {
+      if (mounted) AppSnack.error(context, e.message);
+    } catch (e) {
+      AppLog.e('PDF export failed', e);
+      if (mounted) AppSnack.error(context, 'The export failed.');
+    } finally {
+      if (mounted) setState(() => _exporting = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    if (!_canView) {
+      return const InlineMessage(
+        icon: Icons.lock_outline,
+        message: 'Your role cannot view recorded data.',
+      );
+    }
+
+    final filtered = _filtered;
+    final searching = _search.text.trim().isNotEmpty;
+    final ranged = _range != null;
+
+    // Rows on screen, and the numbers for the footer.
+    final List<LogEntry> visible;
+    final int pages;
+    final String footer;
+    if (ranged) {
+      pages = DataLogFilter.pageCount(filtered.length, _pageSize);
+      final page = _page.clamp(0, pages - 1);
+      final start = page * _pageSize;
+      final end = (start + _pageSize).clamp(0, filtered.length);
+      visible = filtered.sublist(start.clamp(0, filtered.length), end);
+      footer = '${DataLogFilter.rangeLabel(offset: start, shown: visible.length, total: filtered.length)}'
+          '${searching ? ' matching (of $_serverTotal in the period)' : ' in the period'}'
+          '${_serverTotal >= _rangeLimit ? ' - limited to the first $_rangeLimit' : ''}';
+    } else {
+      pages = DataLogFilter.pageCount(_serverTotal, _pageSize);
+      visible = filtered;
+      footer = searching
+          ? '${filtered.length} match(es) on this page of ${_loaded.length} rows - $_serverTotal logs in total'
+          : DataLogFilter.rangeLabel(
+              offset: _page * _pageSize, shown: _loaded.length, total: _serverTotal);
+    }
+    final page = _page.clamp(0, pages - 1);
+
+    return ColoredBox(
+      color: AppColors.surfaceVariant,
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildToolbar(searching: searching, ranged: ranged),
+            if (_stale)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Row(
+                  children: [
+                    const Icon(Icons.info_outline, size: 16, color: AppColors.info),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text('New logs were recorded.',
+                          style: TextStyle(fontSize: 12, color: AppColors.textMedium)),
+                    ),
+                    TextButton(onPressed: _load, child: const Text('Refresh')),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Column(
+                  children: [
+                    Expanded(child: _buildTable(visible, searching: searching, ranged: ranged)),
+                    const Divider(height: 1),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              footer,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style:
+                                  const TextStyle(fontSize: 11, color: AppColors.textMedium),
+                            ),
+                          ),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            onPressed: (page > 0 && !_loading) ? () => _goTo(page - 1) : null,
+                            icon: const Icon(Icons.chevron_left, size: 20),
+                          ),
+                          Text('${page + 1} / $pages', style: const TextStyle(fontSize: 11)),
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            onPressed:
+                                (page + 1 < pages && !_loading) ? () => _goTo(page + 1) : null,
+                            icon: const Icon(Icons.chevron_right, size: 20),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildToolbar({required bool searching, required bool ranged}) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 6,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        SizedBox(
+          width: 220,
+          child: KioskTextField(
+            controller: _search,
+            hint: ranged ? 'Filter the period' : 'Filter this page',
+            icon: Icons.search,
+            maxLength: 60,
+            onChanged: (_) => setState(() => _page = ranged ? 0 : _page),
+            suffix: searching
+                ? IconButton(
+                    icon: const Icon(Icons.clear, size: 16),
+                    onPressed: () => setState(() {
+                      _search.clear();
+                      if (ranged) _page = 0;
+                    }),
+                  )
+                : null,
+          ),
+        ),
+        OutlinedButton.icon(
+          onPressed: _loading ? null : _pickRange,
+          icon: const Icon(Icons.date_range, size: 16),
+          label: Text(
+            _range == null
+                ? 'All dates'
+                : '${DisplayFormat.date(_range!.start)} - ${DisplayFormat.date(_range!.end)}',
+            style: const TextStyle(fontSize: 12),
+          ),
+        ),
+        if (ranged)
+          IconButton(
+            tooltip: 'Clear date range',
+            visualDensity: VisualDensity.compact,
+            onPressed: _loading ? null : _clearRange,
+            icon: const Icon(Icons.close, size: 18),
+          ),
+        IconButton(
+          tooltip: 'Refresh',
+          visualDensity: VisualDensity.compact,
+          onPressed: _loading ? null : _load,
+          icon: const Icon(Icons.refresh, size: 18),
+        ),
+        if (_canExport) ...[
+          OutlinedButton.icon(
+            onPressed: _exporting != null ? null : _exportCsv,
+            icon: const Icon(Icons.table_view_outlined, size: 16),
+            label: Text(
+              _exporting == 'csv'
+                  ? 'Exporting...'
+                  : (_filterActive ? 'CSV (filtered rows)' : 'CSV (all logs)'),
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: _exporting != null ? null : _exportPdf,
+            icon: const Icon(Icons.picture_as_pdf_outlined, size: 16),
+            label: Text(
+              _exporting == 'pdf' ? 'Exporting...' : 'PDF (all logs)',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+          OutlinedButton.icon(
+            onPressed: _exporting != null ? null : _verifyRecords,
+            icon: const Icon(Icons.verified_outlined, size: 16),
+            label: Text(
+              _exporting == 'verify' ? 'Verifying...' : 'Verify records',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildTable(List<LogEntry> rows, {required bool searching, required bool ranged}) {
+    if (_loading) return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+    if (_error != null) return InlineMessage.error(message: _error!, onRetry: _load);
+    if (rows.isEmpty) {
+      return InlineMessage(
+        message: searching
+            ? (ranged
+                ? 'No log in this period matches the filter.'
+                : 'No row on this page matches the filter. The filter only looks at the '
+                    'rows that are loaded; pick a date range to search a whole period.')
+            : (ranged
+                ? 'No logs were recorded in this period.'
+                : 'No logs have been recorded for this sensor.'),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 720;
+        List<(int, String)> cells(LogEntry? log) => [
+              (3, log == null ? 'ID' : log.displayId),
+              if (wide) (6, log == null ? 'Record ID' : DisplayFormat.text(log.recordId)),
+              (4, log == null ? 'Date / time' : '${log.formattedDate} ${log.formattedTime}'),
+              (2, log == null ? 'pH' : log.formattedPh),
+              (
+                3,
+                log == null
+                    ? 'Temp'
+                    : '${log.formattedTemp} °C${log.tempIsFallback ? '*' : ''}'
+              ),
+              (3, log == null ? 'Batch' : DisplayFormat.text(log.field1)),
+              if (wide) (3, log == null ? 'Product' : DisplayFormat.text(log.field2)),
+              (2, log == null ? 'Mode' : DisplayFormat.text(log.mode)),
+              (3, log == null ? 'User' : DisplayFormat.text(log.userName)),
+            ];
+        Widget line(List<(int, String)> values, {bool header = false}) => Container(
+              color: header ? AppColors.surfaceVariant : null,
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              child: Row(
+                children: [
+                  for (final (flex, text) in values)
+                    Expanded(
+                      flex: flex,
+                      child: Text(
+                        text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: header ? FontWeight.w800 : FontWeight.w500,
+                          color: header ? AppColors.textMedium : AppColors.textDark,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            );
+        final anyFallback = rows.any((log) => log.tempIsFallback);
+        return Column(
+          children: [
+            line(cells(null), header: true),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView.separated(
+                itemCount: rows.length,
+                separatorBuilder: (_, __) => const Divider(height: 1),
+                // Tap a row for everything stored with the record.
+                itemBuilder: (_, i) => InkWell(
+                  onTap: () => showLogDetailDialog(context, rows[i]),
+                  child: line(cells(rows[i])),
+                ),
+              ),
+            ),
+            if (anyFallback)
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '* temperature was not measured (instrument default)',
+                    style: TextStyle(fontSize: 10, color: AppColors.textMedium),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 }

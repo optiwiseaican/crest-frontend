@@ -1,215 +1,210 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../config/app_theme.dart';
+import '../utils/session_manager.dart';
+
+/// "Your session is about to expire" dialog.
+///
+/// The countdown comes from [SessionManager], so it always matches the real
+/// expiry. The dialog never navigates: when the session runs out the app root
+/// replaces the whole stack with the login screen (which removes this dialog),
+/// and when the session is extended the dialog closes itself.
 class SessionWarningDialog extends StatefulWidget {
+  /// Kept for existing call sites; the live value is read from [SessionManager].
   final int remainingSeconds;
+
+  /// Called after the dialog has closed because the user chose to stay.
   final VoidCallback onContinueSession;
+
+  /// Called after the dialog has closed because the user chose to log out.
   final VoidCallback onLogout;
 
   const SessionWarningDialog({
-    Key? key,
+    super.key,
     required this.remainingSeconds,
     required this.onContinueSession,
     required this.onLogout,
-  }) : super(key: key);
+  });
 
   @override
   State<SessionWarningDialog> createState() => _SessionWarningDialogState();
 }
 
 class _SessionWarningDialogState extends State<SessionWarningDialog> {
+  final _session = SessionManager();
+  StreamSubscription<int>? _subscription;
   late int _remainingSeconds;
-  Timer? _countdownTimer;
+  bool _closed = false;
 
   @override
   void initState() {
     super.initState();
-    _remainingSeconds = widget.remainingSeconds;
-    _startCountdown();
+    _remainingSeconds = _session.isActive ? _session.remainingSeconds : widget.remainingSeconds;
+    _subscription = _session.onRemainingTimeChanged.listen(_onTick);
   }
 
-  void _startCountdown() {
-    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_remainingSeconds > 0) {
-        setState(() => _remainingSeconds--);
-      } else {
-        timer.cancel();
-        // Auto-logout when timer reaches 0
-        if (mounted) {
-          Navigator.of(context).pop();
-          widget.onLogout();
-        }
-      }
-    });
+  void _onTick(int remaining) {
+    if (!mounted || _closed) return;
+    // Extended elsewhere (the warning flag is cleared on refresh): close.
+    if (!_session.isWarningActive && remaining > 0) {
+      _close();
+      return;
+    }
+    setState(() => _remainingSeconds = remaining);
+    // At 0 the session manager ends the session and the app root navigates;
+    // nothing to do here.
+  }
+
+  /// Pops this dialog only if it is still the top route.
+  bool _close() {
+    if (_closed || !mounted) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && route.isCurrent) {
+      _closed = true;
+      Navigator.of(context).pop();
+      return true;
+    }
+    return false;
+  }
+
+  void _stay() {
+    if (_close()) widget.onContinueSession();
+  }
+
+  void _logout() {
+    if (_close()) widget.onLogout();
   }
 
   @override
   void dispose() {
-    _countdownTimer?.cancel();
+    _subscription?.cancel();
     super.dispose();
-  }
-
-  String _formatTime(int seconds) {
-    final minutes = seconds ~/ 60;
-    final secs = seconds % 60;
-    return '${minutes.toString().padLeft(2, '0')}:${secs.toString().padLeft(2, '0')}';
   }
 
   @override
   Widget build(BuildContext context) {
-    return WillPopScope(
-      onWillPop: () async => false, // Prevent dismissing by tapping outside
+    final timeText = SessionMath.format(_remainingSeconds);
+
+    return PopScope(
+      canPop: false,
       child: Dialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Container(
-          width: 400,
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Close button (top right)
-              Align(
-                alignment: Alignment.topRight,
-                child: IconButton(
-                  icon: const Icon(Icons.close, size: 20),
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    widget.onLogout();
-                  },
-                  padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints(),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Align(
+                  alignment: Alignment.topRight,
+                  child: IconButton(
+                    icon: const Icon(Icons.close, size: 20),
+                    tooltip: 'Stay logged in',
+                    onPressed: _stay,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(),
+                  ),
                 ),
-              ),
-              
-              const SizedBox(height: 8),
-              
-              // Title
-              const Text(
-                'Session About to Expire!',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0F172A),
-                ),
-                textAlign: TextAlign.center,
-              ),
-              
-              const SizedBox(height: 12),
-              
-              // Subtitle
-              const Text(
-                'For your security, your session will end soon due to inactivity.',
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Color(0xFF64748B),
-                ),
-                textAlign: TextAlign.center,
-              ),
-              
-              const SizedBox(height: 24),
-              
-              // Countdown Timer
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFEF2F2),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFFECACA), width: 1),
-                ),
-                child: Text(
-                  _formatTime(_remainingSeconds),
-                  style: const TextStyle(
-                    fontSize: 48,
+                const SizedBox(height: 8),
+                const Text(
+                  'Session About to Expire',
+                  style: TextStyle(
+                    fontSize: 20,
                     fontWeight: FontWeight.bold,
-                    color: Color(0xFFDC2626),
-                    height: 1.0,
+                    color: AppColors.textDark,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'For your security, your session will end soon due to inactivity.',
+                  style: TextStyle(fontSize: 13, color: AppColors.textMedium),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 24),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: const Color(0xFFFECACA), width: 1),
+                  ),
+                  child: Text(
+                    timeText,
+                    style: const TextStyle(
+                      fontSize: 48,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.error,
+                      height: 1.0,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
                   ),
                 ),
-              ),
-              
-              const SizedBox(height: 20),
-              
-              // Warning message
-              const Text(
-                'Your session will automatically log out in 30:10 due to inactivity.\nPlease take action to continue.',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF475569),
+                const SizedBox(height: 20),
+                Text(
+                  'You will be logged out automatically in $timeText.\n'
+                  'Choose "Continue Session" to stay logged in.',
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF475569)),
+                  textAlign: TextAlign.center,
                 ),
-                textAlign: TextAlign.center,
-              ),
-              
-              const SizedBox(height: 8),
-              
-              // Security notice
-              const Text(
-                'This measure ensures data security and compliance with 21 CFR Part 11 and GMP standards.',
-                style: TextStyle(
-                  fontSize: 11,
-                  color: Color(0xFF94A3B8),
-                  fontStyle: FontStyle.italic,
+                const SizedBox(height: 8),
+                const Text(
+                  'This measure ensures data security and compliance with 21 CFR Part 11 and GMP standards.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: AppColors.textLight,
+                    fontStyle: FontStyle.italic,
+                  ),
+                  textAlign: TextAlign.center,
                 ),
-                textAlign: TextAlign.center,
-              ),
-              
-              const SizedBox(height: 24),
-              
-              // Action Buttons
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        _countdownTimer?.cancel();
-                        Navigator.of(context).pop();
-                        widget.onLogout();
-                      },
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        side: const BorderSide(color: Color(0xFFE2E8F0)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _logout,
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          side: const BorderSide(color: AppColors.border),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         ),
-                      ),
-                      child: const Text(
-                        'Logout',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF64748B),
+                        child: const Text(
+                          'Logout',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textMedium,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () {
-                        _countdownTimer?.cancel();
-                        Navigator.of(context).pop();
-                        widget.onContinueSession();
-                      },
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2563EB),
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: _stay,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.accent,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                          elevation: 0,
                         ),
-                        elevation: 0,
-                      ),
-                      child: const Text(
-                        'Continue Session',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.white,
+                        child: const Text(
+                          'Continue Session',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ],
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

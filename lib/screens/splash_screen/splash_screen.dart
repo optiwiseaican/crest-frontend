@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
-import '../../services/auth_service.dart';
-// commit until we change the multiple ph logic added
 
+import '../../utils/app_navigator.dart';
+
+/// Brief start-up screen. The app always asks for a login after a restart:
+/// no credentials are kept on disk.
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({Key? key}) : super(key: key);
+  const SplashScreen({super.key});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
@@ -11,8 +13,8 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _fadeAnimation;
+  late final AnimationController _controller;
+  late final Animation<double> _fadeAnimation;
 
   @override
   void initState() {
@@ -36,13 +38,9 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _navigateToLogin() async {
-    // Show splash for 1.2 seconds
-    await Future.delayed(const Duration(milliseconds: 1200));
-
-    // ALWAYS go to login screen on app restart
-    if (mounted) {
-      Navigator.of(context).pushReplacementNamed('/login');
-    }
+    await Future<void>.delayed(const Duration(milliseconds: 1200));
+    if (!mounted) return;
+    Navigator.of(context).pushReplacementNamed(kLoginRoute);
   }
 
   @override
@@ -56,8 +54,8 @@ class _SplashScreenState extends State<SplashScreen>
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              cs.primary.withOpacity(.04),
-              cs.secondary.withOpacity(.04),
+              cs.primary.withValues(alpha: .04),
+              cs.secondary.withValues(alpha: .04),
             ],
           ),
         ),
@@ -74,12 +72,10 @@ class _SplashScreenState extends State<SplashScreen>
                       curve: Curves.easeOutBack,
                     ),
                   ),
-                  child: Container(
-                    child: Image.asset(
-                      'assets/crest_logo.png',
-                      height: 120,
-                      fit: BoxFit.contain,
-                    ),
+                  child: Image.asset(
+                    'assets/crest_logo.png',
+                    height: 120,
+                    fit: BoxFit.contain,
                   ),
                 ),
                 const SizedBox(height: 28),
@@ -96,7 +92,7 @@ class _SplashScreenState extends State<SplashScreen>
                   'Multi-Sensor System',
                   style: TextStyle(
                     fontSize: 18,
-                    color: Colors.black.withOpacity(.55),
+                    color: Colors.black.withValues(alpha: .55),
                     letterSpacing: 1.4,
                   ),
                 ),

@@ -1,20 +1,24 @@
 import 'package:flutter/foundation.dart';
+
 import '../models/device_data.dart';
 
-/// Global statistics for the system
+/// System-wide numbers shown on the dashboard.
+@immutable
 class GlobalStats {
   final int activeSensors;
   final int logsToday;
   final int activeAlerts;
   final String lastCalibration;
+
+  /// Instrument id, `--` until the backend has reported one.
   final String device;
 
-  GlobalStats({
+  const GlobalStats({
     this.activeSensors = 0,
     this.logsToday = 0,
     this.activeAlerts = 0,
     this.lastCalibration = 'Never',
-    this.device = 'EPT2006',
+    this.device = '--',
   });
 
   GlobalStats copyWith({
@@ -32,110 +36,132 @@ class GlobalStats {
       device: device ?? this.device,
     );
   }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is GlobalStats &&
+          activeSensors == other.activeSensors &&
+          logsToday == other.logsToday &&
+          activeAlerts == other.activeAlerts &&
+          lastCalibration == other.lastCalibration &&
+          device == other.device;
+
+  @override
+  int get hashCode => Object.hash(activeSensors, logsToday, activeAlerts, lastCalibration, device);
 }
 
+/// Holds the latest reading of every sensor.
+///
+/// Widgets that show ONE sensor should listen to [sensorListenable] for that
+/// sensor id: it only fires when that sensor's data actually changes, so a
+/// page is not rebuilt five times a second by frames that changed nothing.
 class DeviceStore {
   DeviceStore._();
   static final DeviceStore I = DeviceStore._();
 
-  // Map of sensor_id -> DeviceData for multi-sensor support
-  final ValueNotifier<Map<String, DeviceData>> sensors = ValueNotifier({});
+  /// sensor id -> latest data. Fires when any sensor changes or the set of
+  /// sensors changes.
+  final ValueNotifier<Map<String, DeviceData>> sensors = ValueNotifier(const {});
 
-  // Selected sensor ID for detail view
+  /// Sensor currently open in the detail view.
   final ValueNotifier<String?> selectedSensorId = ValueNotifier(null);
 
-  // Global system statistics
-  final ValueNotifier<GlobalStats> stats = ValueNotifier(GlobalStats());
+  final ValueNotifier<GlobalStats> stats = ValueNotifier(const GlobalStats());
 
-  // Legacy support: Get first sensor or default (for backward compatibility)
-  ValueNotifier<DeviceData> get device {
-    return ValueNotifier(_getFirstSensorOrDefault());
+  final Map<String, ValueNotifier<DeviceData?>> _perSensor = {};
+
+  /// Latest data of one sensor (null until the first frame, and again after
+  /// logout). The same notifier is returned for the same id, so it is safe to
+  /// use directly in a `ValueListenableBuilder`.
+  ValueListenable<DeviceData?> sensorListenable(String sensorId) => _notifierFor(sensorId);
+
+  ValueNotifier<DeviceData?> _notifierFor(String sensorId) =>
+      _perSensor.putIfAbsent(sensorId, () => ValueNotifier<DeviceData?>(sensors.value[sensorId]));
+
+  /// Data of one sensor, or null when it is unknown.
+  DeviceData? getSensor(String sensorId) => sensors.value[sensorId];
+
+  /// All known sensor ids, sorted.
+  List<String> getSensorIds() => sensors.value.keys.toList()..sort();
+
+  List<DeviceData> getAllSensors() => [for (final id in getSensorIds()) sensors.value[id]!];
+
+  /// First sensor id in sorted order, or null when there are none.
+  String? get firstSensorId {
+    final ids = getSensorIds();
+    return ids.isEmpty ? null : ids.first;
   }
 
-  DeviceData _getFirstSensorOrDefault() {
-    if (sensors.value.isEmpty) {
-      return DeviceData(
-        device: 'EPT2006',
-        status: 'INIT',
-        pH: '0.00',
-        temp: '0.0',
-        bat: '0.00',
-        voltageDisplay: '0.00',
-        calibrationActive: false,
-        calMode: 5,
-        currentBufferIndex: 0,
-        bufferValue: [],
-        phCalValue: [],
-        phCalCoeff: [],
-        bufSlope: [],
-        slopeTotal: 0.0,
-        adc: AdcData(ain0Samples: [], ain0Avg: 0, volt: 0.0),
-        sensorsConnected: SensorsConnected(ph: false, ec: false, doSensor: false),
-        dataSource: 'real_sensor',
-        isCalibrated: false,
-        activeSensors: 0,
-        logsToday: 0,
-        activeAlerts: 0,
-        lastCalibration: 'Never',
-      );
-    }
-    return sensors.value.values.first;
+  /// Data of the selected sensor, or null when nothing is selected.
+  DeviceData? get selected {
+    final id = selectedSensorId.value;
+    return id == null ? null : sensors.value[id];
   }
 
-  /// Update data for a specific sensor
+  /// The selected sensor id, falling back to the first known sensor.
+  String? get selectedOrFirstSensorId => selectedSensorId.value ?? firstSensorId;
+
+  void selectSensor(String? sensorId) => selectedSensorId.value = sensorId;
+
+  /// Stores one sensor's data. Does nothing when it equals the current data.
   void updateSensor(String sensorId, DeviceData sensorData) {
-    final currentSensors = Map<String, DeviceData>.from(sensors.value);
-    currentSensors[sensorId] = sensorData;
-    sensors.value = currentSensors;
+    if (sensors.value[sensorId] == sensorData) return;
+    final next = Map<String, DeviceData>.from(sensors.value);
+    next[sensorId] = sensorData;
+    sensors.value = Map.unmodifiable(next);
+    _perSensor[sensorId]?.value = sensorData;
   }
 
-  /// Get data for a specific sensor
-  DeviceData? getSensor(String sensorId) {
-    return sensors.value[sensorId];
-  }
+  /// Stores several sensors at once with a single notification.
+  ///
+  /// With [replace] the given map becomes the full set (sensors missing from
+  /// it are removed); otherwise it is merged into the current set.
+  void updateSensors(Map<String, DeviceData> newSensors, {bool replace = false}) {
+    final current = sensors.value;
+    final next = replace ? <String, DeviceData>{} : Map<String, DeviceData>.from(current);
+    next.addAll(newSensors);
 
-  /// Get all sensor IDs
-  List<String> getSensorIds() {
-    return sensors.value.keys.toList()..sort();
-  }
+    var changed = next.length != current.length;
+    if (!changed) {
+      for (final entry in next.entries) {
+        if (current[entry.key] != entry.value) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (!changed) return;
 
-  /// Get all sensors as a list
-  List<DeviceData> getAllSensors() {
-    return sensors.value.values.toList();
-  }
-
-  /// Update multiple sensors at once
-  void updateSensors(Map<String, DeviceData> newSensors) {
-    sensors.value = Map<String, DeviceData>.from(newSensors);
-  }
-
-  /// Update global statistics
-  void updateStats(GlobalStats newStats) {
-    stats.value = newStats;
-  }
-
-  /// Legacy support: Update method for backward compatibility
-  void update(DeviceData Function(DeviceData cur) f) {
-    if (sensors.value.isEmpty) {
-      // Create default sensor if none exist
-      final defaultSensor = _getFirstSensorOrDefault();
-      updateSensor('PH-001', f(defaultSensor));
-    } else {
-      // Update first sensor (legacy behavior)
-      final firstId = sensors.value.keys.first;
-      final firstSensor = sensors.value[firstId]!;
-      updateSensor(firstId, f(firstSensor));
+    sensors.value = Map.unmodifiable(next);
+    for (final entry in _perSensor.entries) {
+      entry.value.value = next[entry.key];
     }
   }
 
-  /// Set selected sensor for detail view
-  void selectSensor(String? sensorId) {
-    selectedSensorId.value = sensorId;
+  /// Stores the global statistics. Does nothing when they are unchanged.
+  void updateStats(GlobalStats newStats) {
+    if (stats.value != newStats) stats.value = newStats;
   }
 
-  /// Clear all sensors
+  final List<void Function()> _clearListeners = [];
+
+  /// Registers [listener] to run whenever [clear] is called (logout), so
+  /// per-session services can stop themselves. Registering twice is a no-op.
+  void addClearListener(void Function() listener) {
+    if (!_clearListeners.contains(listener)) _clearListeners.add(listener);
+  }
+
+  /// Forgets everything. Called on logout so the next user starts clean.
   void clear() {
-    sensors.value = {};
+    for (final listener in List.of(_clearListeners)) {
+      listener();
+    }
+    if (sensors.value.isNotEmpty) sensors.value = const {};
     selectedSensorId.value = null;
+    stats.value = const GlobalStats();
+    for (final notifier in _perSensor.values) {
+      notifier.value = null;
+    }
   }
 }

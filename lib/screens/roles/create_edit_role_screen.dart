@@ -1,49 +1,70 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
+
+import '../../config/app_theme.dart';
+import '../../services/api_client.dart';
+import '../../services/auth_service.dart';
 import '../../services/role_service.dart';
+import '../../utils/validators.dart';
+import '../../widgets/app_feedback.dart';
+import '../../widgets/change_reason.dart';
+import '../../widgets/glass.dart';
+import '../../widgets/reason_dialog.dart';
+import '../../widgets/reauth_dialog.dart';
 
-// Theme constants
-const Color kPrimaryColor = Color(0xFF0F50D6);
-const Color kTextDark = Color(0xFF0F172A);
-const Color kTextLight = Color(0xFF334155);
+/// Permissions the built-in Admin role must always keep; the backend rejects
+/// a save without them (otherwise nobody could manage users or roles).
+const Set<String> kAdminLockedPermissions = {'assign_roles', 'manage_roles', 'manage_users'};
 
+/// Create a role ([role] null) or edit one. A full-screen route pushed from
+/// the roles list; pops `true` when anything was saved.
 class CreateEditRoleScreen extends StatefulWidget {
-  final Role? role; // null for create, non-null for edit
+  final Role? role;
 
-  const CreateEditRoleScreen({Key? key, this.role}) : super(key: key);
+  const CreateEditRoleScreen({super.key, this.role});
 
   @override
   State<CreateEditRoleScreen> createState() => _CreateEditRoleScreenState();
 }
 
 class _CreateEditRoleScreenState extends State<CreateEditRoleScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _nameController = TextEditingController();
   final _displayNameController = TextEditingController();
   final _descriptionController = TextEditingController();
 
-  List<Permission> _availablePermissions = [];
-  Set<String> _selectedPermissions = {};
+  List<Permission> _availablePermissions = const [];
+  Set<String> _selected = {};
   bool _isLoading = true;
   bool _isSaving = false;
-  String? _error;
+  String? _loadError;
+  String? _displayNameError;
+  String? _permissionsError;
 
-  bool get _isEditMode => widget.role != null;
+  /// Set when the details were saved but the permissions were not; the next
+  /// save then only retries the permissions.
+  bool _detailsSaved = false;
+  String? _saveError;
+
+  bool get _isEdit => widget.role != null;
+  bool get _canManage => AuthService.can('manage_roles');
+  bool get _isAdminRole => widget.role?.name == 'admin';
+
+  bool _isLocked(String key) => _isAdminRole && kAdminLockedPermissions.contains(key);
 
   @override
   void initState() {
     super.initState();
-    if (_isEditMode) {
-      _nameController.text = widget.role!.name;
-      _displayNameController.text = widget.role!.displayName;
-      _descriptionController.text = widget.role!.description ?? '';
-      _selectedPermissions = Set.from(widget.role!.permissions);
+    final role = widget.role;
+    if (role != null) {
+      _displayNameController.text = role.displayName;
+      _descriptionController.text = role.description ?? '';
+      _selected = {...role.permissions};
+      if (_isAdminRole) _selected.addAll(kAdminLockedPermissions);
     }
     _loadPermissions();
   }
 
   @override
   void dispose() {
-    _nameController.dispose();
     _displayNameController.dispose();
     _descriptionController.dispose();
     super.dispose();
@@ -52,412 +73,139 @@ class _CreateEditRoleScreenState extends State<CreateEditRoleScreen> {
   Future<void> _loadPermissions() async {
     setState(() {
       _isLoading = true;
-      _error = null;
+      _loadError = null;
     });
-
     try {
       final permissions = await RoleService.getAllPermissions();
+      if (!mounted) return;
       setState(() {
         _availablePermissions = permissions;
         _isLoading = false;
       });
-    } catch (e) {
+    } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _loadError = e.userMessage;
         _isLoading = false;
       });
     }
   }
 
-  Future<void> _saveRole() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
+  String? get _description {
+    final text = _descriptionController.text.trim();
+    return text.isEmpty ? null : text;
+  }
 
-    if (_selectedPermissions.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select at least one permission'),
-          backgroundColor: Colors.orange,
-        ),
-      );
-      return;
-    }
-
+  Future<void> _save() async {
+    if (_isSaving) return;
+    final displayName = _displayNameController.text.trim();
+    final nameError = Validators.required(displayName, 'a display name') ??
+        (displayName.length > 100 ? 'Use at most 100 characters.' : null) ??
+        (_isEdit ? null : Validators.roleName(Validators.roleNameFrom(displayName)));
+    final permissionsError = _selected.isEmpty ? 'Select at least one permission.' : null;
     setState(() {
-      _isSaving = true;
+      _displayNameError = nameError;
+      _permissionsError = permissionsError;
+      _saveError = null;
     });
+    if (nameError != null || permissionsError != null) return;
+
+    // Changing an existing role is a controlled change: the backend refuses
+    // it without a reason. One reason covers the details and the permissions.
+    var reason = '';
+    if (_isEdit) {
+      final asked = await ReasonDialog.show(
+        context,
+        message: 'Explain why the role "${widget.role!.displayName}" is being changed.',
+      );
+      if (asked == null || !mounted) return;
+      reason = asked;
+    }
+
+    setState(() => _isSaving = true);
+    final permissions = _selected.toList()..sort();
 
     try {
-      if (_isEditMode) {
-        // Update existing role
-        await RoleService.updateRole(
-          roleId: widget.role!.id,
-          displayName: _displayNameController.text.trim(),
-          description: _descriptionController.text.trim().isEmpty
-              ? null
-              : _descriptionController.text.trim(),
-        );
-
-        // Update permissions
-        await RoleService.updateRolePermissions(
-          roleId: widget.role!.id,
-          permissions: _selectedPermissions.toList(),
-        );
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Role updated successfully')),
-          );
-          Navigator.pop(context, true);
-        }
-      } else {
-        // Create new role
+      final role = widget.role;
+      if (role == null) {
         await RoleService.createRole(
-          name: _nameController.text.trim().toLowerCase().replaceAll(' ', '_'),
-          displayName: _displayNameController.text.trim(),
-          description: _descriptionController.text.trim().isEmpty
-              ? null
-              : _descriptionController.text.trim(),
-          permissions: _selectedPermissions.toList(),
+          name: Validators.roleNameFrom(displayName),
+          displayName: displayName,
+          description: _description,
+          permissions: permissions,
         );
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Role created successfully')),
+      } else {
+        if (!_detailsSaved) {
+          await ChangeReason.run(
+            context,
+            (r) {
+              reason = r;
+              return RoleService.updateRole(
+                roleId: role.id,
+                displayName: displayName,
+                description: _description,
+                reason: r,
+              );
+            },
+            reason: reason,
           );
-          Navigator.pop(context, true);
+          _detailsSaved = true;
         }
+        if (!mounted) return;
+        // Permissions also need the password to be confirmed.
+        await ChangeReason.run(
+          context,
+          (r) => Reauth.run(
+            context,
+            () => RoleService.updateRolePermissions(
+                roleId: role.id, permissions: permissions, reason: r),
+          ),
+          reason: reason,
+        );
       }
-    } catch (e) {
+      if (!mounted) return;
+      AppSnack.success(context, _isEdit ? 'Role updated' : 'Role created');
+      Navigator.of(context).pop(true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
       setState(() {
         _isSaving = false;
+        _saveError = _detailsSaved
+            ? 'The name and description were saved, but the permissions were not: '
+                '${e.userMessage} Press "Retry permissions" to try again.'
+            : e.userMessage;
       });
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: ${e.toString().replaceAll('Exception: ', '')}'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
     }
   }
+
+  void _close() => Navigator.of(context).pop(_detailsSaved);
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          _isEditMode ? 'Edit Role' : 'Create New Role',
-          style: const TextStyle(fontSize: 16),
-        ),
-        backgroundColor: kPrimaryColor,
-        foregroundColor: Colors.white,
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-              ? Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.error_outline, size: 48, color: Colors.red.shade300),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Error loading permissions',
-                        style: TextStyle(fontSize: 16, color: Colors.red.shade700),
-                      ),
-                      const SizedBox(height: 16),
-                      ElevatedButton.icon(
-                        onPressed: _loadPermissions,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Retry'),
-                      ),
-                    ],
-                  ),
-                )
-              : Form(
-                  key: _formKey,
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              // Role Name (only for create)
-                              if (!_isEditMode) ...[
-                                const Text(
-                                  'Role Name',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: kTextDark,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                TextFormField(
-                                  controller: _nameController,
-                                  decoration: const InputDecoration(
-                                    hintText: 'Enter role name (e.g., Data Entry Clerk)',
-                                    hintStyle: TextStyle(fontSize: 13),
-                                    border: OutlineInputBorder(),
-                                    contentPadding: EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                      vertical: 12,
-                                    ),
-                                  ),
-                                  validator: (value) {
-                                    if (value == null || value.trim().isEmpty) {
-                                      return 'Please enter a role name';
-                                    }
-                                    return null;
-                                  },
-                                ),
-                                const SizedBox(height: 16),
-                              ],
-
-                              // Display Name
-                              const Text(
-                                'Display Name',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: kTextDark,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: _displayNameController,
-                                decoration: const InputDecoration(
-                                  hintText: 'Enter display name',
-                                  hintStyle: TextStyle(fontSize: 13),
-                                  border: OutlineInputBorder(),
-                                  contentPadding: EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 12,
-                                  ),
-                                ),
-                                validator: (value) {
-                                  if (value == null || value.trim().isEmpty) {
-                                    return 'Please enter a display name';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 16),
-
-                              // Description
-                              const Text(
-                                'Description',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: kTextDark,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: _descriptionController,
-                                maxLines: 3,
-                                decoration: const InputDecoration(
-                                  hintText: 'Provide a brief description of the role\'s responsibilities',
-                                  hintStyle: TextStyle(fontSize: 13),
-                                  border: OutlineInputBorder(),
-                                  contentPadding: EdgeInsets.all(12),
-                                ),
-                              ),
-                              const SizedBox(height: 24),
-
-                              // Permissions Section
-                              const Text(
-                                'Permissions',
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.bold,
-                                  color: kTextDark,
-                                ),
-                              ),
-                              const SizedBox(height: 12),
-
-                              // Group permissions by category
-                              ..._buildPermissionsByCategory(),
-                            ],
-                          ),
-                        ),
-                      ),
-
-                      // Bottom action bar
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
-                              blurRadius: 10,
-                              offset: const Offset(0, -2),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton(
-                                onPressed: _isSaving ? null : () => Navigator.pop(context),
-                                child: const Text('Cancel'),
-                              ),
-                            ),
-                            const SizedBox(width: 16),
-                            Expanded(
-                              flex: 2,
-                              child: ElevatedButton(
-                                onPressed: _isSaving ? null : _saveRole,
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: kPrimaryColor,
-                                  foregroundColor: Colors.white,
-                                ),
-                                child: _isSaving
-                                    ? const SizedBox(
-                                        height: 20,
-                                        width: 20,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                                        ),
-                                      )
-                                    : Text(_isEditMode ? 'Update Role' : 'Create Role'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-    );
-  }
-
-  List<Widget> _buildPermissionsByCategory() {
-    // Group permissions by category
-    final Map<String, List<Permission>> grouped = {};
-    for (final perm in _availablePermissions) {
-      grouped.putIfAbsent(perm.category, () => []).add(perm);
-    }
-
-    final widgets = <Widget>[];
-    grouped.forEach((category, permissions) {
-      widgets.add(
-        Container(
-          margin: const EdgeInsets.only(bottom: 16),
-          decoration: BoxDecoration(
-            border: Border.all(color: Colors.grey.shade300),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Category header
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
-                  borderRadius: const BorderRadius.only(
-                    topLeft: Radius.circular(8),
-                    topRight: Radius.circular(8),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      _getCategoryIcon(category),
-                      size: 16,
-                      color: kPrimaryColor,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      category,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: kTextDark,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              // Permissions
-              ...permissions.map((perm) => _buildPermissionCheckbox(perm)),
-            ],
-          ),
-        ),
-      );
-    });
-
-    return widgets;
-  }
-
-  Widget _buildPermissionCheckbox(Permission permission) {
-    final isSelected = _selectedPermissions.contains(permission.key);
-
-    return InkWell(
-      onTap: () {
-        setState(() {
-          if (isSelected) {
-            _selectedPermissions.remove(permission.key);
-          } else {
-            _selectedPermissions.add(permission.key);
-          }
-        });
+    return PopScope<bool>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_isSaving) _close();
       },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: Colors.grey.shade200, width: 0.5),
-          ),
-        ),
-        child: Row(
+      child: Scaffold(
+        backgroundColor: AppColors.background,
+        body: Stack(
           children: [
-            Checkbox(
-              value: isSelected,
-              onChanged: (value) {
-                setState(() {
-                  if (value == true) {
-                    _selectedPermissions.add(permission.key);
-                  } else {
-                    _selectedPermissions.remove(permission.key);
-                  }
-                });
-              },
-              activeColor: kPrimaryColor,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    permission.label,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: kTextDark,
-                    ),
+            const Positioned.fill(child: PageBackground()),
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: GlassContainer(
+                  padding: EdgeInsets.zero,
+                  child: Column(
+                    children: [
+                      _buildTitleBar(),
+                      const Divider(height: 1, color: AppColors.border),
+                      Expanded(child: _buildBody()),
+                      if (!_isLoading && _loadError == null) _buildActionBar(),
+                    ],
                   ),
-                  if (permission.description.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      permission.description,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        color: kTextLight,
-                      ),
-                    ),
-                  ],
-                ],
+                ),
               ),
             ),
           ],
@@ -466,16 +214,233 @@ class _CreateEditRoleScreenState extends State<CreateEditRoleScreen> {
     );
   }
 
-  IconData _getCategoryIcon(String category) {
-    switch (category) {
-      case 'Data Access':
-        return Icons.visibility_outlined;
-      case 'Operations':
-        return Icons.settings_outlined;
-      case 'Administration':
-        return Icons.admin_panel_settings_outlined;
-      default:
-        return Icons.folder_outlined;
+  Widget _buildTitleBar() {
+    final title = !_isEdit ? 'Create Role' : (_canManage ? 'Edit Role' : 'Role Details');
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Back',
+            onPressed: _isSaving ? null : _close,
+            icon: const Icon(Icons.arrow_back_rounded, color: AppColors.textDark),
+          ),
+          Text(
+            title,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textDark,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody() {
+    if (_isLoading) return const Center(child: CircularProgressIndicator());
+    if (_loadError != null) return ErrorRetry(message: _loadError!, onRetry: _loadPermissions);
+
+    final editable = _canManage && !_isSaving;
+    final previewName = Validators.roleNameFrom(_displayNameController.text);
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          OnscreenKeyboardTextField(
+            controller: _displayNameController,
+            enabled: editable,
+            style: const TextStyle(fontSize: 14, color: AppColors.textDark),
+            onChanged: (_) => setState(() {}),
+            decoration: appInputDecoration(
+              'Display name',
+              icon: Icons.badge_outlined,
+              errorText: _displayNameError,
+              helperText: _isEdit
+                  ? 'Internal name: ${widget.role!.name}'
+                  : (previewName.isEmpty ? null : 'Internal name: $previewName'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          OnscreenKeyboardTextField(
+            controller: _descriptionController,
+            enabled: editable,
+            maxLines: 2,
+            style: const TextStyle(fontSize: 14, color: AppColors.textDark),
+            decoration: appInputDecoration('Description (optional)', icon: Icons.notes_rounded),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              const Text(
+                'Permissions',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textDark,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${_selected.length} selected',
+                style: const TextStyle(fontSize: 12, color: AppColors.textMedium),
+              ),
+            ],
+          ),
+          if (_isAdminRole)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text(
+                'Permissions marked with a lock are required for the Admin role and cannot be removed.',
+                style: TextStyle(fontSize: 12, color: AppColors.textMedium),
+              ),
+            ),
+          if (_permissionsError != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                _permissionsError!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.error,
+                ),
+              ),
+            ),
+          const SizedBox(height: 8),
+          ..._buildPermissionGroups(editable),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildPermissionGroups(bool editable) {
+    final groups = <String, List<Permission>>{};
+    for (final permission in _availablePermissions) {
+      groups.putIfAbsent(permission.category, () => []).add(permission);
     }
+
+    return [
+      for (final entry in groups.entries)
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.6),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 2),
+                child: Text(
+                  entry.key,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+              for (final permission in entry.value) _buildPermissionTile(permission, editable),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  Widget _buildPermissionTile(Permission permission, bool editable) {
+    final locked = _isLocked(permission.key);
+    final description = permission.description.trim();
+    return CheckboxListTile(
+      dense: true,
+      controlAffinity: ListTileControlAffinity.leading,
+      value: locked || _selected.contains(permission.key),
+      onChanged: !editable || locked
+          ? null
+          : (checked) => setState(() {
+                if (checked ?? false) {
+                  _selected.add(permission.key);
+                } else {
+                  _selected.remove(permission.key);
+                }
+                _permissionsError = null;
+              }),
+      title: Text(
+        permission.label,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textDark),
+      ),
+      subtitle: description.isEmpty
+          ? null
+          : Text(description, style: const TextStyle(fontSize: 11, color: AppColors.textMedium)),
+      secondary: locked
+          ? const Tooltip(
+              message: 'Required for the Admin role',
+              child: Icon(Icons.lock_outline_rounded, size: 16, color: AppColors.textMedium),
+            )
+          : null,
+    );
+  }
+
+  Widget _buildActionBar() {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      decoration: const BoxDecoration(border: Border(top: BorderSide(color: AppColors.border))),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_saveError != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                _saveError!,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.error,
+                ),
+              ),
+            ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              OutlinedButton(
+                onPressed: _isSaving ? null : _close,
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                ),
+                child: Text(_canManage ? 'Cancel' : 'Close'),
+              ),
+              if (_canManage) ...[
+                const SizedBox(width: 12),
+                ElevatedButton(
+                  onPressed: _isSaving ? null : _save,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accent,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                  ),
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : Text(_detailsSaved
+                          ? 'Retry permissions'
+                          : (_isEdit ? 'Save Changes' : 'Create Role')),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
   }
 }

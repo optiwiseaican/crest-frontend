@@ -1,325 +1,256 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
-import '../services/auth_service.dart';
 
+import 'package:flutter/foundation.dart';
+
+import '../services/auth_service.dart';
+import 'app_log.dart';
+import 'json_parse.dart';
+
+/// Pure session arithmetic, kept separate so it can be unit tested.
+class SessionMath {
+  const SessionMath._();
+
+  /// Whole seconds left until [expiresAt]; never negative.
+  static int remainingSeconds(DateTime expiresAt, DateTime now) {
+    final ms = expiresAt.difference(now).inMilliseconds;
+    if (ms <= 0) return 0;
+    return (ms / 1000).ceil();
+  }
+
+  /// When the "about to expire" warning should appear: 30 s before the end, or
+  /// 20% of the timeout for very short sessions (never less than 5 s).
+  static int warningThreshold(int timeoutSeconds) {
+    if (timeoutSeconds <= 0) return 0;
+    final twentyPercent = (timeoutSeconds * 0.2).round();
+    final threshold = twentyPercent < 30 ? twentyPercent : 30;
+    return threshold < 5 ? (timeoutSeconds < 5 ? timeoutSeconds : 5) : threshold;
+  }
+
+  /// A silent refresh is due once less than half of the timeout is left.
+  static bool shouldRefreshOnActivity(int remaining, int timeoutSeconds) =>
+      timeoutSeconds > 0 && remaining > 0 && remaining * 2 < timeoutSeconds;
+
+  /// `HH:MM:SS` above an hour, otherwise `MM:SS`.
+  static String format(int totalSeconds) {
+    final s = totalSeconds < 0 ? 0 : totalSeconds;
+    final hours = s ~/ 3600;
+    final minutes = (s % 3600) ~/ 60;
+    final seconds = s % 60;
+    String two(int v) => v.toString().padLeft(2, '0');
+    return hours > 0 ? '${two(hours)}:${two(minutes)}:${two(seconds)}' : '${two(minutes)}:${two(seconds)}';
+  }
+}
+
+/// Tracks the logged-in session: countdown, expiry warning, silent refresh
+/// while the user is active, and periodic validation against the backend.
+///
+/// The session is inactivity based: every pointer/keyboard event calls
+/// [registerActivity], which extends the session once less than half of the
+/// timeout remains. Without activity the session runs out and the user is
+/// sent to the login screen.
 class SessionManager {
   static final SessionManager _instance = SessionManager._internal();
   factory SessionManager() => _instance;
   SessionManager._internal();
 
-  Timer? _sessionTimer;
+  /// Why the last session ended; shown on the login screen by the app root.
+  static String? lastEndMessage;
+
+  /// Clock, replaceable in tests.
+  @visibleForTesting
+  static DateTime Function() clock = DateTime.now;
+
+  static const Duration _serverCheckInterval = Duration(seconds: 90);
+  static const Duration _refreshRetryGap = Duration(seconds: 30);
+
+  Timer? _ticker;
   Timer? _checkTimer;
-  int _remainingSeconds = 0;
   DateTime? _expiresAt;
+  DateTime? _loginAt;
+  int _timeoutSeconds = 0;
   bool _isActive = false;
+  bool _warningShown = false;
+  bool _refreshing = false;
+  DateTime? _lastRefreshAttempt;
 
   final _sessionExpiredController = StreamController<bool>.broadcast();
   final _remainingTimeController = StreamController<int>.broadcast();
   final _sessionWarningController = StreamController<int>.broadcast();
 
+  /// Emits `true` when the session has ended (expiry, 401 or server-side logout).
   Stream<bool> get onSessionExpired => _sessionExpiredController.stream;
+
+  /// Emits the seconds left, once per second while a session is active.
   Stream<int> get onRemainingTimeChanged => _remainingTimeController.stream;
+
+  /// Emits once when the session is about to expire (see [warningThreshold]).
   Stream<int> get onSessionWarning => _sessionWarningController.stream;
 
-  int get remainingSeconds => _remainingSeconds;
   bool get isActive => _isActive;
+  int get timeoutSeconds => _timeoutSeconds;
+  int get warningThreshold => SessionMath.warningThreshold(_timeoutSeconds);
 
-  bool _warningShown = false;
+  /// True between the expiry warning being raised and the session being
+  /// extended or ended.
+  bool get isWarningActive => _isActive && _warningShown;
 
-  /// Initialize session timer after successful login
+  /// Seconds left, always computed from the expiry timestamp (no tick drift).
+  int get remainingSeconds {
+    final expiresAt = _expiresAt;
+    if (!_isActive || expiresAt == null) return 0;
+    return SessionMath.remainingSeconds(expiresAt, clock());
+  }
+
+  /// When the user logged in (unchanged by session refreshes).
+  DateTime? get loginAt => _loginAt;
+
+  /// Time since login.
+  Duration get loginElapsed {
+    final loginAt = _loginAt;
+    if (loginAt == null) return Duration.zero;
+    final elapsed = clock().difference(loginAt);
+    return elapsed.isNegative ? Duration.zero : elapsed;
+  }
+
+  /// Starts (or, with [isRefresh], extends) the session. Called by
+  /// `AuthService` after login / refresh - screens do not need to call it.
   void startSession({
     required int sessionTimeout,
     required String expiresAt,
+    bool isRefresh = false,
   }) {
-    print('🕒 Starting session: timeout=${sessionTimeout}s, expires=$expiresAt');
+    _cancelTimers();
 
-    // --- FIX: Stop any existing timers FIRST ---
-    // This prevents the old timer from clearing the new session's remaining time.
-    stopSession();
+    final now = clock();
+    final timeout = sessionTimeout > 0 ? sessionTimeout : 3600;
+    _timeoutSeconds = timeout;
+    // The countdown starts from the timeout the server granted; the server's
+    // remaining time is re-synced by the periodic status check, so a small
+    // clock difference between the two cannot shorten the session.
+    final parsed = parseDateTime(expiresAt);
+    final fromTimeout = now.add(Duration(seconds: timeout));
+    _expiresAt = (parsed != null && parsed.isAfter(now) && parsed.isBefore(fromTimeout))
+        ? parsed
+        : fromTimeout;
 
+    if (!isRefresh || _loginAt == null) _loginAt = now;
     _isActive = true;
-    _remainingSeconds = sessionTimeout;
     _warningShown = false;
 
-    // --- FIX: Removed .replaceAll('Z', '') as it's no longer needed ---
-    _expiresAt = DateTime.parse(expiresAt);
-
-    // Start countdown timer (updates every second)
-    _sessionTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (_remainingSeconds > 0) {
-        _remainingSeconds--;
-        _remainingTimeController.add(_remainingSeconds);
-
-        // Show warning at 30 seconds remaining (only once)
-        if (_remainingSeconds == 30 && !_warningShown) {
-          print('⚠️ Session expiring in 30 seconds! Showing warning dialog...');
-          _warningShown = true;
-          _sessionWarningController.add(_remainingSeconds);
-        }
-      } else {
-        // Session expired
-        print('❌ Session expired!');
-        _handleSessionExpired();
-      }
-    });
-
-    // Start periodic session check (every 90 seconds)
-    _checkTimer = Timer.periodic(const Duration(seconds: 90), (timer) async {
-      await _checkSessionValidity();
-    });
-
-    print('✅ Session timer started successfully');
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+    _checkTimer = Timer.periodic(_serverCheckInterval, (_) => _checkSessionValidity());
+    _remainingTimeController.add(remainingSeconds);
   }
 
-  /// Refresh/extend current session
-  Future<bool> refreshSession() async {
-    try {
-      print('🔄 Refreshing session...');
-      
-      final result = await AuthService.refreshSession();
-      
-      if (result['success'] == true) {
-        print('✅ Session refreshed successfully');
-        
-        // Restart session with new timeout
-        startSession(
-          sessionTimeout: result['session_timeout'],
-          expiresAt: result['expires_at'],
-        );
-        
-        return true;
-      } else {
-        print('❌ Session refresh failed: ${result['error']}');
-        return false;
-      }
-    } catch (e) {
-      print('❌ Session refresh error: $e');
-      return false;
+  void _tick() {
+    if (!_isActive) return;
+    final remaining = remainingSeconds;
+    _remainingTimeController.add(remaining);
+
+    if (remaining <= 0) {
+      _expire();
+      return;
+    }
+    if (!_warningShown && remaining <= warningThreshold) {
+      _warningShown = true;
+      _sessionWarningController.add(remaining);
     }
   }
 
-  /// Check session validity with backend
+  /// Call on any user input. Cheap; safe to call on every pointer event.
+  void registerActivity() {
+    if (!_isActive || _refreshing || _warningShown) return;
+    if (!SessionMath.shouldRefreshOnActivity(remainingSeconds, _timeoutSeconds)) return;
+
+    final last = _lastRefreshAttempt;
+    final now = clock();
+    if (last != null && now.difference(last) < _refreshRetryGap) return;
+
+    refreshSession();
+  }
+
+  /// Extends the session. Returns false when the backend refused or could not
+  /// be reached (the current session keeps running in that case).
+  Future<bool> refreshSession() async {
+    if (!_isActive || _refreshing) return false;
+    _refreshing = true;
+    _lastRefreshAttempt = clock();
+    try {
+      final result = await AuthService.refreshSession();
+      // AuthService restarts the session on success.
+      return result['success'] == true;
+    } catch (e) {
+      AppLog.w('Session refresh failed', e);
+      return false;
+    } finally {
+      _refreshing = false;
+    }
+  }
+
   Future<void> _checkSessionValidity() async {
+    if (!_isActive) return;
     try {
       final status = await AuthService.getSessionStatus();
+      if (!_isActive) return;
 
-      if (status == null || status['valid'] != true) {
-        print('❌ Session check failed: Session invalid');
-        _handleSessionExpired();
+      if (status == null) return; // could not reach the backend: keep going
+
+      if (status['valid'] != true) {
+        _expire();
         return;
       }
 
-      // Update remaining time from server
-      final serverRemaining = status['remaining_seconds'] as int?;
-      if (serverRemaining != null) {
-        // Sync with server time
-        _remainingSeconds = serverRemaining;
-        _remainingTimeController.add(_remainingSeconds);
+      final serverRemaining = parseIntOrNull(status['remaining_seconds']);
+      if (serverRemaining != null && serverRemaining > 0) {
+        _expiresAt = clock().add(Duration(seconds: serverRemaining));
+        _remainingTimeController.add(remainingSeconds);
       }
     } catch (e) {
-      print('⚠️ Session check error: $e');
-      // Don't logout on network errors, just log
+      // A failed check is not an expired session.
+      AppLog.w('Session check failed', e);
     }
   }
 
-  /// Handle session expiration
-  void _handleSessionExpired() {
-    print('🔒 Handling session expiration...');
+  void _expire() {
+    if (!_isActive) return;
+    // AuthService clears state, stops this manager and notifies listeners.
+    AuthService.handleSessionEnded(
+      message: 'Your session expired due to inactivity. Please log in again.',
+    );
+  }
 
-    _isActive = false;
-    _remainingSeconds = 0;
-
-    // Stop all timers
-    _sessionTimer?.cancel();
-    _checkTimer?.cancel();
-    _sessionTimer = null;
-    _checkTimer = null;
-
-    // Notify listeners
+  /// Tells listeners the session is over. Called by `AuthService`.
+  void notifySessionEnded() {
     _remainingTimeController.add(0);
     _sessionExpiredController.add(true);
-
-    // Logout user
-    _performLogout();
   }
 
-  /// Perform logout
-  Future<void> _performLogout() async {
-    try {
-      await AuthService.logout();
-      print('✅ Auto-logout completed');
-    } catch (e) {
-      print('❌ Auto-logout error: $e');
-    }
-  }
-
-  /// Stop session timer
+  /// Stops all timers and forgets the session. Called on logout.
   void stopSession() {
-    print('🛑 Stopping session timer');
-
-    _sessionTimer?.cancel();
-    _checkTimer?.cancel();
-    _sessionTimer = null;
-    _checkTimer = null;
+    _cancelTimers();
     _isActive = false;
-    _remainingSeconds = 0;
     _expiresAt = null;
+    _loginAt = null;
+    _timeoutSeconds = 0;
     _warningShown = false;
+    _refreshing = false;
+    _lastRefreshAttempt = null;
   }
 
-  /// Format remaining time as MM:SS
-  String getFormattedRemainingTime() {
-    final minutes = (_remainingSeconds / 60).floor();
-    final seconds = _remainingSeconds % 60;
-    return '${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
+  void _cancelTimers() {
+    _ticker?.cancel();
+    _checkTimer?.cancel();
+    _ticker = null;
+    _checkTimer = null;
   }
 
-  /// Check if session is about to expire (less than 1 minute)
+  /// `MM:SS`, or `HH:MM:SS` above an hour.
+  String getFormattedRemainingTime() => SessionMath.format(remainingSeconds);
+
+  String getFormattedLoginElapsed() => SessionMath.format(loginElapsed.inSeconds);
+
   bool isAboutToExpire() {
-    return _remainingSeconds > 0 && _remainingSeconds <= 60;
-  }
-
-  /// Dispose resources
-  void dispose() {
-    stopSession();
-    _sessionExpiredController.close();
-    _remainingTimeController.close();
-    _sessionWarningController.close();
-  }
-}
-
-/// Session Timer Widget - Shows countdown in app bar
-class SessionTimerWidget extends StatefulWidget {
-  const SessionTimerWidget({Key? key}) : super(key: key);
-
-  @override
-  State<SessionTimerWidget> createState() => _SessionTimerWidgetState();
-}
-
-class _SessionTimerWidgetState extends State<SessionTimerWidget> {
-  final _sessionManager = SessionManager();
-  late StreamSubscription<int> _timeSubscription;
-  int _remainingSeconds = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    _remainingSeconds = _sessionManager.remainingSeconds;
-    _timeSubscription = _sessionManager.onRemainingTimeChanged.listen((seconds) {
-      if (mounted) {
-        setState(() => _remainingSeconds = seconds);
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    _timeSubscription.cancel();
-    super.dispose();
-  }
-
-  Color _getTimerColor() {
-    if (_remainingSeconds <= 30) {
-      return Colors.red;
-    } else if (_remainingSeconds <= 60) {
-      return Colors.orange;
-    } else {
-      return Colors.green;
-    }
-  }
-
-  IconData _getTimerIcon() {
-    if (_remainingSeconds <= 30) {
-      return Icons.timer_off;
-    } else if (_remainingSeconds <= 60) {
-      return Icons.timer;
-    } else {
-      return Icons.access_time;
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_sessionManager.isActive || _remainingSeconds == 0) {
-      return const SizedBox.shrink();
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      margin: const EdgeInsets.only(right: 8),
-      decoration: BoxDecoration(
-        color: _getTimerColor().withOpacity(0.1),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: _getTimerColor(),
-          width: 1.5,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            _getTimerIcon(),
-            size: 18,
-            color: _getTimerColor(),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            _sessionManager.getFormattedRemainingTime(),
-            style: TextStyle(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: _getTimerColor(),
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Session Expired Dialog
-class SessionExpiredDialog extends StatelessWidget {
-  const SessionExpiredDialog({Key? key}) : super(key: key);
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      title: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.red.shade50,
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(Icons.timer_off, color: Colors.red.shade700, size: 28),
-          ),
-          const SizedBox(width: 12),
-          const Text('Session Expired'),
-        ],
-      ),
-      content: const Text(
-        'Your session has expired due to inactivity. Please login again to continue.',
-        style: TextStyle(fontSize: 15),
-      ),
-      actions: [
-        ElevatedButton(
-          onPressed: () {
-            Navigator.of(context).pop();
-            // Navigate to login
-            Navigator.of(context).pushNamedAndRemoveUntil('/login', (route) => false);
-          },
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.blue,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-          ),
-          child: const Text('Login Again'),
-        ),
-      ],
-    );
+    final remaining = remainingSeconds;
+    return remaining > 0 && remaining <= 60;
   }
 }

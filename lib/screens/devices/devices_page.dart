@@ -1,1073 +1,573 @@
-// devices_page.dart (OPTIMIZED FOR RASPBERRY PI)
-import 'dart:io';
-import 'dart:async';
-import 'dart:convert';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_onscreen_keyboard/flutter_onscreen_keyboard.dart';
-import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
-import '../../config/constants.dart';
+import '../../config/app_theme.dart';
+import '../../services/api_client.dart';
 import '../../services/auth_service.dart';
+import '../../utils/json_parse.dart';
+import '../../widgets/app_feedback.dart';
+import '../../widgets/glass.dart';
+import '../probes/probes_screen.dart';
 
-// --- VISUAL CONSTANTS ---
-const Color kLiquidPrimary = Color(0xFF0EA5E9);
-const Color kTextDark = Color(0xFF0F172A);
-const Color kTextLight = Color(0xFF334155);
+/// One sensor input as listed by `/api/devices`.
+class Device {
+  final int? id;
+  final String sensorId;
+  final String name;
+  final String type;
+  final String connectionType;
+  final String? hardwarePort;
+  final String? serialNumber;
+  final bool isConnected;
+  final DateTime? lastConnected;
+  final String? firmwareVersion;
+  final double? batteryLevel;
 
-// --- OPTIMIZED GLASS COMPONENTS ---
-
-class MeshGradientBackground extends StatelessWidget {
-  const MeshGradientBackground({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(color: Color(0xFFF1F5F9)),
-      child: Stack(
-        children: [
-          _buildOrb(
-            top: -100,
-            left: -100,
-            color: Colors.cyan.shade200,
-            size: 600,
-            opacity: 0.15,
-          ),
-          _buildOrb(
-            bottom: -100,
-            right: -100,
-            color: Colors.blue.shade200,
-            size: 700,
-            opacity: 0.12,
-          ),
-          _buildOrb(
-            top: MediaQuery.of(context).size.height * 0.3,
-            left: MediaQuery.of(context).size.width * 0.2,
-            color: Colors.purple.shade100,
-            size: 500,
-            opacity: 0.15,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildOrb({
-    double? top,
-    double? bottom,
-    double? left,
-    double? right,
-    required Color color,
-    required double size,
-    required double opacity,
-  }) {
-    return Positioned(
-      top: top,
-      bottom: bottom,
-      left: left,
-      right: right,
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          gradient: RadialGradient(
-            colors: [color.withOpacity(opacity), Colors.transparent],
-            radius: 0.65,
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class GlassContainer extends StatelessWidget {
-  final Widget child;
-  final double? width;
-  final double? height;
-  final EdgeInsetsGeometry padding;
-  final EdgeInsetsGeometry margin;
-  final double borderRadius;
-  final double surfaceOpacity;
-
-  const GlassContainer({
-    super.key,
-    required this.child,
-    this.width,
-    this.height,
-    this.padding = const EdgeInsets.all(16),
-    this.margin = EdgeInsets.zero,
-    this.borderRadius = 20,
-    this.surfaceOpacity = 0.65,
+  const Device({
+    required this.id,
+    required this.sensorId,
+    required this.name,
+    required this.type,
+    required this.connectionType,
+    required this.hardwarePort,
+    required this.serialNumber,
+    required this.isConnected,
+    required this.lastConnected,
+    required this.firmwareVersion,
+    required this.batteryLevel,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: margin,
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.85),
-        borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: Colors.white.withOpacity(0.5), width: 1.0),
-        boxShadow: [
-          BoxShadow(
-            color: const Color(0xFF0F172A).withOpacity(0.08),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: padding,
-        child: child,
-      ),
+  factory Device.fromJson(Map<String, dynamic> json) {
+    final sensorId = parseStringOrNull(json['sensor_id']) ?? parseString(json['device_id']);
+    return Device(
+      id: parseIntOrNull(json['id']),
+      sensorId: sensorId,
+      name: parseString(json['name'], fallback: sensorId),
+      type: parseString(json['type'], fallback: 'Sensor'),
+      connectionType: parseString(json['connection_type'], fallback: 'Wired'),
+      hardwarePort: parseStringOrNull(json['hardware_port']),
+      serialNumber: parseStringOrNull(json['serial_number']),
+      isConnected: parseString(json['status']).toLowerCase() == 'connected',
+      lastConnected: parseDateTime(json['last_connected']),
+      firmwareVersion: parseStringOrNull(json['firmware_version']),
+      batteryLevel: parseDoubleOrNull(json['battery_level']),
     );
+  }
+
+  bool matches(String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return [name, sensorId, type, hardwarePort ?? '', serialNumber ?? '']
+        .any((field) => field.toLowerCase().contains(q));
   }
 }
 
-// --- MAIN PAGE ---
+/// One row of the sensor connection history.
+class ConnectionHistory {
+  final String sensorId;
+  final String sensorName;
+  final String action;
+  final String? performedBy;
+  final DateTime? timestamp;
 
+  const ConnectionHistory({
+    required this.sensorId,
+    required this.sensorName,
+    required this.action,
+    required this.performedBy,
+    required this.timestamp,
+  });
+
+  factory ConnectionHistory.fromJson(Map<String, dynamic> json) {
+    final sensorId =
+        parseStringOrNull(json['sensor_id']) ?? parseString(json['device_id'], fallback: '-');
+    return ConnectionHistory(
+      sensorId: sensorId,
+      sensorName: parseStringOrNull(json['sensor_name']) ??
+          parseStringOrNull(json['device_name']) ??
+          sensorId,
+      action: parseString(json['action'], fallback: 'updated'),
+      performedBy: parseStringOrNull(json['performed_by']),
+      timestamp: parseDateTime(json['timestamp']),
+    );
+  }
+
+  /// "manual_remap" -> "Manual remap".
+  String get actionLabel {
+    final words = action.replaceAll('_', ' ').trim();
+    return words.isEmpty ? 'Updated' : words[0].toUpperCase() + words.substring(1);
+  }
+}
+
+final DateFormat _deviceTimeFormat = DateFormat('dd MMM yyyy, HH:mm');
+
+String _formatDeviceTime(DateTime? at) => at == null ? 'Never' : _deviceTimeFormat.format(at);
+
+/// Sensor inputs: status, connect / disconnect / scan, and the connection
+/// history. Shown inside the dashboard shell (no Scaffold of its own).
+/// Viewing needs `view_device_status`; actions need `reconnect_sensor`.
 class DevicesPage extends StatefulWidget {
-  const DevicesPage({Key? key}) : super(key: key);
+  const DevicesPage({super.key});
 
   @override
   State<DevicesPage> createState() => _DevicesPageState();
 }
 
 class _DevicesPageState extends State<DevicesPage> {
-  List<Device> _devices = [];
-  List<ConnectionHistory> _connectionHistory = [];
-  DeviceStatistics? _statistics;
-  bool _isLoading = true;
-  bool _isScanning = false;
-  Device? _selectedDevice;
-  final TextEditingController _searchController = TextEditingController();
-  String _searchQuery = '';
+  final _searchController = TextEditingController();
+
+  List<Device> _devices = const [];
+  List<ConnectionHistory> _history = const [];
+  bool _loading = true;
+  bool _scanning = false;
+  String? _error;
+  String? _historyError;
+  String _query = '';
+  final Set<String> _busySensorIds = {};
+
+  /// The probe registry is shown in place of this page.
+  bool _showProbes = false;
+
+  bool get _canConnect => AuthService.can('reconnect_sensor');
 
   @override
   void initState() {
     super.initState();
-    _loadData();
+    // The on-screen keyboard writes to the controller, so listen to it
+    // rather than to the field's own change callback.
+    _searchController.addListener(_onSearchChanged);
+    _load();
   }
 
   @override
   void dispose() {
-    _searchController.dispose();
+    _searchController
+      ..removeListener(_onSearchChanged)
+      ..dispose();
     super.dispose();
   }
 
-  // --- ROBUST KEYBOARD SOLUTION ---
-  void _showVirtualKeyboard() {
+  void _onSearchChanged() {
+    if (_searchController.text != _query) setState(() => _query = _searchController.text);
+  }
+
+  Future<void> _load({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+
     try {
-      if (Platform.isLinux) {
-        // Forces the 'onboard' system keyboard to open
-        Process.run('onboard', []);
-      }
-    } catch (e) {
-      debugPrint("Error opening keyboard: $e");
+      final data = await ApiClient.getMap('/api/devices');
+      final devices = [
+        for (final device in asJsonList(data['devices']))
+          if (device is Map) Device.fromJson(asJsonMap(device)),
+      ];
+      if (!mounted) return;
+      setState(() {
+        _devices = devices;
+        _loading = false;
+        _error = null;
+      });
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e.userMessage;
+      });
+      return;
+    }
+
+    try {
+      final data = await ApiClient.getMap('/api/devices/connection-history', query: {'limit': 50});
+      final history = [
+        for (final row in asJsonList(data['history']))
+          if (row is Map) ConnectionHistory.fromJson(asJsonMap(row)),
+      ];
+      if (!mounted) return;
+      setState(() {
+        _history = history;
+        _historyError = null;
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _historyError = e.userMessage);
     }
   }
 
-  Future<void> _loadData() async {
-    setState(() => _isLoading = true);
-    await Future.wait([
-      _loadDevices(),
-      _loadConnectionHistory(),
-      _loadStatistics(),
-    ]);
-    setState(() => _isLoading = false);
-  }
-
-  Future<void> _loadDevices() async {
+  Future<void> _scan() async {
+    if (_scanning) return;
+    setState(() => _scanning = true);
     try {
-      final token = await AuthService.getToken();
-      if (token == null) return;
-      final response = await http.get(
-        Uri.parse('${AppConstants.baseUrl}/api/devices'),
-        headers: {'Authorization': 'Bearer $token'},
+      final data = asJsonMap(await ApiClient.post('/api/devices/scan'));
+      final detected = asJsonMap(data['detected_sensors']);
+      if (!mounted) return;
+      AppSnack.success(
+        context,
+        'Scan completed: ${parseInt(detected['connected_count'])} of '
+        '${parseInt(detected['total'])} sensors detected',
       );
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (mounted) {
-          setState(
-                () => _devices = (data['devices'] as List)
-                .map((d) => Device.fromJson(d))
-                .toList(),
-          );
-        }
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _loadConnectionHistory() async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) return;
-      final response = await http.get(
-        Uri.parse('${AppConstants.baseUrl}/api/devices/connection-history'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (mounted) {
-          setState(
-                () => _connectionHistory = (data['history'] as List)
-                .map((h) => ConnectionHistory.fromJson(h))
-                .toList(),
-          );
-        }
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _loadStatistics() async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) return;
-      final response = await http.get(
-        Uri.parse('${AppConstants.baseUrl}/api/devices/statistics'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (mounted) {
-          setState(() => _statistics = DeviceStatistics.fromJson(data));
-        }
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _scanForDevices() async {
-    setState(() => _isScanning = true);
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) return;
-      final response = await http.post(
-        Uri.parse('${AppConstants.baseUrl}/api/devices/scan'),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-      if (response.statusCode == 200) {
-        await Future.delayed(const Duration(seconds: 2));
-        await _loadDevices();
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Scan completed'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Scan failed: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      await _load(quiet: true);
+    } on ApiException catch (e) {
+      if (mounted) AppSnack.error(context, e.userMessage);
     } finally {
-      setState(() => _isScanning = false);
+      if (mounted) setState(() => _scanning = false);
     }
   }
 
-  Future<void> _connectDevice(Device device) async {
+  Future<void> _setConnected(Device device, bool connect) async {
+    if (_busySensorIds.contains(device.sensorId)) return;
+    setState(() => _busySensorIds.add(device.sensorId));
     try {
-      final token = await AuthService.getToken();
-      if (token == null) return;
-      final response = await http.post(
-        Uri.parse(
-          '${AppConstants.baseUrl}/api/devices/${device.deviceId}/connect',
-        ),
-        headers: {'Authorization': 'Bearer $token'},
+      await ApiClient.post(
+        '/api/devices/${Uri.encodeComponent(device.sensorId)}/${connect ? 'connect' : 'disconnect'}',
       );
-      if (response.statusCode == 200) {
-        await _loadData();
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Connected to ${device.name}'),
-              backgroundColor: Colors.green,
-            ),
-          );
-        }
-      }
-    } catch (_) {}
-  }
-
-  Future<void> _disconnectDevice(Device device) async {
-    try {
-      final token = await AuthService.getToken();
-      if (token == null) return;
-      final response = await http.post(
-        Uri.parse(
-          '${AppConstants.baseUrl}/api/devices/${device.deviceId}/disconnect',
-        ),
-        headers: {'Authorization': 'Bearer $token'},
-      );
-      if (response.statusCode == 200) {
-        await _loadData();
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Disconnected from ${device.name}'),
-              backgroundColor: Colors.orange,
-            ),
-          );
-        }
-      }
-    } catch (_) {}
-  }
-
-  List<Device> get _filteredDevices {
-    if (_searchQuery.isEmpty) return _devices;
-    return _devices
-        .where(
-          (device) =>
-      device.name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          device.deviceId.toLowerCase().contains(
-            _searchQuery.toLowerCase(),
-          ) ||
-          device.type.toLowerCase().contains(_searchQuery.toLowerCase()),
-    )
-        .toList();
+      if (!mounted) return;
+      AppSnack.success(context, '${device.name} ${connect ? 'connected' : 'disconnected'}');
+      await _load(quiet: true);
+    } on ApiException catch (e) {
+      if (mounted) AppSnack.error(context, e.userMessage);
+    } finally {
+      if (mounted) setState(() => _busySensorIds.remove(device.sensorId));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_selectedDevice != null) return _buildDeviceDetails();
+    if (_showProbes) {
+      return ProbesScreen(
+        onBack: () {
+          setState(() => _showProbes = false);
+          _load(quiet: true);
+        },
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final wide = constraints.maxWidth >= 760;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildHeader(wide),
+            const SizedBox(height: 10),
+            Expanded(child: _buildBody(wide)),
+          ],
+        );
+      },
+    );
+  }
 
-    return Scaffold(
-      body: Stack(
+  Widget _buildHeader(bool wide) {
+    final connected = _devices.where((d) => d.isConnected).length;
+    return Row(
+      children: [
+        Text(
+          _error != null || _loading ? '' : '$connected of ${_devices.length} connected',
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textMedium,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: wide ? 260 : 180),
+              child: OnscreenKeyboardTextField(
+                controller: _searchController,
+                style: const TextStyle(fontSize: 13, color: AppColors.textDark),
+                decoration: appInputDecoration(
+                  'Search',
+                  icon: Icons.search_rounded,
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear',
+                          icon: const Icon(Icons.close_rounded, size: 16),
+                          onPressed: _searchController.clear,
+                        ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Refresh',
+          onPressed: _loading ? null : _load,
+          icon: const Icon(Icons.refresh_rounded, size: 20, color: AppColors.textMedium),
+        ),
+        // The probe registry: which probe is in service on which sensor.
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: OutlinedButton.icon(
+            onPressed: () => setState(() => _showProbes = true),
+            icon: const Icon(Icons.science_outlined, size: 16),
+            label: const Text('Probes', style: TextStyle(fontSize: 13)),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+            ),
+          ),
+        ),
+        if (_canConnect)
+          ElevatedButton.icon(
+            onPressed: _scanning || _loading ? null : _scan,
+            icon: _scanning
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Icon(Icons.radar_rounded, size: 16),
+            label: Text(_scanning ? 'Scanning...' : 'Scan', style: const TextStyle(fontSize: 13)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.accent,
+              foregroundColor: Colors.white,
+              elevation: 0,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildBody(bool wide) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (_error != null) return ErrorRetry(message: _error!, onRetry: _load);
+
+    final devices = _devices.where((d) => d.matches(_query)).toList();
+    final deviceCards = devices.isEmpty
+        ? <Widget>[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: EmptyState(
+                icon: Icons.sensors_off_rounded,
+                message: _devices.isEmpty ? 'No sensors configured' : 'No sensor matches "$_query"',
+              ),
+            ),
+          ]
+        : [for (final device in devices) _buildDeviceCard(device)];
+
+    if (wide) {
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Positioned.fill(child: MeshGradientBackground()),
-          SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
+          Expanded(flex: 6, child: ListView(padding: EdgeInsets.zero, children: deviceCards)),
+          const SizedBox(width: 12),
+          Expanded(
+            flex: 4,
+            child: GlassContainer(
+              padding: EdgeInsets.zero,
+              borderRadius: 14,
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _buildHeader(),
-                  const SizedBox(height: 24),
+                  _historyTitle(),
+                  const Divider(height: 1, color: AppColors.border),
                   Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        if (constraints.maxWidth > 900) {
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(flex: 3, child: _buildDeviceListPanel()),
-                              const SizedBox(width: 24),
-                              Expanded(flex: 2, child: _buildSidebarPanel()),
-                            ],
-                          );
-                        } else {
-                          return Column(
-                            children: [
-                              _buildStatisticsRow(),
-                              const SizedBox(height: 16),
-                              Expanded(child: _buildDeviceListPanel()),
-                            ],
-                          );
-                        }
-                      },
-                    ),
+                    child: ListView(padding: EdgeInsets.zero, children: _historyRows()),
                   ),
                 ],
               ),
             ),
           ),
         ],
-      ),
-    );
-  }
+      );
+    }
 
-  Widget _buildHeader() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    // Narrow screens: the history follows the sensors in one scrolling list.
+    return ListView(
+      padding: EdgeInsets.zero,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: const [
-            Text(
-              'Device Pairing',
-              style: TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.w800,
-                color: kTextDark,
-                letterSpacing: -0.5,
-              ),
-            ),
-            SizedBox(height: 4),
-            Text(
-              'Manage connections and Bluetooth pairings',
-              style: TextStyle(
-                fontSize: 13,
-                color: kTextLight,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-        ElevatedButton.icon(
-          onPressed: _isScanning ? null : _scanForDevices,
-          icon: _isScanning
-              ? const SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              color: Colors.white,
-            ),
-          )
-              : const Icon(Icons.bluetooth_searching, size: 16),
-          label: Text(
-            _isScanning ? 'Scanning...' : 'Scan Devices',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-          ),
-          style: ElevatedButton.styleFrom(
-            backgroundColor: kLiquidPrimary,
-            foregroundColor: Colors.white,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-            elevation: 4,
-            shadowColor: kLiquidPrimary.withOpacity(0.4),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDeviceListPanel() {
-    return Column(
-      children: [
+        ...deviceCards,
         GlassContainer(
-          height: 50,
-          padding: const EdgeInsets.symmetric(horizontal: 16),
+          padding: EdgeInsets.zero,
           borderRadius: 14,
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.search, color: kTextLight.withOpacity(0.6)),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                  controller: _searchController,
-                  decoration: const InputDecoration(
-                    hintText: 'Search devices...',
-                    border: InputBorder.none,
-                    isDense: true,
-                  ),
-                  style: const TextStyle(fontSize: 14),
-                  onChanged: (value) => setState(() => _searchQuery = value),
-                ),
-              ),
+              _historyTitle(),
+              const Divider(height: 1, color: AppColors.border),
+              ..._historyRows(),
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        Expanded(
-          child: GlassContainer(
-            padding: EdgeInsets.zero,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      Expanded(flex: 2, child: _buildTableHeader('Name')),
-                      Expanded(flex: 2, child: _buildTableHeader('Type')),
-                      Expanded(flex: 2, child: _buildTableHeader('Status')),
-                      const SizedBox(width: 40),
-                    ],
-                  ),
-                ),
-                Divider(height: 1, color: kTextLight.withOpacity(0.2)),
-                Expanded(
-                  child: _isLoading
-                      ? const Center(child: CircularProgressIndicator())
-                      : _filteredDevices.isEmpty
-                      ? Center(
-                    child: Text(
-                      "No devices found",
-                      style: TextStyle(
-                        color: kTextLight.withOpacity(0.7),
-                      ),
-                    ),
-                  )
-                      : ListView.separated(
-                    padding: EdgeInsets.zero,
-                    itemCount: _filteredDevices.length,
-                    separatorBuilder: (_, __) => Divider(
-                      height: 1,
-                      color: kTextLight.withOpacity(0.1),
-                    ),
-                    itemBuilder: (context, index) =>
-                        _buildDeviceRow(_filteredDevices[index]),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
       ],
     );
   }
 
-  // ... (Rest of your code for _buildSidebarPanel, _buildStatisticsRow, etc. remains unchanged)
-  // To save space, I assume you keep the rest of your UI widgets here as they were.
-  // They do not need modification for the keyboard fix.
+  Widget _buildDeviceCard(Device device) {
+    final busy = _busySensorIds.contains(device.sensorId);
+    final color = device.isConnected ? AppColors.success : AppColors.textLight;
+    final details = <String>[
+      device.type,
+      device.connectionType,
+      if (device.hardwarePort != null) 'Port ${device.hardwarePort}',
+      if (device.serialNumber != null) 'Device ID ${device.serialNumber}',
+      if (device.firmwareVersion != null) 'Firmware ${device.firmwareVersion}',
+      if (device.batteryLevel != null) 'Battery ${device.batteryLevel!.toStringAsFixed(0)}%',
+    ];
 
-  Widget _buildSidebarPanel() {
-    return Column(
-      children: [
-        _buildStatisticsRow(),
-        const SizedBox(height: 24),
-        Expanded(
-          child: GlassContainer(
-            padding: EdgeInsets.zero,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Row(
-                    children: const [
-                      Icon(Icons.history_rounded, size: 18, color: kTextDark),
-                      SizedBox(width: 8),
-                      Text(
-                        'Connection History',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: kTextDark,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Divider(height: 1, color: kTextLight.withOpacity(0.2)),
-                Expanded(
-                  child: ListView.separated(
-                    padding: EdgeInsets.zero,
-                    itemCount: _connectionHistory.length,
-                    separatorBuilder: (_, __) =>
-                        Divider(height: 1, color: kTextLight.withOpacity(0.1)),
-                    itemBuilder: (context, index) =>
-                        _buildHistoryRow(_connectionHistory[index]),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildStatisticsRow() {
-    if (_statistics == null) return const SizedBox();
-    return Row(
-      children: [
-        Expanded(
-          child: _buildGlassStatCard(
-            'Total',
-            _statistics!.totalDevices.toString(),
-            Colors.blue,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildGlassStatCard(
-            'Connected',
-            _statistics!.connected.toString(),
-            Colors.green,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildGlassStatCard(
-            'Offline',
-            _statistics!.disconnected.toString(),
-            Colors.red,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildGlassStatCard(String title, String value, Color color) {
-    return GlassContainer(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      borderRadius: 16,
-      surfaceOpacity: 0.7,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 11,
-              color: kTextLight,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTableHeader(String text) {
-    return Text(
-      text,
-      style: TextStyle(
-        fontSize: 12,
-        fontWeight: FontWeight.w800,
-        color: kTextDark.withOpacity(0.7),
-      ),
-    );
-  }
-
-  Widget _buildDeviceRow(Device device) {
-    final isConnected = device.status == 'Connected';
-    return InkWell(
-      onTap: () => setState(() => _selectedDevice = device),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: GlassContainer(
+        borderRadius: 14,
+        padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
         child: Row(
           children: [
-            Expanded(
-              flex: 2,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    device.name,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
-                      color: kTextDark,
-                    ),
-                  ),
-                  Text(
-                    device.deviceId,
-                    style: TextStyle(fontSize: 11, color: kTextLight),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              flex: 2,
-              child: Text(
-                device.type,
-                style: TextStyle(fontSize: 12, color: kTextDark),
-              ),
-            ),
-            Expanded(
-              flex: 2,
-              child: Row(
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: isConnected ? Colors.green : Colors.red,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    device.status,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: isConnected
-                          ? Colors.green.shade700
-                          : Colors.red.shade700,
-                    ),
-                  ),
-                ],
-              ),
+            Icon(
+              device.isConnected ? Icons.sensors_rounded : Icons.sensors_off_rounded,
+              color: color,
+              size: 22,
             ),
             const SizedBox(width: 12),
-            ElevatedButton(
-              onPressed: () {
-                if (isConnected) {
-                  _disconnectDevice(device);
-                } else {
-                  _connectDevice(device);
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isConnected
-                    ? Colors.red.shade400
-                    : Colors.green.shade500,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                minimumSize: const Size(90, 32),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                elevation: 2,
-              ),
-              child: Text(
-                isConnected ? 'Disconnect' : 'Connect',
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Icon(
-              Icons.chevron_right_rounded,
-              size: 18,
-              color: kTextLight.withOpacity(0.5),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildHistoryRow(ConnectionHistory history) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                history.deviceName,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  color: kTextDark,
-                ),
-              ),
-              Text(
-                DateFormat('MMM dd, HH:mm').format(history.timestamp),
-                style: TextStyle(fontSize: 10, color: kTextLight),
-              ),
-            ],
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: (history.status == 'Success' ? Colors.green : Colors.red)
-                  .withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              history.action,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                color: history.status == 'Success' ? Colors.green : Colors.red,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDeviceDetails() {
-    final device = _selectedDevice!;
-    final isConnected = device.status == 'Connected';
-
-    return Scaffold(
-      body: Stack(
-        children: [
-          const Positioned.fill(child: MeshGradientBackground()),
-          SafeArea(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
+            Expanded(
               child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
                     children: [
-                      IconButton(
-                        onPressed: () => setState(() => _selectedDevice = null),
-                        icon: const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          size: 18,
-                        ),
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          padding: const EdgeInsets.all(10),
+                      Flexible(
+                        child: Text(
+                          device.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textDark,
+                          ),
                         ),
                       ),
-                      const SizedBox(width: 16),
-                      Text(
-                        'Device Details',
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          color: kTextDark,
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: color.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          device.isConnected ? 'Connected' : 'Disconnected',
+                          style: TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color: device.isConnected ? AppColors.success : AppColors.textMedium,
+                          ),
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 24),
-                  GlassContainer(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  device.name,
-                                  style: const TextStyle(
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w800,
-                                    color: kTextDark,
-                                  ),
-                                ),
-                                Text(
-                                  device.deviceId,
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    color: kTextLight,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Container(
-                              padding: const EdgeInsets.all(12),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.5),
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                _getConnectionIcon(device.connectionType),
-                                color: kLiquidPrimary,
-                                size: 26,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
-                        const Divider(),
-                        const SizedBox(height: 16),
-                        _buildDetailItem('Type', device.type),
-                        _buildDetailItem(
-                          'Status',
-                          device.status,
-                          isStatus: true,
-                          isConnected: isConnected,
-                        ),
-                        _buildDetailItem(
-                          'Last Connected',
-                          device.lastConnected != null
-                              ? DateFormat(
-                            'MMM dd, yyyy HH:mm',
-                          ).format(device.lastConnected!)
-                              : 'Never',
-                        ),
-                        _buildDetailItem(
-                          'Firmware',
-                          device.firmwareVersion ?? 'N/A',
-                        ),
-                        _buildDetailItem(
-                          'Battery',
-                          device.batteryLevel != null
-                              ? '${device.batteryLevel!.toStringAsFixed(0)}%'
-                              : 'N/A',
-                        ),
-                      ],
-                    ),
+                  const SizedBox(height: 2),
+                  Text(
+                    details.join('  •  '),
+                    style: const TextStyle(fontSize: 11, color: AppColors.textMedium),
+                  ),
+                  Text(
+                    'Last connected: ${_formatDeviceTime(device.lastConnected)}',
+                    style: const TextStyle(fontSize: 11, color: AppColors.textMedium),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+            if (_canConnect) ...[
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 112,
+                height: 40,
+                child: busy
+                    ? const Center(
+                        child: SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      )
+                    : OutlinedButton(
+                        onPressed: () => _setConnected(device, !device.isConnected),
+                        style: OutlinedButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          foregroundColor:
+                              device.isConnected ? AppColors.error : AppColors.accent,
+                        ),
+                        child: Text(
+                          device.isConnected ? 'Disconnect' : 'Connect',
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                        ),
+                      ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildDetailItem(
-      String label,
-      String value, {
-        bool isStatus = false,
-        bool isConnected = false,
-      }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+  Widget _historyTitle() {
+    return const Padding(
+      padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
+          Icon(Icons.history_rounded, size: 18, color: AppColors.primary),
+          SizedBox(width: 8),
           Text(
-            label,
-            style: TextStyle(
-              fontSize: 14,
-              color: kTextLight,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          isStatus
-              ? Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 12,
-              vertical: 6,
-            ),
-            decoration: BoxDecoration(
-              color: isConnected
-                  ? Colors.green.withOpacity(0.1)
-                  : Colors.red.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: isConnected
-                    ? Colors.green.withOpacity(0.2)
-                    : Colors.red.withOpacity(0.2),
-              ),
-            ),
-            child: Text(
-              value,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-                color: isConnected
-                    ? Colors.green.shade700
-                    : Colors.red.shade700,
-              ),
-            ),
-          )
-              : Text(
-            value,
-            style: const TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-              color: kTextDark,
-            ),
+            'Connection History',
+            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textDark),
           ),
         ],
       ),
     );
   }
 
-  IconData _getConnectionIcon(String type) {
-    switch (type.toLowerCase()) {
-      case 'bluetooth':
-        return Icons.bluetooth_audio_rounded;
-      case 'usb':
-        return Icons.usb_rounded;
-      case 'wi-fi':
-        return Icons.wifi_rounded;
-      default:
-        return Icons.cable_rounded;
+  List<Widget> _historyRows() {
+    if (_historyError != null) {
+      return [
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: ErrorRetry(message: _historyError!, onRetry: () => _load(quiet: true)),
+        ),
+      ];
     }
+    if (_history.isEmpty) {
+      return const [
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child: EmptyState(icon: Icons.history_toggle_off_rounded, message: 'No history yet'),
+        ),
+      ];
+    }
+    return [
+      for (final entry in _history)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: AppColors.border)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${entry.sensorName} - ${entry.actionLabel}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark,
+                ),
+              ),
+              Text(
+                [
+                  _formatDeviceTime(entry.timestamp),
+                  if (entry.performedBy != null) 'by ${entry.performedBy}' else 'automatic',
+                ].join('  •  '),
+                style: const TextStyle(fontSize: 11, color: AppColors.textMedium),
+              ),
+            ],
+          ),
+        ),
+    ];
   }
-}
-
-// --- MODELS ---
-class Device {
-  final int id;
-  final String deviceId;
-  final String name;
-  final String type;
-  final String connectionType;
-  final String status;
-  final DateTime? lastConnected;
-  final String? firmwareVersion;
-  final double? batteryLevel;
-
-  Device({
-    required this.id,
-    required this.deviceId,
-    required this.name,
-    required this.type,
-    required this.connectionType,
-    required this.status,
-    this.lastConnected,
-    this.firmwareVersion,
-    this.batteryLevel,
-  });
-
-  factory Device.fromJson(Map<String, dynamic> json) => Device(
-    id: json['id'],
-    deviceId: json['device_id'],
-    name: json['name'],
-    type: json['type'],
-    connectionType: json['connection_type'],
-    status: json['status'],
-    lastConnected: json['last_connected'] != null
-        ? DateTime.parse(json['last_connected'])
-        : null,
-    firmwareVersion: json['firmware_version'],
-    batteryLevel: json['battery_level']?.toDouble(),
-  );
-}
-
-class ConnectionHistory {
-  final int id;
-  final String deviceId;
-  final String deviceName;
-  final String action;
-  final String status;
-  final String? performedBy;
-  final DateTime timestamp;
-
-  ConnectionHistory({
-    required this.id,
-    required this.deviceId,
-    required this.deviceName,
-    required this.action,
-    required this.status,
-    this.performedBy,
-    required this.timestamp,
-  });
-
-  factory ConnectionHistory.fromJson(Map<String, dynamic> json) =>
-      ConnectionHistory(
-        id: json['id'],
-        deviceId: json['device_id'] ?? '',
-        deviceName: json['device_name'] ?? 'Unknown',
-        action: json['action'],
-        status: json['status'],
-        performedBy: json['performed_by'],
-        timestamp: DateTime.parse(json['timestamp']),
-      );
-}
-
-class DeviceStatistics {
-  final int totalDevices;
-  final int connected;
-  final int disconnected;
-
-  DeviceStatistics({
-    required this.totalDevices,
-    required this.connected,
-    required this.disconnected,
-  });
-
-  factory DeviceStatistics.fromJson(Map<String, dynamic> json) =>
-      DeviceStatistics(
-        totalDevices: json['total_devices'],
-        connected: json['connected'],
-        disconnected: json['disconnected'],
-      );
 }
